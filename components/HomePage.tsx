@@ -31,7 +31,6 @@ import type { HomeTrustStats } from "@/lib/loadHomeTrustStats";
 import type { FeaturedCollaborationsShowcaseData } from "@/lib/loadFeaturedCollaborations";
 import type { RecentCollaborationCard } from "@/lib/loadRecentCollaborations";
 import type { SocialProofStats } from "@/lib/loadSocialProofStats";
-import { toPublicHttpsHref } from "@/lib/brandProfile";
 import { shuffle } from "@/lib/similarInfluencers";
 import { SECTION_TITLE_CLASS } from "@/lib/sectionTitle";
 import {
@@ -52,31 +51,29 @@ const HERO_INFLUENCER_IMAGE = "/hero-influencer-left.png";
 const HERO_BRAND_COLLAB_IMAGE = "/hero-brand-collab-right.png";
 
 const DUMMY_BRANDS = [
-  { name: "Nike", domain: "nike.com", url: "https://www.nike.com" },
-  { name: "Apple", domain: "apple.com", url: "https://www.apple.com" },
-  { name: "KORRES", domain: "korres.com", url: "https://www.korres.com" },
-  { name: "Skroutz", domain: "skroutz.gr", url: "https://www.skroutz.gr" },
-  { name: "Samsung", domain: "samsung.com", url: "https://www.samsung.com" },
-  { name: "L'Oréal", domain: "loreal.com", url: "https://www.loreal.com" },
-  { name: "Zara", domain: "zara.com", url: "https://www.zara.com" },
-  { name: "Microsoft", domain: "microsoft.com", url: "https://www.microsoft.com" },
-  { name: "Vodafone", domain: "vodafone.gr", url: "https://www.vodafone.gr" },
-  { name: "Adidas", domain: "adidas.com", url: "https://www.adidas.com" },
-  { name: "Google", domain: "google.com", url: "https://www.google.com" },
-  { name: "Cosmote", domain: "cosmote.gr", url: "https://www.cosmote.gr" },
+  { name: "Nike", domain: "nike.com" },
+  { name: "Apple", domain: "apple.com" },
+  { name: "KORRES", domain: "korres.com" },
+  { name: "Skroutz", domain: "skroutz.gr" },
+  { name: "Samsung", domain: "samsung.com" },
+  { name: "L'Oréal", domain: "loreal.com" },
+  { name: "Zara", domain: "zara.com" },
+  { name: "Microsoft", domain: "microsoft.com" },
+  { name: "Vodafone", domain: "vodafone.gr" },
+  { name: "Adidas", domain: "adidas.com" },
+  { name: "Google", domain: "google.com" },
+  { name: "Cosmote", domain: "cosmote.gr" },
 ] as const;
 
 type SlideLogo = {
   key: string;
   name: string;
-  href: string;
   src: string | null;
 };
 
 const DUMMY_LOGOS: SlideLogo[] = DUMMY_BRANDS.map((brand) => ({
   key: `dummy-${brand.domain}`,
   name: brand.name,
-  href: brand.url,
   src: `https://cdn.brandfetch.io/${brand.domain}?c=1idGP6EnrL-eVdz6PLO`,
 }));
 
@@ -430,7 +427,6 @@ export default function Home({
     const verifiedLogos: SlideLogo[] = verifiedBrands.map((brand) => ({
       key: `verified-${brand.id}`,
       name: brand.brand_name,
-      href: toPublicHttpsHref(brand.website) || "#",
       src: brand.logo_url
         ? getCachedImageUrl(brand.logo_url) ?? brand.logo_url
         : null,
@@ -807,11 +803,8 @@ export default function Home({
                             className={`flex items-center ${ready ? "animate-scroll" : ""} ${ready && brandMarqueeOffscreen ? "is-offscreen" : ""}`}
                           >
                             {track.map((logo, idx) => (
-                              <a
+                              <div
                                 key={`${logo.key}-${idx}`}
-                                href={logo.href}
-                                target="_blank"
-                                rel="nofollow noopener noreferrer"
                                 className="flex h-12 w-[140px] shrink-0 items-center justify-center pr-8 opacity-60 grayscale transition-opacity duration-300 hover:opacity-100 md:h-16 md:w-[180px] md:pr-12 lg:h-20 lg:w-[200px] lg:pr-16"
                               >
                                 {logo.src ? (
@@ -839,7 +832,7 @@ export default function Home({
                                     {logo.name}
                                   </div>
                                 )}
-                              </a>
+                              </div>
                             ))}
                           </div>
                         );
