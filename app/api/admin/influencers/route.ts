@@ -317,7 +317,6 @@ export async function GET(request: NextRequest) {
       { count: analyticsCount, error: analyticsErr },
       { count: recentCount, error: recentErr },
       attentionProbe,
-      hiddenProbe,
     ] = await Promise.all([
       admin.from("influencers").select("id", { count: "exact", head: true }),
       admin.from("influencers").select("id", { count: "exact", head: true }).eq("approved", true),
@@ -330,7 +329,6 @@ export async function GET(request: NextRequest) {
         .or("approved.is.false,approved.is.null")
         .order("created_at", { ascending: false })
         .limit(5),
-      admin.from("influencers").select("id, display_name, hidden_videos").not("hidden_videos", "eq", "[]"),
     ]);
 
     if (totalErr || approvedErr || pendingErr || analyticsErr || recentErr) {
@@ -338,30 +336,6 @@ export async function GET(request: NextRequest) {
         "[admin/influencers] count error",
         totalErr || approvedErr || pendingErr || analyticsErr || recentErr
       );
-    }
-
-    let hiddenVideoCount: number | undefined;
-    const hiddenByProfile: { id: string; display_name: string; count: number; urls: string[] }[] = [];
-    if (!hiddenProbe.error && Array.isArray(hiddenProbe.data)) {
-      hiddenVideoCount = 0;
-      for (const row of hiddenProbe.data) {
-        const list = Array.isArray(row.hidden_videos) ? row.hidden_videos : [];
-        const urls = list
-          .map((item: unknown) =>
-            item && typeof item === "object" && typeof (item as { url?: unknown }).url === "string"
-              ? String((item as { url: string }).url)
-              : null
-          )
-          .filter((u: string | null): u is string => !!u);
-        if (!urls.length) continue;
-        hiddenVideoCount += urls.length;
-        hiddenByProfile.push({
-          id: String(row.id),
-          display_name: typeof row.display_name === "string" ? row.display_name : "",
-          count: urls.length,
-          urls,
-        });
-      }
     }
 
     // Sum followers across all platforms for all influencers (paginated probe).
@@ -468,10 +442,8 @@ export async function GET(request: NextRequest) {
           pending: pendingCount ?? 0,
           recent: recentCount ?? 0,
           analyticsVerified: analyticsCount ?? 0,
-          ...(typeof hiddenVideoCount === "number" ? { hiddenVideos: hiddenVideoCount } : {}),
           ...(typeof reach === "number" ? { reach } : {}),
         },
-        hiddenByProfile,
         attention: attentionProbe.error ? [] : attentionProbe.data || [],
         searchIncludesUsername: await hasAccountsTextColumn(admin),
       },
