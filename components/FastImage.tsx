@@ -26,12 +26,40 @@ function isExternalThumbnailHost(host: string): boolean {
   return false;
 }
 
+function urlPathname(url: string): string | null {
+  try {
+    return new URL(url, "http://_").pathname;
+  } catch {
+    const pathOnly = url.split("?")[0]?.split("#")[0] ?? "";
+    return pathOnly || null;
+  }
+}
+
+function isSvgUrl(url: string): boolean {
+  const pathname = urlPathname(url);
+  return pathname !== null && /\.svg$/i.test(pathname);
+}
+
+function nestedImageProxyUrl(url: string): string | null {
+  const trimmed = url.trim();
+  if (!trimmed.startsWith("/api/image-proxy")) return null;
+  try {
+    const nested = new URL(trimmed, "http://_").searchParams.get("url");
+    return nested?.trim() || null;
+  } catch {
+    return null;
+  }
+}
+
 /** Skip Next Image Optimization for data URLs and ephemeral third-party thumbs. */
 export function shouldSkipImageOptimization(
   url: string,
   _dims?: { width?: ImageProps["width"]; height?: ImageProps["height"]; sizes?: string }
 ): boolean {
   if (!url || url.startsWith("data:") || url.startsWith("blob:")) return true;
+  if (isSvgUrl(url)) return true;
+  const proxied = nestedImageProxyUrl(url);
+  if (proxied && isSvgUrl(proxied)) return true;
   const host = hostOf(url);
   if (host && isExternalThumbnailHost(host)) return true;
   return false;
