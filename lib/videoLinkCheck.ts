@@ -5,6 +5,12 @@
 
 import { isInstagramSharePathUrl } from "@/lib/instagramShortcode";
 import { resolveInstagramPostUrlIfNeeded } from "@/lib/resolveInstagramShareUrl";
+import {
+  fetchTikTokVideoPageHtml,
+  parseTikTokDeletedFromHtml,
+  parseTikTokLiveFromHtml,
+  TIKTOK_DELETED_STATUS_CODE,
+} from "@/lib/tikTokPageStatus";
 
 export type VideoPlatform = "instagram" | "tiktok" | "youtube";
 
@@ -196,6 +202,30 @@ async function oembed(platform: VideoPlatform, target: string): Promise<LinkChec
   return interpretOembed(platform, await request(endpoint, "follow"));
 }
 
+/** Official page HTML beats oEmbed for deleted TikTok posts (oEmbed often still 200). */
+async function tikTokExistenceFromPage(pageUrl: string): Promise<LinkCheck | null> {
+  const html = await fetchTikTokVideoPageHtml(pageUrl);
+  if (!html) return null;
+  if (parseTikTokDeletedFromHtml(html)) {
+    return {
+      outcome: "missing",
+      platform: "tiktok",
+      httpStatus: TIKTOK_DELETED_STATUS_CODE,
+      detail: "status_deleted",
+    };
+  }
+  if (parseTikTokLiveFromHtml(html)) {
+    return { outcome: "live", platform: "tiktok", httpStatus: 200, detail: "tiktok_page_item" };
+  }
+  return null;
+}
+
+async function checkTikTokPostUrl(pageUrl: string): Promise<LinkCheck> {
+  const page = await tikTokExistenceFromPage(pageUrl);
+  if (page) return page;
+  return oembed("tiktok", pageUrl);
+}
+
 /**
  * Follow a vm/vt link. Homepage landings are unknown (TikTok does this for crawlers)
  * — never treat as missing. Login, captcha, and transport errors stay unknown.
@@ -272,10 +302,10 @@ export async function checkVideoLink(raw: string): Promise<LinkCheck | null> {
     if (resolved.kind === "unknown") {
       return { outcome: "unknown", platform: "tiktok", httpStatus: null, detail: resolved.detail };
     }
-    return oembed("tiktok", resolved.url);
+    return checkTikTokPostUrl(resolved.url);
   }
 
   const canonical = tiktokVideoCanonical(raw);
   if (!canonical) return null;
-  return oembed("tiktok", canonical);
+  return checkTikTokPostUrl(canonical);
 }

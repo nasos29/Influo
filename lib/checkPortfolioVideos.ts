@@ -377,10 +377,83 @@ function countAfter(items: Item[], cursor: { influencerId: string; url: string }
   return next >= 0 ? items.length - next : 0;
 }
 
-/** All influencers with classified portfolio posts (same coverage as the old prune pass). */
+function pushClassifiedUrl(items: Item[], seen: Set<string>, influencerId: string, displayName: string, urlRaw: unknown) {
+  const url = typeof urlRaw === "string" ? urlRaw.trim() : "";
+  if (!url) return;
+  const key = normalizeVideoUrlKey(url);
+  if (!key || seen.has(key) || !classifyVideoUrl(url)) return;
+  seen.add(key);
+  items.push({ influencerId, displayName, url });
+}
+
+/** Completed showcase deliverables (proposals + approved campaign apps). Read-only; no showcase_admin_hidden writes. */
+async function loadShowcaseDeliverableLinks(admin: SupabaseClient): Promise<Item[]> {
+  const items: Item[] = [];
+  const seen = new Set<string>();
+  const pageSize = 500;
+
+  for (let from = 0; ; from += pageSize) {
+    const { data, error } = await admin
+      .from("proposals")
+      .select("influencer_id, published_post_url, influencers ( display_name )")
+      .eq("status", "completed")
+      .eq("brand_showcase_consent", true)
+      .eq("influencer_showcase_consent", true)
+      .not("published_post_url", "is", null)
+      .order("id", { ascending: true })
+      .range(from, from + pageSize - 1);
+    if (error) {
+      if (/published_post_url|PGRST204|42703/i.test(error.message || "")) break;
+      throw new Error(error.message);
+    }
+    const rows = data ?? [];
+    for (const row of rows) {
+      const influencerId = typeof row.influencer_id === "string" ? row.influencer_id : "";
+      if (!influencerId) continue;
+      const infRaw = row.influencers as { display_name?: string | null } | { display_name?: string | null }[] | null;
+      const inf = Array.isArray(infRaw) ? infRaw[0] : infRaw;
+      const displayName = typeof inf?.display_name === "string" ? inf.display_name : "";
+      pushClassifiedUrl(items, seen, influencerId, displayName, row.published_post_url);
+    }
+    if (rows.length < pageSize) break;
+  }
+
+  for (let from = 0; ; from += pageSize) {
+    const { data, error } = await admin
+      .from("campaign_applications")
+      .select(
+        "influencer_id, deliverable_url, influencers ( display_name )"
+      )
+      .eq("deliverable_status", "approved")
+      .eq("brand_showcase_consent", true)
+      .eq("influencer_showcase_consent", true)
+      .not("deliverable_url", "is", null)
+      .order("id", { ascending: true })
+      .range(from, from + pageSize - 1);
+    if (error) {
+      if (/deliverable_url|PGRST204|42703/i.test(error.message || "")) break;
+      throw new Error(error.message);
+    }
+    const rows = data ?? [];
+    for (const row of rows) {
+      const influencerId = typeof row.influencer_id === "string" ? row.influencer_id : "";
+      if (!influencerId) continue;
+      const infRaw = row.influencers as { display_name?: string | null } | { display_name?: string | null }[] | null;
+      const inf = Array.isArray(infRaw) ? infRaw[0] : infRaw;
+      const displayName = typeof inf?.display_name === "string" ? inf.display_name : "";
+      pushClassifiedUrl(items, seen, influencerId, displayName, row.deliverable_url);
+    }
+    if (rows.length < pageSize) break;
+  }
+
+  return items;
+}
+
+/** Portfolio, top posts, and public collaboration deliverable URLs. */
 async function loadCheckableLinks(admin: SupabaseClient): Promise<Item[]> {
   const pageSize = 1000;
   const items: Item[] = [];
+  const seen = new Set<string>();
   for (let from = 0; ; from += pageSize) {
     const { data, error } = await admin
       .from("influencers")
@@ -390,21 +463,23 @@ async function loadCheckableLinks(admin: SupabaseClient): Promise<Item[]> {
     if (error) throw new Error(error.message);
     const rows = data ?? [];
     for (const row of rows) {
-      const seen = new Set<string>();
+      const influencerId = String(row.id);
+      const displayName = typeof row.display_name === "string" ? row.display_name : "";
       const urls = [...asUrlList(row.videos), ...displayedTopPostUrls(row.accounts, row.hidden_videos)];
       for (const url of urls) {
-        const key = normalizeVideoUrlKey(url);
-        if (!key || seen.has(key) || !classifyVideoUrl(url)) continue;
-        seen.add(key);
-        items.push({
-          influencerId: String(row.id),
-          displayName: typeof row.display_name === "string" ? row.display_name : "",
-          url,
-        });
+        pushClassifiedUrl(items, seen, influencerId, displayName, url);
       }
     }
     if (rows.length < pageSize) break;
   }
+  for (const row of await loadShowcaseDeliverableLinks(admin)) {
+    pushClassifiedUrl(items, seen, row.influencerId, row.displayName, row.url);
+  }
+  items.sort((a, b) =>
+    a.influencerId !== b.influencerId
+      ? a.influencerId.localeCompare(b.influencerId)
+      : a.url.localeCompare(b.url)
+  );
   return items;
 }
 

@@ -9,6 +9,7 @@ import PlatformBrandIcon from "@/components/PlatformBrandIcon";
 import { getCachedImageUrl } from "@/lib/imageProxy";
 import { displayServiceType } from "@/lib/campaignServiceLabel";
 import { formatDisplayDate } from "@/lib/formatDate";
+import { isCollabCardPubliclyVisible } from "@/lib/collabShowcaseVisibility";
 import type { RecentCollaborationCard } from "@/lib/loadRecentCollaborations";
 
 const SocialEmbedCard = dynamic(() => import("@/components/SocialEmbedCard"), {
@@ -220,6 +221,8 @@ export default function CollaborationShowcaseCard({
   lang: Lang;
   variant?: CollaborationShowcaseVariant;
 }) {
+  if (!isCollabCardPubliclyVisible(item)) return null;
+
   const categoryLabel = item.category
     ? displayServiceType(item.category, lang) || item.category
     : null;
