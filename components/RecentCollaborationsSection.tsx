@@ -1,10 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import {
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useState } from "react";
 import { SECTION_TITLE_CLASS } from "@/lib/sectionTitle";
 import type { RecentCollaborationCard } from "@/lib/loadRecentCollaborations";
 import CollaborationShowcaseCard from "@/components/CollaborationShowcaseCard";
@@ -29,19 +26,6 @@ const COPY = {
     next: "Next collaborations",
   },
 } as const;
-
-/** Matches Tailwind `md` and `.grid-collaboration-showcase` two-column breakpoint. */
-const DESKTOP_MQ = "(min-width: 768px)";
-
-function subscribeDesktop(onChange: () => void) {
-  const mq = window.matchMedia(DESKTOP_MQ);
-  mq.addEventListener("change", onChange);
-  return () => mq.removeEventListener("change", onChange);
-}
-
-function desktopSnapshot() {
-  return window.matchMedia(DESKTOP_MQ).matches;
-}
 
 function NavButtons({
   lang,
@@ -83,7 +67,7 @@ export default function RecentCollaborationsSection({
   items,
   lang,
   className = "",
-  pageSize = 2,
+  pageSize = 4,
   showSeeAll = true,
   showStartCta = false,
 }: {
@@ -105,10 +89,8 @@ export default function RecentCollaborationsSection({
   const start = pageIndex * safePageSize;
   const pageItems = items.slice(start, start + safePageSize);
 
-  // One list for every viewport. Desktop pages in JS so we never mount a second
-  // player per item (CSS `hidden` cannot beat an unlayered `display: grid`).
-  const isDesktop = useSyncExternalStore(subscribeDesktop, desktopSnapshot, () => false);
-  const visibleItems = isDesktop ? pageItems : items;
+  // One list, one page of items on every viewport (paging avoids duplicate embeds).
+  const visibleItems = pageItems;
 
   if (!items.length) return null;
 

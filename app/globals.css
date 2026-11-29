@@ -508,7 +508,7 @@ textarea:focus-visible {
 
 /*
  * Recent-collaborations showcase (/campaigns, homepage). 1 col mobile, 2 cols
- * from md, gap 24px, ~725px so desktop cells stay near a portfolio tile.
+ * from md, 4 cols from lg; gap 24px; full section width.
  * /collaborations uses its own 1 / sm:2 / xl:3 grid.
  * In @layer components so Tailwind utilities (hidden, md:grid, …) win.
  */
@@ -518,7 +518,6 @@ textarea:focus-visible {
     grid-template-columns: minmax(0, 1fr);
     gap: 1.5rem;
     width: 100%;
-    max-width: 45.3125rem; /* 725px ≈ 2×~351px tiles + 24px gap */
     grid-auto-rows: 1fr;
     align-items: stretch;
     justify-items: center;
@@ -532,6 +531,11 @@ textarea:focus-visible {
   @media (min-width: 768px) {
     .grid-collaboration-showcase {
       grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (min-width: 1024px) {
+    .grid-collaboration-showcase {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
     }
   }
 }
