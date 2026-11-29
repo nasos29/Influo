@@ -13,8 +13,8 @@ test("recent collaborations mount a single showcase list", () => {
   assert.equal(lists.length, 1);
   assert.doesNotMatch(recent, /md:hidden/);
   assert.doesNotMatch(recent, /hidden md:grid/);
-  assert.match(recent, /useSyncExternalStore/);
-  assert.match(recent, /isDesktop \? pageItems : items/);
+  assert.match(recent, /const visibleItems = pageItems/);
+  assert.match(recent, /pageSize = 4/);
 });
 
 test("collaboration showcase grid lives in the components layer", () => {
