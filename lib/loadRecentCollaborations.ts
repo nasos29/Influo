@@ -1,4 +1,8 @@
 import { supabaseService } from "@/lib/apiAuth";
+import {
+  isCollabCardPubliclyVisible,
+  type CollabCreatorMediaStatus,
+} from "@/lib/collabShowcaseVisibility";
 import { mediaFromRow, normalizeSourceUrl, type HostedMedia } from "@/lib/creatorMedia";
 import { publicProfilePath } from "@/lib/profileSlug";
 import { showcasePostFields } from "@/lib/showcasePostUrl";
@@ -19,6 +23,10 @@ export type RecentCollaborationCard = {
   postProvider: "instagram" | "tiktok" | "youtube" | null;
   /** Ready self-hosted row for IG/TT, when available. */
   hostedMedia?: HostedMedia | null;
+  /** Ingest row for the post URL (any kind), when present. */
+  creatorMediaStatus?: CollabCreatorMediaStatus | null;
+  /** `creator_media.updated_at` (or `created_at`) for pending/failed grace. */
+  creatorMediaIngestAt?: string | null;
   selfReportedViews: number | null;
   selfReportedReach: number | null;
   pinned: boolean;
@@ -243,11 +251,10 @@ export async function loadRecentCollaborations(
 
   const pinnedWithVideo = withVideo.filter((c) => c.pinned);
   const pool = surface === "homepage" ? pinnedWithVideo : withVideo;
-  const picked = pool.slice(0, take);
-  if (picked.length === 0) return [];
+  if (pool.length === 0) return [];
 
-  const influencerIds = [...new Set(picked.map((c) => c.influencerId))];
-  const brandIds = [...new Set(picked.map((c) => c.brandId).filter(Boolean))] as string[];
+  const influencerIds = [...new Set(pool.map((c) => c.influencerId))];
+  const brandIds = [...new Set(pool.map((c) => c.brandId).filter(Boolean))] as string[];
 
   const infById = new Map<string, InfRow>();
   try {
@@ -265,20 +272,47 @@ export async function loadRecentCollaborations(
   }
 
   const hostedByKey = new Map<string, HostedMedia>();
+  const ingestByKey = new Map<
+    string,
+    { status: CollabCreatorMediaStatus; ingestAt: string | null }
+  >();
+  const ingestRank: Record<CollabCreatorMediaStatus, number> = {
+    failed: 3,
+    pending: 2,
+    ready: 1,
+  };
   try {
     const { data, error } = await admin
       .from("creator_media")
       .select(
-        "influencer_id, source_url, kind, folder_path, media_type, metadata, play_path, av1_path, hevc_path, poster_path, duration_ms, width, height, status"
+        "influencer_id, source_url, kind, folder_path, media_type, metadata, play_path, av1_path, hevc_path, poster_path, duration_ms, width, height, status, created_at, updated_at"
       )
       .in("influencer_id", influencerIds)
-      .eq("status", "ready");
+      .in("status", ["ready", "pending", "failed"]);
     if (!error && Array.isArray(data)) {
       for (const row of data) {
-        const hosted = mediaFromRow(row);
-        if (!hosted) continue;
         const key = `${row.influencer_id}:${normalizeSourceUrl(String(row.source_url || ""))}`;
-        if (!hostedByKey.has(key)) hostedByKey.set(key, hosted);
+        const statusRaw = row.status;
+        if (statusRaw === "ready") {
+          const hosted = mediaFromRow(row);
+          if (hosted && !hostedByKey.has(key)) hostedByKey.set(key, hosted);
+        }
+        if (statusRaw !== "ready" && statusRaw !== "pending" && statusRaw !== "failed") continue;
+        const status: CollabCreatorMediaStatus = statusRaw;
+        const ingestAt =
+          (typeof row.updated_at === "string" && row.updated_at) ||
+          (typeof row.created_at === "string" && row.created_at) ||
+          null;
+        const existing = ingestByKey.get(key);
+        if (
+          !existing ||
+          ingestRank[status] > ingestRank[existing.status] ||
+          (ingestRank[status] === ingestRank[existing.status] &&
+            ingestAt &&
+            (!existing.ingestAt || Date.parse(ingestAt) > Date.parse(existing.ingestAt)))
+        ) {
+          ingestByKey.set(key, { status, ingestAt });
+        }
       }
     }
   } catch (error) {
@@ -304,15 +338,19 @@ export async function loadRecentCollaborations(
     }
   }
 
-  return picked.map((c) => {
+  const cards: RecentCollaborationCard[] = [];
+  for (const c of pool) {
+    if (cards.length >= take) break;
     const inf = infById.get(c.influencerId);
     const { postUrl, postProvider } = showcasePostFields(c.postUrlRaw);
     const rating = numOrNull(inf?.avg_rating);
-    const hostedMedia =
+    const mediaKey =
       postUrl && c.influencerId
-        ? hostedByKey.get(`${c.influencerId}:${normalizeSourceUrl(postUrl)}`) ?? null
+        ? `${c.influencerId}:${normalizeSourceUrl(postUrl)}`
         : null;
-    return {
+    const hostedMedia = mediaKey ? hostedByKey.get(mediaKey) ?? null : null;
+    const ingest = mediaKey ? ingestByKey.get(mediaKey) : undefined;
+    const card: RecentCollaborationCard = {
       id: c.id,
       source: c.source,
       brandName: c.brandName,
@@ -328,9 +366,14 @@ export async function loadRecentCollaborations(
       postUrl,
       postProvider,
       hostedMedia,
+      creatorMediaStatus: ingest?.status ?? null,
+      creatorMediaIngestAt: ingest?.ingestAt ?? null,
       selfReportedViews: c.selfReportedViews,
       selfReportedReach: c.selfReportedReach,
       pinned: c.pinned,
     };
-  });
+    if (!isCollabCardPubliclyVisible(card)) continue;
+    cards.push(card);
+  }
+  return cards;
 }

@@ -31,6 +31,10 @@ test("collaborations listing uses the denser 1 / sm:2 / xl:3 grid", () => {
   assert.doesNotMatch(listing, /grid-collaboration-showcase/);
 });
 
+test("showcase card guards unplayable IG/TT items", () => {
+  assert.match(card, /isCollabCardPubliclyVisible/);
+});
+
 test("collaboration media shell keeps 9/16 under a 72vh / 520px cap", () => {
   assert.match(card, /min\(72vh, 520px\)/);
   assert.match(card, /9 \/ 16/);
