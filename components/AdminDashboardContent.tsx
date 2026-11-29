@@ -2373,8 +2373,6 @@ export default function AdminDashboardContent({ adminEmail }: { adminEmail: stri
     verified: number;
     approved?: number;
     analyticsVerified?: number;
-    /** Set only when API computed it; omit/null hides the card. */
-    hiddenVideos?: number | null;
     /** Formatted reach; omit/null hides the card. */
     reach?: string | null;
     pipeline: string;
@@ -2384,14 +2382,9 @@ export default function AdminDashboardContent({ adminEmail }: { adminEmail: stri
     verified: 0,
     approved: 0,
     analyticsVerified: 0,
-    hiddenVideos: null,
     reach: null,
     pipeline: formatEuro(0)
   });
-  const [hiddenByProfile, setHiddenByProfile] = useState<
-    Array<{ id: string; display_name: string; count: number; urls: string[] }>
-  >([]);
-  const [showHiddenVideosPanel, setShowHiddenVideosPanel] = useState(false);
   const [pendingProposalsCount, setPendingProposalsCount] = useState(0);
   const [unreadMessagesCount, setUnreadMessagesCount] = useState(0);
   const [brokenThumbnails, setBrokenThumbnails] = useState<Array<{ influencerId: number; influencerName: string; videoUrl: string; thumbnailUrl: string; reason: string }>>([]);
@@ -3167,11 +3160,9 @@ export default function AdminDashboardContent({ adminEmail }: { adminEmail: stri
       approved?: number;
       pending?: number;
       analyticsVerified?: number;
-      hiddenVideos?: number;
       reach?: number;
     } | undefined,
-    pipeline: string,
-    hiddenList?: Array<{ id: string; display_name: string; count: number; urls: string[] }>
+    pipeline: string
   ) => {
     if (!counts) return;
     const total = counts.total ?? 0;
@@ -3186,15 +3177,12 @@ export default function AdminDashboardContent({ adminEmail }: { adminEmail: stri
       approved,
       analyticsVerified,
       pending,
-      // Only set when API computed it; missing → hide card (do not show 0).
-      hiddenVideos: typeof counts.hiddenVideos === "number" ? counts.hiddenVideos : null,
       reach:
         typeof counts.reach === "number"
           ? Math.round(counts.reach).toLocaleString(locale)
           : null,
       pipeline: pipeline || prev.pipeline,
     }));
-    if (hiddenList) setHiddenByProfile(hiddenList);
   };
 
   const fetchInfluencersPage = async (opts: {
@@ -3243,11 +3231,7 @@ export default function AdminDashboardContent({ adminEmail }: { adminEmail: stri
       setInfluencersHasMore(!!body.hasMore);
       if (typeof body.counts?.recent === "number") setInfluencerRecent(body.counts.recent);
       if (Array.isArray(body.attention)) setInfluencerAttention(body.attention);
-      applyInfluencerCounts(
-        body.counts,
-        "",
-        Array.isArray(body.hiddenByProfile) ? body.hiddenByProfile : undefined
-      );
+      applyInfluencerCounts(body.counts, "");
       setInfluencersError(null);
     } catch (error) {
       console.error("Error fetching influencers:", error);
@@ -5003,66 +4987,8 @@ export default function AdminDashboardContent({ adminEmail }: { adminEmail: stri
                     </div>
                   ) : null}
                 </dl>
-                {typeof stats.hiddenVideos === "number" ? (
-                  <button
-                    type="button"
-                    onClick={() => setShowHiddenVideosPanel((v) => !v)}
-                    className="mt-4 inline-flex min-h-11 items-center rounded-lg border border-orange-200 bg-orange-50 px-3 text-sm font-medium text-orange-900"
-                  >
-                    {{ el: "Κρυφά βίντεο", en: "Hidden videos" }[lang]}: {stats.hiddenVideos}
-                  </button>
-                ) : null}
               </section>
             </div>
-            {showHiddenVideosPanel ? (
-          <div className="mb-6 rounded-lg border border-orange-200 bg-orange-50/60 p-4">
-            <div className="flex items-center justify-between gap-3 mb-3">
-              <h3 className="text-sm font-semibold text-orange-950">
-                {lang === "en"
-                  ? "Hidden portfolio videos by profile"
-                  : "Κρυφά βίντεο portfolio ανά προφίλ"}
-              </h3>
-              <button
-                type="button"
-                className="text-xs font-medium text-orange-800 hover:underline"
-                onClick={() => setShowHiddenVideosPanel(false)}
-              >
-                {lang === "en" ? "Close" : "Κλείσιμο"}
-              </button>
-            </div>
-            {hiddenByProfile.length === 0 ? (
-              <p className="text-sm text-orange-900/80">
-                {lang === "en" ? "No hidden videos." : "Δεν υπάρχουν κρυφά βίντεο."}
-              </p>
-            ) : (
-              <ul className="space-y-3 max-h-80 overflow-y-auto">
-                {hiddenByProfile.map((row) => (
-                  <li
-                    key={row.id}
-                    className="rounded-lg border border-orange-200 bg-white px-3 py-2 text-sm"
-                  >
-                    <div className="flex flex-wrap items-baseline justify-between gap-2">
-                      <span className="font-semibold text-slate-900">
-                        {row.display_name || row.id}
-                      </span>
-                      <span className="text-xs font-medium text-orange-800">
-                        {row.count}{" "}
-                        {lang === "en" ? "hidden" : "κρυφά"}
-                      </span>
-                    </div>
-                    <ul className="mt-1 space-y-0.5">
-                      {row.urls.map((url) => (
-                        <li key={url} className="break-all text-xs text-slate-600">
-                          {url}
-                        </li>
-                      ))}
-                    </ul>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-            ) : null}
           </div>
         )}
 
