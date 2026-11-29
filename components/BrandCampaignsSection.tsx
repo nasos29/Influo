@@ -17,7 +17,6 @@ import { findContactInfo, filterWorkLinks } from "@/lib/contactFilter";
 import CampaignCard from "@/components/CampaignCard";
 import { clearSessionKeys, useBackGesture } from "@/lib/useFormPersistence";
 import CampaignAiWizard, { type SiteBrandInfo } from "@/components/CampaignAiWizard";
-import PlatformActivityBadge from "@/components/PlatformActivityBadge";
 import CampaignCover from "@/components/CampaignCover";
 import CoverGalleryModal from "@/components/CoverGalleryModal";
 import { formatFollowerCompact } from "@/lib/parseFollowers";
@@ -1678,7 +1677,6 @@ export default function BrandCampaignsSection({
           }}
         />
       )}
-      <PlatformActivityBadge />
       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
         <div>
           <div role="tablist" aria-label={t.title} className="flex flex-wrap items-center gap-2">
