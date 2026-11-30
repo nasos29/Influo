@@ -13,7 +13,7 @@ import {
   BLOG_CARD_IMAGE_SIZES,
   getBlogPosts,
   getRelatedBlogPosts,
-  type BlogPost as BlogPostType,
+  initializeBlogPosts,
 } from "@/lib/blogPosts";
 import { getStoredLanguage } from "@/lib/language";
 
@@ -2572,87 +2572,28 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
   useEffect(() => {
     const loadPost = () => {
       const slug = resolvedParams.slug;
-      
-      // Ensure posts are exposed to window
-      if (typeof window !== 'undefined') {
-        (window as any).__blogPostsContent = posts;
+
+      if (typeof window !== "undefined") {
+        (window as { __blogPostsContent?: typeof posts }).__blogPostsContent = posts;
       }
-      
-      // Try to load from localStorage first
-      const storedPosts = getBlogPosts();
-      const storedPost = storedPosts.find(p => p.slug === slug);
-      
-      // Always check hardcoded posts for content fallback
-      const hardcodedPost = (posts as any)[slug];
-      
-      if (storedPost) {
-        // Merge content from hardcoded if missing in stored post
-        const finalContent = storedPost.content || hardcodedPost?.content || { el: '', en: '' };
-        
-        // If content was missing from stored post but found in hardcoded, save it to localStorage
-        if (hardcodedPost?.content && (!storedPost.content || (!storedPost.content.el && !storedPost.content.en))) {
-          try {
-            const allPosts = getBlogPosts();
-            const updatedPosts = allPosts.map(p => {
-              if (p.slug === slug && (!p.content || (!p.content.el && !p.content.en))) {
-                return {
-                  ...p,
-                  content: hardcodedPost.content
-                };
-              }
-              return p;
-            });
-            localStorage.setItem('blogPosts', JSON.stringify(updatedPosts));
-          } catch (error) {
-            console.error('Error saving content to localStorage:', error);
-          }
-        }
-        
+
+      const bundledPost = (posts as Record<string, PostData>)[slug];
+      if (bundledPost) {
         setPost({
-          title: storedPost.title,
-          content: finalContent
-        } as PostData);
-      } else if (hardcodedPost) {
-        // Use hardcoded post
-        setPost(hardcodedPost as PostData);
-        
-        // Also save to localStorage for admin dashboard to access
-        try {
-          const allPosts = getBlogPosts();
-          const postExists = allPosts.find(p => p.slug === slug);
-          if (!postExists) {
-            // Add to localStorage if it doesn't exist
-            const newPost = {
-              slug: hardcodedPost.slug || slug,
-              title: hardcodedPost.title || { el: '', en: '' },
-              excerpt: hardcodedPost.excerpt || { el: '', en: '' },
-              date: hardcodedPost.date || new Date().toISOString().split('T')[0],
-              category: hardcodedPost.category || { el: '', en: '' },
-              readTime: hardcodedPost.readTime || { el: '', en: '' },
-              image: hardcodedPost.image || '',
-              content: hardcodedPost.content || { el: '', en: '' }
-            };
-            const updatedPosts = [...allPosts, newPost];
-            localStorage.setItem('blogPosts', JSON.stringify(updatedPosts));
-          } else {
-            // Update existing post with content if missing
-            const updatedPosts = allPosts.map(p => {
-              if (p.slug === slug && (!p.content || (!p.content.el && !p.content.en))) {
-                return {
-                  ...p,
-                  content: hardcodedPost.content || { el: '', en: '' }
-                };
-              }
-              return p;
-            });
-            localStorage.setItem('blogPosts', JSON.stringify(updatedPosts));
-          }
-        } catch (error) {
-          console.error('Error saving to localStorage:', error);
-        }
+          title: bundledPost.title,
+          content: bundledPost.content ?? { el: "", en: "" },
+        });
+        initializeBlogPosts();
       } else {
-        // Post not found at all
-        setPost(null);
+        const storedPost = getBlogPosts().find((p) => p.slug === slug);
+        if (storedPost) {
+          setPost({
+            title: storedPost.title,
+            content: storedPost.content ?? { el: "", en: "" },
+          });
+        } else {
+          setPost(null);
+        }
       }
       setLoading(false);
     };
