@@ -191,82 +191,116 @@ const BLOG_CARD_IMAGE_SIZES =
 
 export { BLOG_CARD_IMAGE_SIZES };
 
-// Helper function to merge content from hardcoded posts
-export function mergeContentFromHardcoded(posts: BlogPost[]): BlogPost[] {
-  return posts;
+const bundledBlogPostsBySlug = new Map(initialBlogPosts.map((p) => [p.slug, p]));
+
+function getBundledContentFromWindow(slug: string): { el: string; en: string } | undefined {
+  const hardcodedPosts = (window as { __blogPostsContent?: Record<string, BlogPost> }).__blogPostsContent;
+  const content = hardcodedPosts?.[slug]?.content;
+  if (content && (content.el || content.en)) {
+    return content;
+  }
+  return undefined;
 }
 
-// Initialize localStorage with initial posts if empty
-export function initializeBlogPosts() {
-  if (typeof window === "undefined") return;
+function isBundledBlogSlug(slug: string): boolean {
+  return bundledBlogPostsBySlug.has(slug);
+}
 
+/** Prefer repo bundle for bundled slugs; keep localStorage-only (custom) posts unchanged. */
+function applyBundledFieldsToPost(stored: BlogPost): BlogPost {
+  const bundled = bundledBlogPostsBySlug.get(stored.slug);
+  if (!bundled) return stored;
+
+  const contentFromBundle = getBundledContentFromWindow(stored.slug);
+  return {
+    ...stored,
+    title: bundled.title,
+    excerpt: bundled.excerpt,
+    date: bundled.date,
+    category: bundled.category,
+    readTime: bundled.readTime,
+    image: bundled.image,
+    content: contentFromBundle ?? bundled.content ?? stored.content,
+  };
+}
+
+function mergeClientBlogPosts(storedPosts: BlogPost[]): { posts: BlogPost[]; changed: boolean } {
+  const storedBySlug = new Map(storedPosts.map((p) => [p.slug, p]));
+  const merged: BlogPost[] = [];
+  let changed = false;
+
+  for (const stored of storedPosts) {
+    if (isBundledBlogSlug(stored.slug)) {
+      const next = applyBundledFieldsToPost(stored);
+      if (JSON.stringify(next) !== JSON.stringify(stored)) changed = true;
+      merged.push(next);
+    } else {
+      merged.push(stored);
+    }
+  }
+
+  for (const bundled of initialBlogPosts) {
+    if (!storedBySlug.has(bundled.slug)) {
+      merged.push(applyBundledFieldsToPost(bundled));
+      changed = true;
+    }
+  }
+
+  return { posts: merged, changed };
+}
+
+// Helper function to merge content from hardcoded posts
+export function mergeContentFromHardcoded(posts: BlogPost[]): BlogPost[] {
+  return mergeClientBlogPosts(posts).posts;
+}
+
+function readAndSyncClientBlogPosts(): BlogPost[] {
   const stored = localStorage.getItem("blogPosts");
   if (!stored) {
     localStorage.setItem("blogPosts", JSON.stringify(initialBlogPosts));
-  } else {
-    try {
-      const storedPosts: BlogPost[] = JSON.parse(stored);
-      const needsUpdate = storedPosts.some((p) => !p.content || (!p.content.el && !p.content.en));
-
-      if (needsUpdate) {
-        const hardcodedPosts = (window as { __blogPostsContent?: Record<string, BlogPost> }).__blogPostsContent;
-        if (hardcodedPosts) {
-          const updatedPosts = storedPosts.map((storedPost) => {
-            const hardcodedPost = hardcodedPosts[storedPost.slug];
-            if (
-              hardcodedPost &&
-              hardcodedPost.content &&
-              (!storedPost.content || (!storedPost.content.el && !storedPost.content.en))
-            ) {
-              return {
-                ...storedPost,
-                content: hardcodedPost.content,
-              };
-            }
-            return storedPost;
-          });
-          localStorage.setItem("blogPosts", JSON.stringify(updatedPosts));
-        }
-      }
-    } catch (error) {
-      console.error("Error merging content:", error);
-    }
+    return initialBlogPosts;
   }
+
+  try {
+    const storedPosts: BlogPost[] = JSON.parse(stored);
+    const { posts, changed } = mergeClientBlogPosts(storedPosts);
+    if (changed) {
+      localStorage.setItem("blogPosts", JSON.stringify(posts));
+    }
+    return posts;
+  } catch (error) {
+    console.error("Error reading blog posts from localStorage:", error);
+    return initialBlogPosts;
+  }
+}
+
+// Initialize localStorage with initial posts if empty; refresh stale bundled posts
+export function initializeBlogPosts() {
+  if (typeof window === "undefined") return;
+  readAndSyncClientBlogPosts();
 }
 
 export function getBlogPosts(): BlogPost[] {
   if (typeof window === "undefined") return initialBlogPosts;
-
-  const stored = localStorage.getItem("blogPosts");
-  if (stored) {
-    try {
-      return JSON.parse(stored);
-    } catch {
-      return initialBlogPosts;
-    }
-  }
-  return initialBlogPosts;
+  return readAndSyncClientBlogPosts();
 }
 
 export function getBlogPostContent(slug: string): { el: string; en: string } | null {
   if (typeof window === "undefined") return null;
 
-  const hardcodedPosts = (window as { __blogPostsContent?: Record<string, BlogPost> }).__blogPostsContent;
-  if (hardcodedPosts?.[slug]?.content) {
-    return hardcodedPosts[slug].content!;
+  if (isBundledBlogSlug(slug)) {
+    const fromBundle = getBundledContentFromWindow(slug);
+    if (fromBundle) return fromBundle;
+    const post = getBlogPosts().find((p) => p.slug === slug);
+    if (post?.content && (post.content.el || post.content.en)) {
+      return post.content;
+    }
+    return null;
   }
 
-  const stored = localStorage.getItem("blogPosts");
-  if (stored) {
-    try {
-      const allPosts: BlogPost[] = JSON.parse(stored);
-      const post = allPosts.find((p) => p.slug === slug);
-      if (post?.content) {
-        return post.content;
-      }
-    } catch {
-      // Ignore parse errors
-    }
+  const post = getBlogPosts().find((p) => p.slug === slug);
+  if (post?.content && (post.content.el || post.content.en)) {
+    return post.content;
   }
 
   return null;
