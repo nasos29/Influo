@@ -124,7 +124,7 @@ export const initialBlogPosts: BlogPost[] = [
       en: "How to Detect Fake Followers: Guide for Brands"
     },
     excerpt: {
-      el: "Μάθετε τα σημάδια προειδοποίησης για ψεύτικους ακολούθους, τα εργαλεία που μπορείτε να χρησιμοποιήσετε και πώς να προστατευτείτε από influencers με ακατάλληλο κοινό.",
+      el: "Μάθετε τα σημάδια προειδοποίησης για ψεύτικους ακολούθους, τα εργαλεία που μπορείτε να χρησιμοποιήσετε και πώς να προστατευτείτε από influencers με ψεύτικο κοινό.",
       en: "Learn the warning signs of fake followers, tools you can use, and how to protect yourself from influencers with fake audiences."
     },
     date: "2025-01-03",
