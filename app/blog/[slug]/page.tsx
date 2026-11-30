@@ -3,12 +3,18 @@
 import { useState, useEffect } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
+import Image from "next/image";
 import { use } from "react";
 import Footer from "../../../components/Footer";
 import SiteHeader from "@/components/SiteHeader";
 import BlogPostResourceLinks from "@/components/BlogPostResourceLinks";
 import React from "react";
-import { getBlogPosts, type BlogPost as BlogPostType } from "@/lib/blogPosts";
+import {
+  BLOG_CARD_IMAGE_SIZES,
+  getBlogPosts,
+  getRelatedBlogPosts,
+  type BlogPost as BlogPostType,
+} from "@/lib/blogPosts";
 import { getStoredLanguage } from "@/lib/language";
 
 type Lang = "el" | "en";
@@ -420,19 +426,19 @@ There's also a third category that's becoming increasingly popular - nano-influe
     content: {
       el: `# Instagram vs TikTok vs YouTube: Ποια Πλατφόρμα για Μάρκετινγκ από Influencers;
 
-Κάθε πλατφόρμα κοινωνικών δικτύων έχει τα δικά της πλεονεκτήματα και μοναδικά χαρακτηριστικά για μάρκετινγκ από influencers. Η επιλογή της πλατφόρμας εξαρτάται από το στόχο ακροατηρίου σας, τον τύπο περιεχομένου, και τους στόχους μάρκετινγκ σας. Ας δούμε τις διαφορές και πότε να χρησιμοποιήσετε την κάθε μία.
+Κάθε πλατφόρμα κοινωνικών δικτύων έχει τα δικά της πλεονεκτήματα και μοναδικά χαρακτηριστικά για μάρκετινγκ από influencers. Η επιλογή της πλατφόρμας εξαρτάται από το κοινό-στόχο σας, τον τύπο περιεχομένου και τους στόχους μάρκετινγκ σας. Ας δούμε τις διαφορές και πότε να χρησιμοποιήσετε την κάθε μία.
 
-## Instagram: Το Visual Storytelling Platform
+## Instagram: Η πλατφόρμα οπτικής αφήγησης
 
-Το Instagram παραμένει ένα από τα πιο δημοφιλή platforms για influencer marketing, με over 1 billion active users worldwide.
+Το Instagram παραμένει μία από τις πιο δημοφιλείς πλατφόρμες για influencer marketing, με πάνω από 1 δισεκατομμύριο ενεργούς χρήστες παγκοσμίως.
 
 **Ιδανικό για:**
-- **Οπτικά προϊόντα**: Μόδα, ομορφιά, φαγητό, ταξίδια, lifestyle brands. Το Instagram είναι πρωτίστως οπτική πλατφόρμα, τέλεια για προϊόντα που φαίνονται καλά.
-- **Lifestyle brands**: Επιχειρήσεις που θέλουν να επιδείξουν ένα lifestyle ή αισθητική.
-- **Story διαφημίσεις**: Τα Instagram Stories έχουν 500M+ καθημερινούς χρήστες - ιδανικό για προωθήσεις που είναι time-sensitive.
+- **Οπτικά προϊόντα**: Μόδα, ομορφιά, φαγητό, ταξίδια, lifestyle brands. Το Instagram είναι πρωτίστως οπτική πλατφόρμα, ιδανική για προϊόντα που «φωτογραφίζονται» καλά.
+- **Lifestyle brands**: Επωνυμίες που θέλουν να επιδείξουν έναν τρόπο ζωής ή μια αισθητική.
+- **Διαφημίσεις στα Stories**: Τα Instagram Stories έχουν 500M+ καθημερινούς χρήστες — ιδανικά για προσφορές ευαίσθητες στον χρόνο.
 - **Χαρακτηριστικά αγορών**: Η ενσωμάτωση Instagram Shopping διευκολύνει τις άμεσες αγορές.
 
-**Στόχος Ακροατηρίου:**
+**Κοινό-στόχος:**
 - Κύρια ηλικία: 18-34 ετών
 - 60% γυναίκες, 40% άνδρες
 - Αστικό, μορφωμένο, μεσαίο έως ανώτερο μεσαίο κοινωνικό στρώμα
@@ -457,12 +463,12 @@ There's also a third category that's becoming increasingly popular - nano-influe
 Το TikTok είναι η πλατφόρμα που αναπτύσσεται ταχύτερα και έχει επαναστατήσει το μάρκετινγκ από influencers με βίντεο μικρής διάρκειας.
 
 **Ιδανικό για:**
-- **Τάσεις προϊόντα**: Προϊόντα που μπορούν να γίνουν viral τάσεις.
+- **Προϊόντα τάσεων**: Προϊόντα που μπορούν να γίνουν viral τάσεις.
 - **Ακροατήριο Gen Z**: Τέλειο για επιχειρήσεις που στοχεύουν 16-24 ετών.
 - **Επιχειρήσεις με επίκεντρο την ψυχαγωγία**: Προϊόντα που είναι διασκεδαστικά και μοιραστά.
 - **Προκλήσεις & Τάσεις**: Επιχειρήσεις που μπορούν να δημιουργήσουν ή να ενταχθούν σε τάσεις.
 
-**Στόχος Ακροατηρίου:**
+**Κοινό-στόχος:**
 - Κύρια ηλικία: 16-24 ετών (Gen Z)
 - 60% γυναίκες, 40% άνδρες
 - Πολύ ενεργό ακροατήριο, ενήμερο για τάσεις
@@ -503,7 +509,7 @@ There's also a third category that's becoming increasingly popular - nano-influe
 - **Προϊόντα υψηλής προσοχής**: Ακριβά ή πολύπλοκα προϊόντα που χρειάζονται λεπτομερή εξήγηση.
 - **B2B μάρκετινγκ**: Επαγγελματικές υπηρεσίες, SaaS προϊόντα.
 
-**Στόχος Ακροατηρίου:**
+**Κοινό-στόχος:**
 - Όλες οι ηλικίες (αλλά ισχυρότερο 25-45)
 - Διάφοροι δημογραφικοί πληθυσμοί
 - Μεγαλύτερη αγοραστική δύναμη
@@ -526,7 +532,7 @@ There's also a third category that's becoming increasingly popular - nano-influe
 
 **Πλεονεκτήματα:**
 - Το λεπτομερές περιεχόμενο επιτρέπει ολοκληρωμένη παρουσίαση προϊόντος
-- Υψηλή SEO αξία (το περιεχόμενο index-άρεται από Google)
+- Υψηλή SEO αξία (το περιεχόμενο εμφανίζεται στις αναζητήσεις της Google)
 - Μεγάλη διάρκεια ζωής περιεχομένου
 - Υψηλότερη εμπιστοσύνη και αξιοπιστία
 
@@ -791,12 +797,12 @@ This allows you to reach different audiences and maximize your ROI. Many brands 
 
 ## Καλύτερες Πρακτικές για τη Μέτρηση ROI
 
-### 1. Ορίστε Σαφή KPI Πριν την Καμπάνια
+### 1. Ορίστε σαφή KPI πριν την καμπάνια
 
 Πριν ξεκινήσετε, ορίστε σαφείς στόχους:
-- Ποια μετρήσιμα στοιχεία θέλετε να παρακολουθήσετε;
+- Ποια μετρικά θέλετε να παρακολουθείτε;
 - Ποια είναι τα κριτήρια επιτυχίας;
-- Ποιο είναι το στόχος ROI;
+- Ποιος είναι ο στόχος ROI;
 
 ### 2. Χρησιμοποιήστε Παραμέτρους UTM
 
@@ -1002,125 +1008,125 @@ ROI measurement is essential for successful influencer marketing. With the right
     content: {
       el: `# Engagement Rate: Τι Είναι και Πώς να το Υπολογίσετε
 
-Το ποσοστό αλληλεπίδρασης είναι ένα από τα πιο σημαντικά μετρήσιμα στοιχεία στο μάρκετινγκ από influencers. Είναι ο δείκτης για το πόσο ενεργό και αλληλεπιδραστικό είναι το ακροατήριο ενός influencer. Πολλές επιχειρήσεις βασίζονται σε αυτό το μετρήσιμο στοιχείο για να αποφασίσουν με ποιον influencer θα συνεργαστούν.
+Το engagement rate είναι ένα από τα πιο σημαντικά μετρικά στο influencer marketing. Δείχνει πόσο ενεργό και αλληλεπιδραστικό είναι το κοινό ενός influencer. Πολλές επωνυμίες βασίζονται σε αυτόν τον δείκτη για να αποφασίσουν με ποιον θα συνεργαστούν.
 
 ## Τι είναι το Engagement Rate;
 
-Το ποσοστό αλληλεπίδρασης είναι το ποσοστό των ακολούθων που αλληλεπιδρούν με το περιεχόμενο ενός influencer. Μετράει likes, comments, shares, saves, και άλλες μορφές αλληλεπίδρασης. Ένα υψηλό ποσοστό αλληλεπίδρασης σημαίνει ότι το ακροατήριο είναι ενεργό, ενδιαφέρεται, και πιθανώς να δράσει στις συστάσεις της επιχείρησης.
+Το engagement rate είναι το ποσοστό των ακολούθων που αλληλεπιδρούν με το περιεχόμενο ενός influencer: likes, σχόλια, κοινοποιήσεις, αποθηκεύσεις και άλλες μορφές αλληλεπίδρασης. Υψηλό engagement rate σημαίνει ότι το κοινό είναι ενεργό, ενδιαφέρεται και είναι πιο πιθανό να ακολουθήσει μια σύσταση της επωνυμίας.
 
-## Γιατί είναι Σημαντικό;
+## Γιατί έχει σημασία;
 
-Ένας influencer με 100.000 ακόλουθους αλλά 0,5% ποσοστό αλληλεπίδρασης είναι λιγότερο πολύτιμος από έναν με 50.000 ακόλουθους και 5% ποσοστό αλληλεπίδρασης. Το ποσοστό αλληλεπίδρασης σας λέει αν οι ακόλουθοι είναι πραγματικοί, ενεργοί και ενδιαφέρονται για το περιεχόμενο.
+Ένας influencer με 100.000 ακόλουθους αλλά engagement rate 0,5% είναι συνήθως λιγότερο πολύτιμος από έναν με 50.000 ακόλουθους και rate 5%. Το engagement rate αποκαλύπτει αν οι ακόλουθοι είναι πραγματικοί, ενεργοί και ενδιαφέρονται για το περιεχόμενο.
 
-**Υψηλό ποσοστό αλληλεπίδρασης** σημαίνει:
+**Υψηλό engagement rate** σημαίνει:
 - Πραγματικοί, ενεργοί ακόλουθοι
-- Ενδιαφερόμενο ακροατήριο
-- Μεγαλύτερη δυνατότητα μετατροπής
-- Καλύτερη απόδοση επένδυσης για επιχειρήσεις
+- Ενδιαφερόμενο κοινό
+- Μεγαλύτερη πιθανότητα μετατροπής
+- Καλύτερο ROI για τις επωνυμίες
 
-**Χαμηλό ποσοστό αλληλεπίδρασης** μπορεί να σημαίνει:
-- Ψεύτικοι ακόλουθοι
-- Ανενεργό ακροατήριο
+**Χαμηλό engagement rate** μπορεί να σημαίνει:
+- Ψεύτικους ακολούθους
+- Αδρανές κοινό
 - Λάθος στρατηγική περιεχομένου
-- Κακή ταίριασμα influencer-ακροατηρίου
+- Κακή σύνδεση μεταξύ influencer και κοινού
 
-## Πώς να Υπολογίσετε το Engagement Rate
+## Πώς να υπολογίσετε το Engagement Rate
 
-**Basic Formula:**
-Engagement Rate = (Total Engagements / Followers) × 100
+**Βασικός τύπος:**
+Engagement Rate = (Συνολικές αλληλεπιδράσεις / Ακόλουθοι) × 100
 
-**Total Engagements** = Likes + Comments + Shares + Saves + Video Views (για video content)
+**Συνολικές αλληλεπιδράσεις** = Likes + Σχόλια + Κοινοποιήσεις + Αποθηκεύσεις + Προβολές βίντεο (για video περιεχόμενο)
 
-**Example:**
-- Followers: 50,000
-- Likes: 2,000
-- Comments: 150
-- Shares: 50
-- Saves: 100
-- Total Engagements: 2,300
-- Engagement Rate = (2,300 / 50,000) × 100 = 4.6%
+**Παράδειγμα:**
+- Ακόλουθοι: 50.000
+- Likes: 2.000
+- Σχόλια: 150
+- Κοινοποιήσεις: 50
+- Αποθηκεύσεις: 100
+- Συνολικές αλληλεπιδράσεις: 2.300
+- Engagement Rate = (2.300 / 50.000) × 100 = 4,6%
 
-## Benchmarks ανά Κατηγορία
+## Σημεία αναφοράς ανά κατηγορία
 
-**Nano-Influencers (1k-10k followers):**
-- Excellent: 7-10%
-- Good: 5-7%
-- Average: 3-5%
+**Νάνο-influencers (1k–10k ακόλουθοι):**
+- Εξαιρετικό: 7–10%
+- Καλό: 5–7%
+- Μέσο: 3–5%
 
-**Micro-Influencers (10k-100k followers):**
-- Excellent: 5-7%
-- Good: 3-5%
-- Average: 1-3%
+**Μικρο-influencers (10k–100k ακόλουθοι):**
+- Εξαιρετικό: 5–7%
+- Καλό: 3–5%
+- Μέσο: 1–3%
 
-**Macro-Influencers (100k-1M followers):**
-- Excellent: 3-5%
-- Good: 1-3%
-- Average: 0.5-1%
+**Μακρο-influencers (100k–1M ακόλουθοι):**
+- Εξαιρετικό: 3–5%
+- Καλό: 1–3%
+- Μέσο: 0,5–1%
 
-**Mega-Influencers (1M+ followers):**
-- Excellent: 1-3%
-- Good: 0.5-1%
-- Average: 0.1-0.5%
+**Mega-influencers (1M+ ακόλουθοι):**
+- Εξαιρετικό: 1–3%
+- Καλό: 0,5–1%
+- Μέσο: 0,1–0,5%
 
-## Factors που Επηρεάζουν το Engagement Rate
+## Παράγοντες που επηρεάζουν το Engagement Rate
 
-### 1. Platform Type
-Διαφορετικά platforms έχουν διαφορετικά average engagement rates:
-- TikTok: 5-10% (highest)
-- Instagram: 1-3%
-- YouTube: 1-2%
-- Facebook: 0.5-1%
+### 1. Τύπος πλατφόρμας
+Κάθε πλατφόρμα έχει διαφορετικό μέσο engagement rate:
+- TikTok: 5–10% (το υψηλότερο)
+- Instagram: 1–3%
+- YouTube: 1–2%
+- Facebook: 0,5–1%
 
-### 2. Content Type
-- Video content (Reels, TikTok): Higher engagement
-- Carousel posts: Higher engagement από single photos
-- Stories: Lower engagement (γρήγορη διάρκεια)
-- Live streams: Highest engagement (real-time interaction)
+### 2. Τύπος περιεχομένου
+- Βίντεο (Reels, TikTok): υψηλότερο engagement
+- Carousels: υψηλότερο engagement από μεμονωμένες φωτογραφίες
+- Stories: χαμηλότερο engagement (σύντομη διάρκεια ζωής)
+- Ζωντανές μεταδόσεις: το υψηλότερο engagement (αλληλεπίδραση σε πραγματικό χρόνο)
 
-### 3. Posting Time
-Posting στις ώρες που το audience είναι active αυξάνει engagement.
+### 3. Ώρα δημοσίευσης
+Η δημοσίευση όταν το κοινό είναι online αυξάνει το engagement.
 
-### 4. Hashtags & Captions
-Engaging captions με questions ή calls-to-action αυξάνουν engagement. Trending hashtags βοηθούν στο reach.
+### 4. Hashtags και λεζάντες
+Λεζάντες που κάνουν ερωτήσεις ή περιέχουν call-to-action αυξάνουν το engagement. Τα trending hashtags βοηθούν στην εμβέλεια.
 
-### 5. Authenticity
-Το αυθεντικό περιεχόμενο έχει υψηλότερη αλληλεπίδραση από τις υπερβολικά προωθητικές δημοσιεύσεις.
+### 5. Αυθεντικότητα
+Το αυθεντικό περιεχόμενο έχει υψηλότερο engagement από τις υπερβολικά προωθητικές δημοσιεύσεις.
 
-## Πώς να Μετρήσετε Engagement Rate
+## Πώς να μετρήσετε το Engagement Rate
 
-### Manual Calculation
-Μπορείτε να υπολογίσετε manually χρησιμοποιώντας τα public stats του influencer.
+### Χειροκίνητος υπολογισμός
+Μπορείτε να το υπολογίσετε χειροκίνητα από τα δημόσια στατιστικά του influencer.
 
-### Analytics Tools
-- Instagram Insights (για creators)
+### Εργαλεία αναλυτικών
+- Instagram Insights (για δημιουργούς)
 - TikTok Analytics
-- Third-party tools (Hootsuite, Sprout Social)
+- Εξωτερικά εργαλεία (Hootsuite, Sprout Social)
 
-### Influencer Marketing Platforms
-Platforms όπως η Influo.gr υπολογίζουν αυτόματα engagement rates για κάθε influencer, βοηθώντας τα brands να επιλέξουν.
+### Πλατφόρμες influencer marketing
+Πλατφόρμες όπως η Influo.gr υπολογίζουν αυτόματα engagement rates, βοηθώντας τις επωνυμίες στην επιλογή.
 
-## Red Flags - Warning Signs
+## Σημάδια προειδοποίησης
 
-**Συνήθη warning signs για low-quality influencers:**
+**Συνήθη σημάδια χαμηλής ποιότητας:**
 - Engagement rate < 1% (για micro/macro)
-- Sudden spikes σε followers (πιθανά fake)
-- Generic comments ("Nice!", "Great!" - bots)
-- High followers αλλά zero comments
-- Engagement rate inconsistency (πολύ μεταβλητό)
+- Απότομες αυξήσεις ακολούθων (πιθανά ψεύτικοι)
+- Γενικά σχόλια («Nice!», «Great!» — πιθανά bots)
+- Πολλοί ακόλουθοι αλλά σχεδόν καθόλου σχόλια
+- Μεγάλες διακυμάνσεις στο engagement rate
 
-## Tips για Influencers - Πώς να Αυξήσετε το Engagement Rate
+## Συμβουλές για influencers — πώς να αυξήσετε το Engagement Rate
 
-1. **Post Consistently**: Regular posting keeps audience engaged
-2. **Ask Questions**: Encourage comments με questions στο caption
-3. **Engage Back**: Respond σε comments - αυτό encourages more engagement
-4. **Use Stories**: Stories increase overall engagement
-5. **Collaborate**: Collaborations bring new audiences
-6. **Timing Matters**: Post στις ώρες που το audience είναι active
-7. **Quality Content**: High-quality, valuable content = higher engagement
+1. **Συνέπεια στη δημοσίευση**: Η τακτική παρουσία κρατά το κοινό ενεργό.
+2. **Κάντε ερωτήσεις**: Ενθαρρύνετε σχόλια με ερωτήσεις στη λεζάντα.
+3. **Απαντήστε**: Η απάντηση σε σχόλια ενισχύει περαιτέρω το engagement.
+4. **Χρησιμοποιήστε Stories**: Τα Stories αυξάνουν το συνολικό engagement.
+5. **Συνεργασίες**: Οι συνεργασίες φέρνουν νέα κοινά.
+6. **Σωστή ώρα**: Δημοσιεύστε όταν το κοινό σας είναι πιο ενεργό.
+7. **Ποιοτικό περιεχόμενο**: Ποιοτικό, χρήσιμο περιεχόμενο = υψηλότερο engagement.
 
 ## Συμπέρασμα
 
-Το ποσοστό αλληλεπίδρασης είναι ένα κρίσιμο μετρήσιμο στοιχείο για επιτυχημένο μάρκετινγκ από influencers. Κατανοώντας πώς να το υπολογίσετε και να το ερμηνεύσετε, μπορείτε να πάρετε καλύτερες αποφάσεις και να μεγιστοποιήσετε την απόδοση επένδυσής σας. Μην βασίζεστε μόνο στον αριθμό ακολούθων - το ποσοστό αλληλεπίδρασης είναι πιο σημαντικό.`,
+Το engagement rate είναι κρίσιμο για επιτυχημένο influencer marketing. Κατανοώντας πώς να το υπολογίζετε και να το ερμηνεύετε, παίρνετε καλύτερες αποφάσεις και μεγιστοποιείτε το ROI σας. Μην βασίζεστε μόνο στον αριθμό ακολούθων — το engagement rate μετράει περισσότερο.`,
       en: `# Engagement Rate: What It Is and How to Calculate It
 
 Engagement rate is one of the most important metrics in influencer marketing. It's the indicator of how active and engaged an influencer's audience is. Many brands rely on this metric to decide which influencer to collaborate with.
@@ -1252,141 +1258,141 @@ Engagement rate is a crucial metric for successful influencer marketing. By unde
     content: {
       el: `# Πώς να Διαπραγματευτείτε Τιμές με Influencers: Ολοκληρωμένος Οδηγός
 
-Η διαπραγμάτευση τιμών με influencers μπορεί να είναι challenging, αλλά είναι essential skill για brands που θέλουν να maximize το ROI τους. Μια καλή negotiation οδηγεί σε win-win situation για και τις δύο πλευρές.
+Η διαπραγμάτευση τιμών με influencers μπορεί να φαίνεται δύσκολη, αλλά είναι βασική δεξιότητα για επωνυμίες που θέλουν να μεγιστοποιήσουν το ROI τους. Μια καλή διαπραγμάτευση οδηγεί σε συμφωνία win-win και για τις δύο πλευρές.
 
-## Γιατί είναι Σημαντική η Negotiation;
+## Γιατί έχει σημασία η διαπραγμάτευση;
 
-Καμία πλευρά δεν θέλει να νιώθει ότι έχει "χάσει" σε μια collaboration. Καλή negotiation σημαίνει fair prices, clear expectations, και healthy long-term relationships. Αυτό οδηγεί σε better content, higher ROI, και recurring collaborations.
+Καμία πλευρά δεν θέλει να νιώθει ότι «έχασε» από μια συνεργασία. Μια υγιής διαπραγμάτευση σημαίνει δίκαιες τιμές, σαφείς προσδοκίες και μακροπρόθεσμες σχέσεις. Αυτό οδηγεί σε καλύτερο περιεχόμενο, υψηλότερο ROI και επαναλαμβανόμενες συνεργασίες.
 
-## Factors που Επηρεάζουν τις Τιμές
+## Παράγοντες που επηρεάζουν τις τιμές
 
-### 1. Follower Count
-Περισσότεροι followers = υψηλότερη τιμή. Ωστόσο, το follower count δεν είναι όλα. Το engagement rate είναι πιο important.
+### 1. Αριθμός ακολούθων
+Περισσότεροι ακόλουθοι συνήθως σημαίνουν υψηλότερη τιμή. Ωστόσο, ο αριθμός δεν είναι τα πάντα — το engagement rate μετράει περισσότερο.
 
-### 2. Engagement Rate
-Υψηλότερο engagement rate = υψηλότερη αξία. Ένας influencer με 50k followers και 5% engagement είναι πιο valuable από έναν με 100k και 1% engagement.
+### 2. Engagement rate
+Υψηλότερο engagement rate = μεγαλύτερη αξία. Ένας influencer με 50k ακολούθους και 5% engagement είναι συνήθως πιο πολύτιμος από έναν με 100k και 1%.
 
 ### 3. Niche
-Ορισμένα niches (beauty, tech, finance) έχουν υψηλότερες τιμές λόγω specialized knowledge και higher conversion rates.
+Ορισμένα niches (ομορφιά, τεχνολογία, οικονομικά) έχουν υψηλότερες τιμές λόγω εξειδίκευσης και καλύτερων μετατροπών.
 
-### 4. Content Type
-- Single post: Base rate
-- Story: 10-20% του post rate
-- Reel/TikTok video: 20-30% premium
-- Long-form video (YouTube): 2-5x του post rate
-- Package deals: Discount
+### 4. Τύπος περιεχομένου
+- Μία δημοσίευση: βασική τιμή
+- Story: 10–20% της τιμής δημοσίευσης
+- Reel/TikTok βίντεο: premium 20–30%
+- Μακρό μορφής βίντεο (YouTube): 2–5× την τιμή δημοσίευσης
+- Πακέτα: έκπτωση
 
-### 5. Usage Rights
-Εάν θέλετε να χρησιμοποιήσετε το content σε άλλα channels (website, ads), expect να πληρώσετε 20-50% extra.
+### 5. Δικαιώματα χρήσης
+Αν θέλετε να χρησιμοποιείτε το περιεχόμενο και αλλού (ιστοσελίδα, διαφημίσεις), προϋπολογίστε επιπλέον 20–50%.
 
-### 6. Exclusivity
-Exclusivity clauses (no competing brands για X months) = premium pricing.
+### 6. Αποκλειστικότητα
+Ρήτρες αποκλειστικότητας (χωρίς ανταγωνιστικές επωνυμίες για Χ μήνες) = premium τιμολόγηση.
 
-### 7. Timeline
-Rush jobs (less than 1 week) = premium. Standard timeline (2-4 weeks) = normal rate.
+### 7. Χρονοδιάγραμμα
+Επείγουσες ανάγκες (λιγότερο από 1 εβδομάδα) = premium. Τυπικό χρονοδιάγραμμα (2–4 εβδομάδες) = κανονική τιμή.
 
-## Pricing Benchmarks (Greece)
+## Ενδεικτικές τιμές (Ελλάδα)
 
-**Micro-Influencers (10k-100k followers):**
+**Μικρο-influencers (10k–100k ακόλουθοι):**
 - Instagram post: 100 €–500 €
 - Reel: 150 €–600 €
 - Story: 50 €–200 €
-- Package (post + 3 stories): 200 €–800 €
+- Πακέτο (post + 3 stories): 200 €–800 €
 
-**Macro-Influencers (100k-500k followers):**
-- Instagram post: 500 €–2,000 €
-- Reel: 800 €–3,000 €
+**Μακρο-influencers (100k–500k ακόλουθοι):**
+- Instagram post: 500 €–2.000 €
+- Reel: 800 €–3.000 €
 - Story: 200 €–500 €
-- Package: 1,500 €–5,000 €
+- Πακέτο: 1.500 €–5.000 €
 
-**Mega-Influencers (500k+ followers):**
-- Instagram post: 2,000 €–10,000 €+
-- Reel: 3,000 €–15,000 €+
-- Story: 500 €–2,000 €
+**Mega-influencers (500k+ ακόλουθοι):**
+- Instagram post: 2.000 €–10.000 €+
+- Reel: 3.000 €–15.000 €+
+- Story: 500 €–2.000 €
 
-*Note: Οι τιμές vary significantly based on engagement, niche, και άλλα factors.*
+*Σημείωση: Οι τιμές διαφέρουν σημαντικά ανάλογα με το engagement rate, το niche και άλλους παράγοντες.*
 
-## Negotiation Strategies για Brands
+## Στρατηγικές διαπραγμάτευσης για επωνυμίες
 
-### 1. Do Your Research
-Research market rates για influencers με similar stats (followers, engagement, niche). Χρησιμοποιήστε tools ή platforms όπως Influo.gr για να δείτε average rates.
+### 1. Κάντε έρευνα
+Ελέγξτε τις τιμές της αγοράς για influencers με παρόμοια στοιχεία (ακόλουθοι, engagement, niche). Χρησιμοποιήστε εργαλεία ή πλατφόρμες όπως η Influo.gr για μέσες τιμές.
 
-### 2. Start με Budget Range
-Μην δείξετε immediately το maximum budget σας. Start με lower range και leave room για negotiation.
+### 2. Ξεκινήστε με εύρος προϋπολογισμού
+Μην αποκαλύπτετε αμέσως το μέγιστο προϋπολογισμό σας. Ξεκινήστε χαμηλότερα και αφήστε περιθώριο διαπραγμάτευσης.
 
-### 3. Offer Value Beyond Money
-- Long-term partnership opportunities
-- Product gifting
-- Cross-promotion σε brand channels
-- Access σε events ή exclusive content
+### 3. Προσφέρετε αξία πέρα από χρήμα
+- Προοπτικές μακροπρόθεσμης συνεργασίας
+- Δωρεάν προϊόντα
+- Cross-promotion στα κανάλια της επωνυμίας
+- Πρόσβαση σε events ή αποκλειστικό περιεχόμενο
 
-### 4. Bundle Services
-Προσφέρετε package deals (multiple posts) για discounted rate. Αυτό είναι win-win.
+### 4. Πακέτα υπηρεσιών
+Προτείνετε πακέτα (πολλαπλές δημοσιεύσεις) με μειωμένη τιμή — win-win.
 
-### 5. Be Flexible
-Εάν ο influencer asks για higher rate, negotiate deliverables. "Can we do 2 stories instead of 3 posts?"
+### 5. Ευελιξία
+Αν ο influencer ζητήσει υψηλότερη τιμή, διαπραγματευτείτε τις παραδοτέες εργασίες. «Μπορούμε να κάνουμε 2 stories αντί για 3 posts;»
 
-### 6. Respect the Creator
-Μην lowball excessively. Respect το work και το value που φέρνουν. Fair pricing = better content.
+### 6. Σεβαστείτε τον δημιουργό
+Μην ρίχνετε υπερβολικά τη τιμή. Σεβαστείτε τη δουλειά και την αξία που φέρνουν. Δίκαιη τιμή = καλύτερο περιεχόμενο.
 
-## Negotiation Tips για Influencers
+## Συμβουλές διαπραγμάτευσης για influencers
 
-### 1. Know Your Worth
-Calculate την αξία σας based on:
+### 1. Γνωρίστε την αξία σας
+Υπολογίστε την αξία σας με βάση:
 - Engagement rate
-- Niche expertise
-- Past campaign results
-- Content quality
+- Εξειδίκευση στο niche
+- Αποτελέσματα προηγούμενων καμπανιών
+- Ποιότητα περιεχομένου
 
-### 2. Provide Data
-Showcase past campaign results - engagement rates, conversions, reach. Data speaks louder than words.
+### 2. Παρουσιάστε δεδομένα
+Δείξτε αποτελέσματα παλαιότερων καμπανιών — engagement rates, μετατροπές, εμβέλεια. Τα νούμερα μιλούν πιο δυνατά.
 
-### 3. Bundle Options
-Offer different packages (basic, standard, premium) για flexibility. Αυτό helps brands να επιλέξουν.
+### 3. Επιλογές πακέτων
+Προσφέρετε βασικό, standard και premium πακέτα για ευελιξία, ώστε να επιλέγουν εύκολα οι επωνυμίες.
 
-### 4. Value Beyond Numbers
-Highlight unique value: audience quality, niche expertise, creative skills, past brand experience.
+### 4. Αξία πέρα από τα νούμερα
+Αναδείξτε ποιότητα κοινού, εξειδίκευση, δημιουργικές δεξιότητες, εμπειρία με επωνυμίες.
 
-### 5. Consider Long-term
-Εάν ένα brand offers long-term partnership, consider accepting slightly lower rate για guaranteed income.
+### 5. Σκεφτείτε μακροπρόθεσμα
+Αν μια επωνυμία προτείνει μακροπρόθεσμη συνεργασία, ίσως αξίζει ελαφρώς χαμηλότερη τιμή για σταθερό εισόδημα.
 
-### 6. Negotiate Usage Rights
-Εάν το brand θέλει extensive usage rights, charge accordingly.
+### 6. Διαπραγματευτείτε δικαιώματα χρήσης
+Αν η επωνυμία ζητά εκτεταμένα δικαιώματα χρήσης, χρεώστε ανάλογα.
 
-## Common Mistakes
+## Συχνά λάθη
 
-**Για Brands:**
-- Focusing μόνο στο follower count
-- Not doing research
-- Being too aggressive
-- Ignoring engagement rate
+**Για επωνυμίες:**
+- Εστίαση μόνο στον αριθμό ακολούθων
+- Έλλειψη έρευνας
+- Επιθετική στάση
+- Αγνόηση του engagement rate
 
-**Για Influencers:**
-- Not knowing their worth
-- Accepting every offer
-- Not negotiating usage rights
-- Undervaluing their work
+**Για influencers:**
+- Άγνοια της αξίας τους
+- Αποδοχή κάθε πρότασης
+- Μη διαπραγμάτευση δικαιωμάτων χρήσης
+- Υποτίμηση της δουλειάς τους
 
-## Red Flags
+## Σημάδια προειδοποίησης
 
-**Avoid collaborations αν:**
-- Brand is pushy ή disrespectful
-- Budget is unreasonably low
-- Expectations are unrealistic
-- No contract ή clear terms
+**Αποφύγετε συνεργασία αν:**
+- Η επωνυμία πιέζει ή δεν σέβεται
+- Ο προϋπολογισμός είναι παράλογα χαμηλός
+- Οι προσδοκίες είναι απρόσφορτες
+- Δεν υπάρχει σύμβαση ή σαφείς όροι
 
-## Creating Win-Win Agreements
+## Συμφωνίες win-win
 
-Καλή collaboration έχει:
-- Clear deliverables
-- Fair pricing για both sides
-- Realistic timelines
-- Mutual respect
-- Open communication
+Μια καλή συνεργασία έχει:
+- Σαφείς παραδοτέες εργασίες
+- Δίκαιες τιμές και για τις δύο πλευρές
+- Ρεαλιστικά χρονοδιαγράμματα
+- Αμοιβαίο σεβασμό
+- Ανοιχτή επικοινωνία
 
 ## Συμπέρασμα
 
-Η negotiation είναι art, όχι battle. Στόχος είναι να reach agreement που works για και τις δύο πλευρές. Με research, respect, και clear communication, μπορείτε να create successful partnerships που benefit everyone.`,
+Η διαπραγμάτευση είναι τέχνη, όχι σύγκρουση. Στόχος είναι μια συμφωνία που λειτουργεί και για τις δύο πλευρές. Με έρευνα, σεβασμό και ξεκάθαρη επικοινωνία χτίζετε επιτυχημένες συνεργασίες που ωφελούν όλους.`,
       en: `# How to Negotiate Rates with Influencers: Complete Guide
 
 Negotiating rates with influencers can be challenging, but it's an essential skill for brands that want to maximize their ROI. A good negotiation leads to a win-win situation for both parties.
@@ -1528,120 +1534,120 @@ Negotiation is an art, not a battle. The goal is to reach an agreement that work
   },
   "fake-followers-detection": {
     title: {
-      el: "Πώς να Ανιχνεύσετε Fake Followers: Οδηγός για Brands",
+      el: "Πώς να Ανιχνεύσετε Fake Followers: Οδηγός για Επωνυμίες",
       en: "How to Detect Fake Followers: Guide for Brands"
     },
     content: {
-      el: `# Πώς να Ανιχνεύσετε Fake Followers: Οδηγός για Brands
+      el: `# Πώς να Ανιχνεύσετε Fake Followers: Οδηγός για Επωνυμίες
 
-Το πρόβλημα των ψεύτικων ακολούθων είναι πραγματικό και κοστοβόρο για επιχειρήσεις. Οι influencers με ψεύτικους ακόλουθους έχουν χαμηλά ποσοστά αλληλεπίδρασης και δεν προσφέρουν πραγματική αξία. Μάθετε πώς να εντοπίσετε ψεύτικους ακόλουθους και να προστατέψετε την επιχείρησή σας.
+Το πρόβλημα των ψεύτικων ακολούθων είναι πραγματικό και κοστίζει ακριβά στις επωνυμίες. Οι influencers με αγορασμένο κοινό έχουν χαμηλό engagement rate και δεν προσφέρουν πραγματική αξία. Μάθετε πώς να τους εντοπίζετε και πώς να προστατεύετε την επωνυμία σας.
 
-## Τι είναι τα Fake Followers;
+## Τι είναι τα fake followers;
 
-Fake followers είναι bot accounts ή inactive accounts που έχουν αγοραστεί για να inflate το follower count. Αυτά τα accounts δεν engage, δεν convert, και δεν add real value σε campaigns.
+Τα fake followers είναι bot ή αδρανείς λογαριασμοί που αγοράζονται για να «φουσκώσουν» τον αριθμό ακολούθων. Δεν αλληλεπιδρούν, δεν μετατρέπονται σε πελάτες και δεν προσθέτουν αξία σε καμία καμπάνια.
 
-## Γιατί είναι Πρόβλημα;
+## Γιατί είναι πρόβλημα;
 
 Όταν συνεργάζεστε με influencer που έχει fake followers:
-- **Wasted Budget**: Πληρώνετε για reach που δεν είναι real
-- **Low Engagement**: Fake followers δεν engage, resulting σε low engagement rates
-- **No Conversions**: Fake accounts δεν αγοράζουν products
-- **Bad ROI**: Campaigns fail to deliver results
+- **Σπατάλη προϋπολογισμού**: Πληρώνετε για εμβέλεια που δεν είναι πραγματική
+- **Χαμηλό engagement**: Οι ψεύτικοι ακόλουθοι δεν αλληλεπιδρούν, άρα πέφτει το engagement rate
+- **Καμία μετατροπή**: Τα fake accounts δεν αγοράζουν προϊόντα
+- **Κακό ROI**: Οι καμπάνιες δεν αποδίδουν
 
-## Warning Signs - Πώς να τα Αναγνωρίσετε
+## Σημάδια προειδοποίησης — πώς να τα αναγνωρίσετε
 
-### 1. Low Engagement Rate
-Εάν ένας influencer έχει 100k followers αλλά engagement rate < 0.5%, αυτό είναι red flag. Real influencers έχουν 1-5% engagement rate (depending on size).
+### 1. Χαμηλό engagement rate
+Αν ένας influencer έχει 100k ακόλουθους αλλά engagement rate < 0,5%, είναι ένδειξη κινδύνου. Αυθεντικοί influencers έχουν συνήθως 1–5% (ανάλογα με το μέγεθος).
 
-### 2. Sudden Follower Spikes
-Check το follower growth history. Sudden spikes (π.χ. +50k followers σε 1-2 μέρες) είναι suspicious. Real growth είναι gradual.
+### 2. Απότομες αυξήσεις ακολούθων
+Ελέγξτε το ιστορικό αύξησης. Απότομα spikes (π.χ. +50k σε 1–2 μέρες) είναι ύποπτα. Η οργανική αύξηση είναι σταδιακή.
 
-### 3. Generic or Bot Comments
-Scroll through comments. Αν βλέπετε πολλά generic comments ("Nice!", "Great!", "Awesome!", emojis only), είναι πιθανό bots.
+### 3. Γενικά σχόλια ή bots
+Διαβάστε τα σχόλια. Πολλά γενικά («Nice!», «Great!», «Awesome!», μόνο emoji) υποδηλώνουν bots.
 
-### 4. High Follower-to-Following Ratio
-Εάν ένας influencer έχει 100k followers αλλά follows 50k accounts, αυτό είναι unusual. Real influencers usually follow much fewer accounts.
+### 4. Υψηλός λόγος ακολούθων προς ακολουθούμενους
+Αν έχει 100k ακολούθους αλλά ακολουθεί 50k λογαριασμούς, είναι ασυνήθιστο. Συνήθως οι αυθεντικοί influencers ακολουθούν πολύ λιγότερους.
 
-### 5. Geographic Inconsistency
-Εάν το influencer είναι από Greece αλλά το 80% των followers είναι από random countries (India, Bangladesh, etc.), είναι suspicious.
+### 5. Γεωγραφική ασυνέπεια
+Αν ο influencer είναι από την Ελλάδα αλλά το 80% των ακολούθων προέρχεται από τυχαίες χώρες (π.χ. Ινδία, Μπανγκλαντές), είναι ύποπτο.
 
-### 6. Low Profile Completion
-Fake accounts συχνά έχουν:
-- No profile picture
-- Generic usernames (random numbers/letters)
-- No posts
-- No bio
+### 6. Ατελές προφίλ
+Τα fake accounts συχνά έχουν:
+- Χωρίς φωτογραφία προφίλ
+- Γενικά usernames (τυχαίοι αριθμοί/γράμματα)
+- Χωρίς δημοσιεύσεις
+- Χωρίς bio
 
-### 7. Engagement Inconsistency
-Real influencers έχουν consistent engagement across posts. Εάν βλέπετε huge variations (one post 10k likes, next 100 likes), είναι red flag.
+### 7. Ασυνέπεια στο engagement
+Οι αυθεντικοί influencers έχουν σχετικά σταθερό engagement. Μεγάλες διαφορές (10k likes σε μία δημοσίευση, 100 στην επόμενη) είναι κόκκινη σημαία.
 
-## Tools για Detection
+## Εργαλεία ανίχνευσης
 
-### 1. Manual Inspection
-Scroll through followers list. Αν βλέπετε πολλά accounts με:
-- No profile pictures
-- Generic names
-- Zero posts
-- Suspicious usernames
+### 1. Χειροκίνητος έλεγχος
+Μετακινηθείτε στη λίστα ακολούθων. Αν βλέπετε πολλούς λογαριασμούς με:
+- Χωρίς εικόνα προφίλ
+- Γενικά ονόματα
+- Μηδενικές δημοσιεύσεις
+- Ύποπτα usernames
 
-Αυτό είναι warning sign.
+είναι σημάδι προειδοποίησης.
 
-### 2. Analytics Tools
-- **HypeAuditor**: Comprehensive fake follower detection
-- **Social Blade**: Free tool για checking follower growth
-- **FollowerAudit**: Detects fake/inactive followers
+### 2. Εργαλεία αναλυτικών
+- **HypeAuditor**: Ολοκληρωμένη ανίχνευση fake followers
+- **Social Blade**: Δωρεάν εργαλείο για ιστορικό αύξησης
+- **FollowerAudit**: Εντοπισμός fake/αδρανών ακολούθων
 
-### 3. Engagement Rate Analysis
-Calculate engagement rate manually. Εάν είναι suspiciously low για το follower count, investigate further.
+### 3. Ανάλυση engagement rate
+Υπολογίστε το engagement rate χειροκίνητα. Αν είναι ύποπτα χαμηλό για τον αριθμό ακολούθων, ερευνήστε περαιτέρω.
 
-### 4. Influencer Marketing Platforms
-Platforms όπως Influo.gr verify influencers και show engagement rates, βοηθώντας να avoid fake followers.
+### 4. Πλατφόρμες influencer marketing
+Πλατφόρμες όπως η Influo.gr επαληθεύουν creators και εμφανίζουν engagement rates, βοηθώντας να αποφεύγετε fake followers.
 
-## How to Protect Your Brand
+## Πώς να προστατεύσετε την επωνυμία σας
 
-### 1. Use Verified Platforms
-Work through verified influencer marketing platforms που verify influencers before listing them.
+### 1. Χρησιμοποιήστε επαληθευμένες πλατφόρμες
+Συνεργαστείτε μέσω πλατφορμών που επαληθεύουν τους influencers πριν τους καταχωρίσουν.
 
-### 2. Request Analytics
-Ask influencers για screenshots από analytics (Instagram Insights, TikTok Analytics) για verification.
+### 2. Ζητήστε αναλυτικά στοιχεία
+Ζητήστε screenshots από Instagram Insights ή TikTok Analytics για επαλήθευση.
 
-### 3. Check Past Collaborations
-Look για past brand collaborations και check engagement on those posts. Εάν είναι consistently low, avoid.
+### 3. Ελέγξτε προηγούμενες συνεργασίες
+Αναζητήστε παλαιότερες brand collaborations και δείτε το engagement σε εκείνες τις δημοσιεύσεις. Αν είναι συνεχώς χαμηλό, αποφύγετε.
 
-### 4. Start Small
-Start με smaller collaborations για testing. Εάν deliver results, proceed με larger campaigns.
+### 4. Ξεκινήστε μικρά
+Ξεκινήστε με μικρότερες συνεργασίες για δοκιμή. Αν αποδίδουν, προχωρήστε σε μεγαλύτερες καμπάνιες.
 
-### 5. Monitor Campaign Performance
-Track campaign performance closely. Εάν results don't match expectations, investigate.
+### 5. Παρακολουθήστε την απόδοση
+Παρακολουθείτε στενά τα αποτελέσματα. Αν δεν ανταποκρίνονται στις προσδοκίες, ερευνήστε γιατί.
 
-## Red Flags Checklist
+## Checklist σημείων προειδοποίησης
 
-□ Engagement rate < 1% (για influencers με 50k+ followers)
-□ Sudden follower spikes
-□ Generic/bot comments
-□ High follower-to-following ratio
-□ Geographic inconsistency
-□ Low profile completion rates
-□ Engagement inconsistency
-□ No past brand collaborations visible
-□ Suspicious follower accounts
+□ Engagement rate < 1% (για influencers με 50k+ ακόλουθους)
+□ Απότομα spikes ακολούθων
+□ Γενικά σχόλια / bots
+□ Υψηλός λόγος followers/following
+□ Γεωγραφική ασυνέπεια
+□ Χαμηλό ποσοστό πλήρων προφίλ
+□ Ασυνέπεια στο engagement
+□ Δεν φαίνονται προηγούμενες brand collaborations
+□ Ύποπτοι λογαριασμοί ακολούθων
 
-## What to Do if You Detect Fake Followers
+## Τι να κάνετε αν εντοπίσετε fake followers
 
-1. **Don't Work with Them**: Avoid collaboration
-2. **Report**: Report στο platform (αν είναι verified platform)
-3. **Educate**: Share knowledge με other brands
+1. **Μην συνεργαστείτε**: Αποφύγετε τη συνεργασία
+2. **Αναφορά**: Κάντε αναφορά στην πλατφόρμα (αν υπάρχει επαλήθευση)
+3. **Ενημερώστε**: Μοιραστείτε γνώση με άλλες επωνυμίες
 
-## Tips για Influencers - Πώς να Avoid Fake Followers
+## Συμβουλές για influencers — πώς να αποφεύγετε fake followers
 
-1. **Never Buy Followers**: It's not worth it - brands will detect it
-2. **Focus on Real Growth**: Organic growth is slower but sustainable
-3. **Engage Authentically**: Real engagement builds real followers
-4. **Be Transparent**: If brands ask, be honest about your audience
+1. **Μην αγοράζετε ακολούθους**: Δεν αξίζει — οι επωνυμίες θα το εντοπίσουν
+2. **Εστιάστε στην οργανική αύξηση**: Είναι πιο αργή αλλά βιώσιμη
+3. **Αλληλεπιδράτε αυθεντικά**: Η πραγματική αλληλεπίδραση χτίζει πραγματικό κοινό
+4. **Να είστε διαφανείς**: Αν σας ρωτήσουν οι επωνυμίες, να είστε ειλικρινείς για το κοινό σας
 
 ## Συμπέρασμα
 
-Οι ψεύτικοι ακόλουθοι είναι ένα σοβαρό πρόβλημα στο μάρκετινγκ από influencers. Κατανοώντας τα σημάδια προειδοποίησης και χρησιμοποιώντας τα κατάλληλα εργαλεία, μπορείτε να προστατέψετε την επιχείρησή σας και να διασφαλίσετε ότι λαμβάνετε πραγματική αξία από συνεργασίες. Πάντα δώστε προτεραιότητα στο ποσοστό αλληλεπίδρασης έναντι του αριθμού ακολούθων.`,
+Οι ψεύτικοι ακόλουθοι είναι σοβαρό πρόβλημα στο influencer marketing. Κατανοώντας τα σημάδια και χρησιμοποιώντας τα σωστά εργαλεία, προστατεύετε την επωνυμία σας και διασφαλίζετε πραγματική αξία από τις συνεργασίες. Δώστε πάντα προτεραιότητα στο engagement rate έναντι του αριθμού ακολούθων.`,
       en: `# How to Detect Fake Followers: Guide for Brands
 
 The fake follower problem is real and costly for brands. Influencers with fake followers have low engagement rates and don't deliver real value. Learn how to detect fake followers and protect your brand.
@@ -2672,23 +2678,36 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
   }
 
   if (!post) {
+    const isEn = pathname?.startsWith("/en");
     return (
       <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-blue-50/30 flex items-center justify-center">
         <div className="text-center">
-          <h1 className="text-2xl font-bold text-slate-900 mb-4">Article not found</h1>
-          <Link href={pathname?.startsWith("/en") ? "/en/blog" : "/blog"} className="text-blue-600 hover:underline">
-            ← Back to Blog
+          <h1 className="text-2xl font-bold text-slate-900 mb-4">
+            {isEn ? "Article not found" : "Το άρθρο δεν βρέθηκε"}
+          </h1>
+          <Link href={isEn ? "/en/blog" : "/blog"} className="text-blue-600 hover:underline">
+            {isEn ? "← Back to Blog" : "← Πίσω στο Blog"}
           </Link>
         </div>
       </div>
     );
   }
 
+  const isEnPath = pathname?.startsWith("/en");
+  const blogIndexHref = isEnPath ? "/en/blog" : "/blog";
+  const relatedPosts = getRelatedBlogPosts(resolvedParams.slug);
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 via-white to-blue-50/30">
       <SiteHeader lang={lang} onLangChange={setLang} />
 
       <article className="max-w-4xl mx-auto px-4 sm:px-6 py-12">
+        <Link
+          href={blogIndexHref}
+          className="inline-block text-blue-600 hover:text-blue-700 font-medium text-sm mb-6 hover:underline"
+        >
+          {lang === "en" ? "← Back to Blog" : "← Πίσω στο Blog"}
+        </Link>
         <h1 className="text-4xl font-bold text-slate-900 mb-8">{post.title?.[lang] || 'Untitled'}</h1>
         <div className="bg-white rounded-2xl shadow-lg border border-slate-200 p-8 md:p-12">
           <div className="prose prose-lg max-w-none">
@@ -2702,6 +2721,39 @@ export default function BlogPostPage({ params }: { params: Promise<{ slug: strin
           </div>
         </div>
       </article>
+
+      {relatedPosts.length > 0 && (
+        <section className="max-w-6xl mx-auto px-4 sm:px-6 pb-12">
+          <h2 className="text-2xl font-bold text-slate-900 mb-8">
+            {lang === "el" ? "Σχετικά Άρθρα" : "Related Articles"}
+          </h2>
+          <div className="grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-3">
+            {relatedPosts.map((related) => (
+              <Link
+                key={related.slug}
+                href={isEnPath ? `/en/blog/${related.slug}` : `/blog/${related.slug}`}
+                className="min-w-0 bg-white rounded-2xl shadow-lg border border-slate-200 overflow-hidden hover:shadow-xl transition-all group"
+              >
+                <div className="relative h-48 overflow-hidden">
+                  <Image
+                    src={related.image}
+                    alt={related.title[lang]}
+                    fill
+                    className="object-cover group-hover:scale-110 transition-transform duration-300"
+                    sizes={BLOG_CARD_IMAGE_SIZES}
+                  />
+                </div>
+                <div className="p-6">
+                  <h3 className="text-lg font-bold text-slate-900 mb-2 group-hover:text-blue-600 transition-colors">
+                    {related.title[lang]}
+                  </h3>
+                  <p className="text-slate-600 text-sm leading-relaxed line-clamp-3">{related.excerpt[lang]}</p>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
 
       <BlogPostResourceLinks />
 
