@@ -79,7 +79,7 @@ export const initialBlogPosts: BlogPost[] = [
       en: "How to Measure Influencer Marketing ROI"
     },
     excerpt: {
-      el: "Μάθετε ποια metrics να παρακολουθείτε, πώς να υπολογίζετε το ROI και να αποδεικνύετε την αξία των influencer campaigns στον CEO σας.",
+      el: "Μάθετε ποια μετρικά να παρακολουθείτε, πώς να υπολογίζετε το ROI και να αποδεικνύετε την αξία των καμπανιών με influencers στη διοίκηση.",
       en: "Learn which metrics to track, how to calculate ROI and prove the value of influencer campaigns to your CEO."
     },
     date: "2024-12-20",
@@ -94,7 +94,7 @@ export const initialBlogPosts: BlogPost[] = [
       en: "Engagement Rate: What It Is and How to Calculate It"
     },
     excerpt: {
-      el: "Μάθετε τι είναι το engagement rate, γιατί είναι σημαντικό, και πώς να το υπολογίσετε. Κατανόηση αυτού του metric είναι crucial για επιτυχημένο influencer marketing.",
+      el: "Μάθετε τι είναι το engagement rate, γιατί έχει σημασία και πώς να το υπολογίσετε. Η κατανόηση αυτού του μετρικού είναι κρίσιμη για επιτυχημένο influencer marketing.",
       en: "Learn what engagement rate is, why it matters, and how to calculate it. Understanding this metric is crucial for successful influencer marketing."
     },
     date: "2025-01-12",
@@ -109,7 +109,7 @@ export const initialBlogPosts: BlogPost[] = [
       en: "How to Negotiate Rates with Influencers: Complete Guide"
     },
     excerpt: {
-      el: "Μάθετε πώς να διαπραγματεύεστε fair prices με influencers, τι factors να λάβετε υπόψη, και πώς να φτιάξετε win-win agreements για και τις δύο πλευρές.",
+      el: "Μάθετε πώς να διαπραγματεύεστε δίκαιες τιμές με influencers, ποιους παράγοντες να λαμβάνετε υπόψη και πώς να καταλήγετε σε συμφωνίες win-win και για τις δύο πλευρές.",
       en: "Learn how to negotiate fair prices with influencers, what factors to consider, and how to create win-win agreements for both parties."
     },
     date: "2025-01-08",
@@ -120,11 +120,11 @@ export const initialBlogPosts: BlogPost[] = [
   {
     slug: "fake-followers-detection",
     title: {
-      el: "Πώς να Ανιχνεύσετε Fake Followers: Οδηγός για Brands",
+      el: "Πώς να Ανιχνεύσετε Fake Followers: Οδηγός για Επωνυμίες",
       en: "How to Detect Fake Followers: Guide for Brands"
     },
     excerpt: {
-      el: "Μάθετε τα warning signs των fake followers, τα tools που μπορείτε να χρησιμοποιήσετε, και πώς να προστατευτείτε από influencers με fake audience.",
+      el: "Μάθετε τα σημάδια προειδοποίησης για ψεύτικους ακολούθους, τα εργαλεία που μπορείτε να χρησιμοποιήσετε και πώς να προστατευτείτε από influencers με ακατάλληλο κοινό.",
       en: "Learn the warning signs of fake followers, tools you can use, and how to protect yourself from influencers with fake audiences."
     },
     date: "2025-01-03",
@@ -166,6 +166,19 @@ export const initialBlogPosts: BlogPost[] = [
 
 export function sortBlogPostsByDate(posts: BlogPost[]): BlogPost[] {
   return [...posts].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+}
+
+/** Related posts: same category first, then others, each group newest-first (deterministic). */
+export function getRelatedBlogPosts(slug: string, limit = 3): BlogPost[] {
+  const current = initialBlogPosts.find((p) => p.slug === slug);
+  const others = initialBlogPosts.filter((p) => p.slug !== slug);
+  if (!current) {
+    return sortBlogPostsByDate(others).slice(0, limit);
+  }
+  const categoryKey = current.category.en;
+  const sameCategory = sortBlogPostsByDate(others.filter((p) => p.category.en === categoryKey));
+  const rest = sortBlogPostsByDate(others.filter((p) => p.category.en !== categoryKey));
+  return [...sameCategory, ...rest].slice(0, limit);
 }
 
 /** Canonical post list for SSR (Greek / English blog index). */
