@@ -4,8 +4,8 @@
  * lists influencers, persists stats, unapproves profile errors, and stores logs.
  *
  * AuditPro contract (do not change): POST with Authorization Bearer CRON_SECRET.
- * Actions: start → { run, influencers, purged, skip_gemini? }; apply → { ok, result } or
- * { ok:false, unapproved|aborted, ... }; also log, abort, finish.
+ * Actions: start → { run, influencers, purged, skip_gemini? }; apply → { ok, result },
+ * { ok:true, pending_recheck }, or { ok:false, unapproved|aborted, ... }; also log, abort, finish.
  * Supabase access is server-side service role only, so column/RLS locks on
  * anon and authenticated do not apply here.
  */
@@ -321,6 +321,9 @@ export async function POST(request: NextRequest) {
 
       const profileErrors = accounts.filter((a) => !a.ok);
       const successCount = accounts.filter((a) => a.ok).length;
+      const isRecheck = body?.recheck === true;
+      const isRecheckFinal = body?.recheck_final === true;
+      const recheckAttempt = Number(body?.recheck_attempt) || 0;
       if (profileErrors.length) {
         const detail = profileErrors
           .map((a) => `${a.platform} @${a.username}: ${a.error || 'error'}`)
@@ -346,50 +349,117 @@ export async function POST(request: NextRequest) {
               message: String(acc.error || 'Unknown profile error'),
             });
           }
+          if (isRecheck) {
+            await appendSocialRefreshLog(supabaseAdmin, {
+              run_id: runId,
+              influencer_id: influencerId,
+              influencer_name: influencerName,
+              event: 'recheck_passed',
+              message: `Recheck attempt ${recheckAttempt} passed for ${influencerName}.`,
+            });
+          }
           return NextResponse.json({
             ok: true,
             partial: true,
             profile_failed: true,
             errors: profileErrors.map((a) => a.error),
           });
-        }
-        const { error: unapproveErr } = await supabaseAdmin
-          .from('influencers')
-          .update({ approved: false })
-          .eq('id', influencerId);
-        await appendSocialRefreshLog(supabaseAdmin, {
-          run_id: runId,
-          level: 'error',
-          influencer_id: influencerId,
-          influencer_name: influencerName,
-          event: 'unapproved',
-          message: unapproveErr
-            ? `Failed to unapprove ${influencerName}: ${unapproveErr.message}. Profile errors: ${detail}`
-            : `Unapproved ${influencerName} because all social profiles failed. ${detail}`,
-        });
-        for (const acc of profileErrors) {
+        } else {
+          // All profiles failed: defer unapprove until the final recheck round.
+          if (!isRecheckFinal) {
+            await appendSocialRefreshLog(supabaseAdmin, {
+              run_id: runId,
+              level: 'warn',
+              influencer_id: influencerId,
+              influencer_name: influencerName,
+              event: isRecheck ? 'recheck_failed' : 'pending_recheck',
+              message: isRecheck
+                ? `Recheck attempt ${recheckAttempt} failed for ${influencerName}: ${detail}`
+                : `Pending recheck for ${influencerName}: ${detail}`,
+            });
+            for (const acc of profileErrors) {
+              await appendSocialRefreshLog(supabaseAdmin, {
+                run_id: runId,
+                level: 'error',
+                influencer_id: influencerId,
+                influencer_name: influencerName,
+                platform: acc.platform || null,
+                username: acc.username || null,
+                event: 'profile_error',
+                message: String(acc.error || 'Unknown profile error'),
+              });
+            }
+            return NextResponse.json({
+              ok: true,
+              pending_recheck: true,
+              errors: profileErrors.map((a) => a.error),
+            });
+          }
+          if (influencerName.trim().toLowerCase() === 'test') {
+            await appendSocialRefreshLog(supabaseAdmin, {
+              run_id: runId,
+              level: 'warn',
+              influencer_id: influencerId,
+              influencer_name: influencerName,
+              event: 'unapprove_skipped',
+              message: `Skipped unapprove for ${influencerName} after ${recheckAttempt} failed rechecks (test account). ${detail}`,
+            });
+            for (const acc of profileErrors) {
+              await appendSocialRefreshLog(supabaseAdmin, {
+                run_id: runId,
+                level: 'error',
+                influencer_id: influencerId,
+                influencer_name: influencerName,
+                platform: acc.platform || null,
+                username: acc.username || null,
+                event: 'profile_error',
+                message: String(acc.error || 'Unknown profile error'),
+              });
+            }
+            return NextResponse.json({
+              ok: true,
+              unapprove_skipped: true,
+              errors: profileErrors.map((a) => a.error),
+            });
+          }
+          const { error: unapproveErr } = await supabaseAdmin
+            .from('influencers')
+            .update({ approved: false })
+            .eq('id', influencerId);
           await appendSocialRefreshLog(supabaseAdmin, {
             run_id: runId,
             level: 'error',
             influencer_id: influencerId,
             influencer_name: influencerName,
-            platform: acc.platform || null,
-            username: acc.username || null,
-            event: 'profile_error',
-            message: String(acc.error || 'Unknown profile error'),
+            event: 'unapproved',
+            message: unapproveErr
+              ? `Failed to unapprove ${influencerName}: ${unapproveErr.message}. Profile errors: ${detail}`
+              : `Unapproved ${influencerName} after ${recheckAttempt} failed rechecks. ${detail}`,
+          });
+          for (const acc of profileErrors) {
+            await appendSocialRefreshLog(supabaseAdmin, {
+              run_id: runId,
+              level: 'error',
+              influencer_id: influencerId,
+              influencer_name: influencerName,
+              platform: acc.platform || null,
+              username: acc.username || null,
+              event: 'profile_error',
+              message: String(acc.error || 'Unknown profile error'),
+            });
+          }
+          if (!unapproveErr) {
+            await revalidatePublicProfileById(supabaseAdmin, influencerId).catch((err) => {
+              console.error('[social-refresh-batch] revalidate', err);
+            });
+          }
+          await incrementRunCounters(runId, 'influencers_unapproved');
+          return NextResponse.json({
+            ok: false,
+            unapproved: !unapproveErr,
+            errors: profileErrors.map((a) => a.error),
           });
         }
-        if (!unapproveErr) {
-          await revalidatePublicProfileById(supabaseAdmin, influencerId).catch((err) => {
-            console.error('[social-refresh-batch] revalidate', err);
-          });
-        }
-        await incrementRunCounters(runId, 'influencers_unapproved');
-        return NextResponse.json({
-          ok: false,
-          unapproved: !unapproveErr,
-          errors: profileErrors.map((a) => a.error),
-        });
       }
 
       const instagramOverrides: InstagramOverrides = {};
@@ -448,6 +518,15 @@ export async function POST(request: NextRequest) {
         event: 'refreshed',
         message: `Updated ${accounts.length} social profile(s) for ${influencerName}.`,
       });
+      if (isRecheck) {
+        await appendSocialRefreshLog(supabaseAdmin, {
+          run_id: runId,
+          influencer_id: influencerId,
+          influencer_name: influencerName,
+          event: 'recheck_passed',
+          message: `Recheck attempt ${recheckAttempt} passed for ${influencerName}.`,
+        });
+      }
       await incrementRunCounters(runId, 'influencers_ok');
       return NextResponse.json({ ok: true, result });
     }
