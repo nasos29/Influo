@@ -18,6 +18,7 @@ import {
   markChunkFailed,
   pickNextChunkIndex,
 } from "@/lib/portfolioUploadChunkPump";
+import { shouldRunTransferJob } from "@/lib/portfolioUploadQueue";
 
 export type PortfolioUploadLang = "el" | "en";
 
@@ -143,6 +144,7 @@ export function usePortfolioMediaUpload({
   influencerIdRef.current = influencerId;
   const jobQueueRef = useRef<TransferJob[]>([]);
   const jobRunnerRef = useRef(false);
+  const cancelledKeysRef = useRef(new Set<string>());
 
   const flushPendingToListener = useCallback((fn: (url: string) => void) => {
     for (const item of [...pendingReadyRef.current]) {
@@ -453,8 +455,7 @@ export function usePortfolioMediaUpload({
     try {
       while (jobQueueRef.current.length > 0) {
         const job = jobQueueRef.current.shift()!;
-        const stillThere = itemsRef.current.some((i) => i.key === job.key && i.file);
-        if (!stillThere) continue;
+        if (!shouldRunTransferJob(job.key, cancelledKeysRef.current)) continue;
         if (job.kind === "resume") await send(job.key, job.file, job.upload, job.activeId);
         else await startWithId(job.key, job.file, job.activeId);
       }
@@ -466,6 +467,7 @@ export function usePortfolioMediaUpload({
 
   const enqueueTransfer = useCallback(
     (job: TransferJob) => {
+      cancelledKeysRef.current.delete(job.key);
       if (!jobQueueRef.current.some((j) => j.key === job.key)) {
         jobQueueRef.current.push(job);
       }
@@ -496,6 +498,7 @@ export function usePortfolioMediaUpload({
         ]);
         return;
       }
+      // Job carries `file`; do not wait for this setState to land in itemsRef.
       setItems((prev) => [...prev, { key, file, name: file.name, percent: 0, phase: "queued" }]);
       enqueueTransfer({ kind: "start", key, file, activeId });
     },
@@ -549,6 +552,7 @@ export function usePortfolioMediaUpload({
   );
 
   const cancel = useCallback(async (it: PortfolioUploadItem) => {
+    cancelledKeysRef.current.add(it.key);
     jobQueueRef.current = jobQueueRef.current.filter((j) => j.key !== it.key);
     controllers.current.get(it.key)?.abort();
     const activeId = influencerIdRef.current;
@@ -572,6 +576,8 @@ export function usePortfolioMediaUpload({
           update(it.key, { phase: "queued", message: undefined, percent: 0 });
           enqueueTransfer({ kind: "start", key: it.key, file: it.file, activeId });
         } else if (it.file) {
+          cancelledKeysRef.current.add(it.key);
+          jobQueueRef.current = jobQueueRef.current.filter((j) => j.key !== it.key);
           setItems((prev) => prev.filter((p) => p.key !== it.key));
           void start(it.file);
         }
@@ -621,6 +627,8 @@ export function usePortfolioMediaUpload({
   const queuedCount = items.filter((i) => i.phase === "queued").length;
 
   const dismiss = useCallback((key: string) => {
+    cancelledKeysRef.current.add(key);
+    jobQueueRef.current = jobQueueRef.current.filter((j) => j.key !== key);
     setItems((prev) => prev.filter((p) => p.key !== key));
   }, []);
 
