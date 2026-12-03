@@ -3,6 +3,8 @@
  * No DB schema — compares lowercase usernames without leading @ inside accounts jsonb.
  */
 
+import { normalizeAccountUsername } from "@/lib/normalizeAccountUsername";
+
 export function normalizeSocialUsername(raw: unknown): string {
   if (raw == null) return "";
   return String(raw)
@@ -24,9 +26,11 @@ export function isInstagramOrTikTok(platform: unknown): boolean {
 /** `instagram:handle` or null when not IG/TikTok / empty. */
 export function socialAccountKey(platform: unknown, username: unknown): string | null {
   if (!isInstagramOrTikTok(platform)) return null;
-  const user = normalizeSocialUsername(username);
+  const p = normalizeSocialPlatform(platform);
+  // URL-aware so pasted profile links match bare handles for duplicate checks.
+  const user = normalizeSocialUsername(normalizeAccountUsername(p, String(username ?? "")));
   if (!user) return null;
-  return `${normalizeSocialPlatform(platform)}:${user}`;
+  return `${p}:${user}`;
 }
 
 export function collectSocialKeysFromAccounts(accounts: unknown): string[] {

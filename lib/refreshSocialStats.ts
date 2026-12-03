@@ -30,6 +30,7 @@ import {
 import { insertFollowerSnapshot, totalFollowersFromAccounts } from '@/lib/parseFollowers';
 import { preferPreciseFollowers } from '@/lib/socialRefresh';
 import { enqueueTopPostsAndRunWorker } from '@/lib/enqueueCreatorMediaJobs';
+import { normalizeAccountUsername } from '@/lib/normalizeAccountUsername';
 
 type AccountRow = {
   platform: string;
@@ -199,10 +200,13 @@ export async function doRefreshSocialStats(
     for (let i = 0; i < accounts.length; i++) {
       const acc = accounts[i];
       const platform = (acc?.platform || '').trim();
-      const username = (acc?.username || '').trim();
-      if (!platform || !username) continue;
+      const rawUsername = (acc?.username || '').trim();
+      if (!platform || !rawUsername) continue;
 
       const platformLower = platform.toLowerCase();
+      // Clean pasted profile URLs; leave unresolved short links as-is.
+      const username = normalizeAccountUsername(platformLower, rawUsername);
+      if (!username) continue;
       let metrics: SocialMetrics | { error: string };
       let fetchedViaAuditpr = false;
 
@@ -267,6 +271,8 @@ export async function doRefreshSocialStats(
         }
         updatedAccounts[i] = {
           ...acc,
+          // Persist cleaned handle when a profile URL was stored; never invent from short links.
+          username,
           // Don't let a rounded scrape ("13k") wipe a more precise prior count (13300).
           followers: preferPreciseFollowers(acc.followers, flagged.followers),
           engagement_rate: flagged.engagement_rate,
@@ -305,7 +311,14 @@ export async function doRefreshSocialStats(
         if (isPrivateProfileError(errText)) {
           updatedAccounts[i] = {
             ...acc,
+            username,
             is_private: true,
+          };
+        } else if (username !== rawUsername) {
+          // Still persist URL→handle cleanup even when metrics fail.
+          updatedAccounts[i] = {
+            ...acc,
+            username,
           };
         }
       }
@@ -313,7 +326,10 @@ export async function doRefreshSocialStats(
 
     if (!anySuccess) {
       const markedPrivate = updatedAccounts.some((a) => a?.is_private === true);
-      if (markedPrivate) {
+      const cleanedUsername = updatedAccounts.some(
+        (a, idx) => String(a?.username || '') !== String(accounts[idx]?.username || '')
+      );
+      if (markedPrivate || cleanedUsername) {
         const marked = await supabaseAdmin.from('influencers').update({ accounts: updatedAccounts }).eq('id', inf.id);
         if (!marked.error) {
           const hiddenVideos = (inf as { hidden_videos?: unknown }).hidden_videos;

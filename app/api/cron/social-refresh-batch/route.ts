@@ -29,6 +29,7 @@ import { handleMissingAccountNoticesForAccounts } from '@/lib/missingAccountEmai
 import { GEMINI_PAUSED_MSG, isGeminiPaused } from '@/lib/geminiPause';
 import { isSkipGeminiRequest } from '@/lib/skipGeminiRequest';
 import { getServerSupabaseUrl } from "@/lib/supabaseServerUrl";
+import { normalizeAccountUsername } from "@/lib/normalizeAccountUsername";
 
 export const maxDuration = 60;
 
@@ -467,7 +468,11 @@ export async function POST(request: NextRequest) {
       const youtubeOverrides: YouTubeOverrides = {};
       for (const acc of accounts) {
         const platform = String(acc.platform || '').toLowerCase();
-        const username = String(acc.username || '').replace(/^@+/, '').trim();
+        // Normalize scraped/incoming usernames for override keys; short links stay
+        // unresolved and will not match a clean stored handle (so we never overwrite it).
+        const username = normalizeAccountUsername(platform, String(acc.username || ''))
+          .replace(/^@+/, '')
+          .trim();
         if (!username || !acc.ok) continue;
         const metrics = {
           followers: String(acc.followers || ''),

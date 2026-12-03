@@ -82,7 +82,7 @@ import CollabTrackingFields from '@/components/CollabTrackingFields';
 import { proposalRequiresUgcDraft } from '@/lib/collaborationUgc';
 import MissingPostLinkNotice from '@/components/MissingPostLinkNotice';
 import CollabReviewPromptPanel, { type PendingCollabReview } from '@/components/CollabReviewPromptPanel';
-import { normalizeYouTubeUsernameForSave } from '@/lib/youtubeHandle';
+import { normalizeAccountUsername } from '@/lib/normalizeAccountUsername';
 import CreatorPlatformPrices from '@/components/CreatorPlatformPrices';
 import LocationTypeahead from '@/components/LocationTypeahead';
 import {
@@ -560,13 +560,10 @@ const EditModal = ({ user, onClose, onSave, lang = 'el', notify, initialSection 
                 .filter(
                     (acc) => acc.username && acc.platform && acc.platform !== 'Facebook'
                 )
-                .map((acc) => {
-                    if (String(acc.platform || '').toLowerCase() !== 'youtube') return acc;
-                    return {
-                        ...acc,
-                        username: normalizeYouTubeUsernameForSave(acc.username),
-                    };
-                });
+                .map((acc) => ({
+                    ...acc,
+                    username: normalizeAccountUsername(acc.platform, acc.username),
+                }));
             const accountsForSave = mergeAccountsPreservingMetrics(
                 filteredAccounts,
                 (currentData.accounts || []) as Account[]

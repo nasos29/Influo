@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { normalizeAccountUsername } from '@/lib/normalizeAccountUsername';
 
 export const SOCIAL_REFRESH_LOG_RETENTION_DAYS = 45;
 
@@ -130,11 +131,12 @@ export function socialAccountsFromRow(
     const platform = String(acc?.platform || '')
       .trim()
       .toLowerCase();
-    const username = String(acc?.username || '')
-      .trim()
-      .replace(/^@+/, '');
-    if (!username) continue;
     if (!['instagram', 'tiktok', 'youtube'].includes(platform)) continue;
+    const username = normalizeAccountUsername(platform, String(acc?.username || '')).replace(
+      /^@+/,
+      ''
+    );
+    if (!username) continue;
     out.push({ platform, username });
   }
   return out;

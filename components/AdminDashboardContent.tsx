@@ -113,7 +113,7 @@ import {
   validateBirthDate,
 } from "@/lib/validateBirthDate";
 import { MAX_ANNOUNCEMENT_SPECIFIC_RECIPIENTS } from "@/lib/announcementTargets";
-import { normalizeYouTubeUsernameForSave } from "@/lib/youtubeHandle";
+import { normalizeAccountUsername } from "@/lib/normalizeAccountUsername";
 import ServicePackagesEditor, { initialPackagesFromUser } from "@/components/ServicePackagesEditor";
 import {
   extrasFromRateCard,
@@ -1378,14 +1378,13 @@ const EditProfileModal = ({
                 .filter(
                     (acc: { platform?: string }) => (acc.platform || '').toLowerCase() !== 'facebook'
                 )
-                .map((acc: { platform?: string; username?: string; [key: string]: unknown }) => {
-                    if (String(acc.platform || '').toLowerCase() !== 'youtube') return acc;
-                    const username = String(acc.username || '');
-                    return {
-                        ...acc,
-                        username: normalizeYouTubeUsernameForSave(username),
-                    };
-                });
+                .map((acc: { platform?: string; username?: string; [key: string]: unknown }) => ({
+                    ...acc,
+                    username: normalizeAccountUsername(
+                        String(acc.platform || ""),
+                        String(acc.username || "")
+                    ),
+                }));
             const preparedVideos = prepareVideosForSave(videoRowsToUrls(videoRows));
             if (!preparedVideos.ok) {
                 const linkErr = portfolioLinkValidationError(preparedVideos.reason, "el");
