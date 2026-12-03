@@ -73,8 +73,11 @@ function stripLeadingAt(value: string): string {
   return String(value || "").trim().replace(/^@+/, "");
 }
 
-function hostWithoutWww(hostname: string): string {
-  return hostname.toLowerCase().replace(/^www\./, "");
+function hostKey(hostname: string): string {
+  let host = hostname.toLowerCase();
+  if (host.startsWith("www.")) host = host.slice(4);
+  if (host.startsWith("m.")) host = host.slice(2);
+  return host;
 }
 
 function looksLikeUrl(raw: string): boolean {
@@ -92,7 +95,7 @@ function firstPathSegment(pathname: string): string {
 function parseInstagramHandle(raw: string): string | null {
   try {
     const u = new URL(ensureHttps(raw));
-    const host = hostWithoutWww(u.hostname);
+    const host = hostKey(u.hostname);
     if (host !== "instagram.com" && host !== "instagr.am") return null;
     const segment = decodeURIComponent(firstPathSegment(u.pathname));
     if (!segment) return null;
@@ -106,9 +109,10 @@ function parseInstagramHandle(raw: string): string | null {
 function parseTikTokHandle(raw: string): string | null {
   try {
     const u = new URL(ensureHttps(raw));
-    const host = hostWithoutWww(u.hostname);
+    const rawHost = (u.hostname || "").toLowerCase().replace(/^www\./, "");
     // Short links cannot be resolved without a network fetch.
-    if (host === "vm.tiktok.com" || host === "vt.tiktok.com") return null;
+    if (rawHost === "vm.tiktok.com" || rawHost === "vt.tiktok.com") return null;
+    const host = hostKey(u.hostname);
     if (host !== "tiktok.com") return null;
     const segment = decodeURIComponent(firstPathSegment(u.pathname));
     if (!segment) return null;
@@ -124,13 +128,8 @@ function parseTikTokHandle(raw: string): string | null {
 function parseFacebookHandle(raw: string): string | null {
   try {
     const u = new URL(ensureHttps(raw));
-    const host = hostWithoutWww(u.hostname);
-    const isFb =
-      host === "facebook.com" ||
-      host === "m.facebook.com" ||
-      host === "fb.com" ||
-      host === "m.fb.com";
-    if (!isFb) return null;
+    const host = hostKey(u.hostname);
+    if (host !== "facebook.com" && host !== "fb.com") return null;
 
     const segment = decodeURIComponent(firstPathSegment(u.pathname));
     if (!segment) return null;

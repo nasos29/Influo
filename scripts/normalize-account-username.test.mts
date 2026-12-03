@@ -50,3 +50,14 @@ test("bare handle stays a handle", () => {
   assert.equal(normalizeAccountUsername("instagram", "creator.name"), "creator.name");
   assert.equal(normalizeAccountUsername("instagram", ""), "");
 });
+
+test("m.instagram.com and m.tiktok.com extract handles", () => {
+  assert.equal(
+    normalizeAccountUsername("instagram", "https://m.instagram.com/creator.name/"),
+    "creator.name"
+  );
+  assert.equal(
+    normalizeAccountUsername("tiktok", "https://m.tiktok.com/@annie_siopi?_r=1"),
+    "annie_siopi"
+  );
+});
