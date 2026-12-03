@@ -136,4 +136,21 @@ export function portfolioSlotsLeft(savedCount: number, inFlightCount: number, ma
 
 export const IN_FLIGHT_UPLOAD_STATUSES = ["uploading", "uploaded", "processing"] as const;
 
+/** Uploads stuck in `uploading` with no `updated_at` progress beyond this become failed. */
+export const STALE_UPLOADING_SECONDS = 30 * 60;
+
+/** Stored on `creator_media_uploads.error` when a stale upload is failed. */
+export const STALE_UPLOAD_INTERRUPTED_ERROR = "Upload interrupted, please try again.";
+
+/** True when an `uploading` row has had no progress for `staleSeconds`. */
+export function isStaleUploadingRow(
+  updatedAt: string | null | undefined,
+  nowMs = Date.now(),
+  staleSeconds = STALE_UPLOADING_SECONDS
+): boolean {
+  const t = Date.parse(String(updatedAt || ""));
+  if (!Number.isFinite(t)) return false;
+  return nowMs - t >= staleSeconds * 1000;
+}
+
 export { isUploadedPortfolioUrl } from "@/lib/portfolioHosted";

@@ -142,7 +142,8 @@ function UploaderBody({
           ) : null}
           {it.message ? <p className="mt-1 text-xs text-slate-600">{it.message}</p> : null}
           <div className="mt-1 flex gap-3 text-xs">
-            {it.phase === "failed" ? (
+            {it.phase === "failed" &&
+            (it.file || (it.upload && it.upload.receivedBytes >= it.upload.totalBytes)) ? (
               <button type="button" onClick={() => void retry(it)} className="font-semibold text-blue-600">
                 {T(lang, "Ξανά", "Retry")}
               </button>

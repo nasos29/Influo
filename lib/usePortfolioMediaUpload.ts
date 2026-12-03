@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
 import { sessionFetch } from "@/lib/sessionFetch";
 import {
+  STALE_UPLOAD_INTERRUPTED_ERROR,
   UPLOAD_CHUNK_BYTES,
   UPLOAD_PARALLEL_CHUNKS,
   chunkCount,
@@ -195,27 +196,55 @@ export function usePortfolioMediaUpload({
       .then((r) => (r.ok ? r.json() : { uploads: [] }))
       .then((data: { uploads?: ServerUpload[] }) => {
         if (cancelled) return;
-        const open = (data.uploads || []).filter((u) => u.status === "uploaded" || u.status === "processing" || u.status === "failed");
+        const open = (data.uploads || []).filter(
+          (u) => u.status === "uploaded" || u.status === "processing" || u.status === "failed" || u.status === "uploading"
+        );
         if (!open.length) return;
+        const pickAgain = T(
+          lang,
+          "Το ανέβασμα διακόπηκε. Επίλεξε ξανά το αρχείο.",
+          "Upload interrupted. Please pick the file again."
+        );
         setItems((prev) => [
           ...prev,
           ...open
             .filter((u) => !prev.some((p) => p.upload?.id === u.id))
-            .map<PortfolioUploadItem>((u) => ({
-              key: u.id,
-              upload: u,
-              name: u.fileName || (u.mediaType === "video" ? "video" : "photo"),
-              percent: 100,
-              phase: u.status === "failed" ? "failed" : "processing",
-              message: u.status === "failed" ? u.error || undefined : undefined,
-            })),
+            .map<PortfolioUploadItem>((u) => {
+              if (u.status === "uploading") {
+                const pct =
+                  u.totalBytes > 0 ? Math.min(99, Math.round((u.receivedBytes / u.totalBytes) * 100)) : 0;
+                return {
+                  key: u.id,
+                  upload: { ...u, status: "failed" },
+                  name: u.fileName || (u.mediaType === "video" ? "video" : "photo"),
+                  percent: pct,
+                  phase: "failed",
+                  // No File after a fresh load — Retry cannot resume; user must pick again.
+                  message: pickAgain,
+                };
+              }
+              const failedMsg =
+                u.status === "failed"
+                  ? u.error === STALE_UPLOAD_INTERRUPTED_ERROR
+                    ? T(lang, "Το ανέβασμα διακόπηκε. Δοκίμασε ξανά.", "Upload interrupted, please try again.")
+                    : u.error || undefined
+                  : undefined;
+              return {
+                key: u.id,
+                upload: u,
+                name: u.fileName || (u.mediaType === "video" ? "video" : "photo"),
+                percent: 100,
+                phase: u.status === "failed" ? "failed" : "processing",
+                message: failedMsg,
+              };
+            }),
         ]);
       })
       .catch(() => undefined);
     return () => {
       cancelled = true;
     };
-  }, [qs, influencerId]);
+  }, [qs, influencerId, lang]);
 
   const processingIds = items.filter((i) => i.phase === "processing" && i.upload).map((i) => i.upload!.id).join(",");
   useEffect(() => {
@@ -230,14 +259,18 @@ export function usePortfolioMediaUpload({
           setItems((prev) => prev.map((it) => (it.upload?.id === u.id ? { ...it, upload: u, phase: "ready" } : it)));
           if (u.portfolioUrl) deliverReadyUrl(u.id, u.portfolioUrl);
         } else if (u.status === "failed") {
+          const failedMsg =
+            u.error === STALE_UPLOAD_INTERRUPTED_ERROR
+              ? T(lang, "Το ανέβασμα διακόπηκε. Δοκίμασε ξανά.", "Upload interrupted, please try again.")
+              : u.error || undefined;
           setItems((prev) =>
-            prev.map((it) => (it.upload?.id === u.id ? { ...it, upload: u, phase: "failed", message: u.error || undefined } : it))
+            prev.map((it) => (it.upload?.id === u.id ? { ...it, upload: u, phase: "failed", message: failedMsg } : it))
           );
         }
       }
     }, 8000);
     return () => clearInterval(timer);
-  }, [deliverReadyUrl, processingIds, qs]);
+  }, [deliverReadyUrl, processingIds, qs, lang]);
 
   const send = useCallback(
     async (key: string, file: File, upload: ServerUpload, activeId: string) => {
