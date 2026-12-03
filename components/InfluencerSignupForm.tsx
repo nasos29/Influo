@@ -32,7 +32,7 @@ import { sanitizeSkills, type SkillKey } from "@/lib/skills";
 import PortfolioVideoLinkRow from "./PortfolioVideoLinkRow";
 import { usePortfolioLinkStatus } from "@/lib/usePortfolioLinkStatus";
 import PortfolioMediaUploader from "@/components/PortfolioMediaUploader";
-import { usePortfolioMediaUpload } from "@/lib/usePortfolioMediaUpload";
+import { phaseLabel, usePortfolioMediaUpload } from "@/lib/usePortfolioMediaUpload";
 import { clearLoggedOutMark } from "@/lib/authSession";
 import {
   BIRTH_DATE_MIN,
@@ -1452,27 +1452,23 @@ export default function InfluencerSignupForm({
                 <p className="text-slate-600 max-w-md mx-auto mb-6 text-lg leading-relaxed">
                     {byteTransferActive ? txt.successUploading : txt.successDesc}
                 </p>
-                {byteTransferActive ? (
+                {signupPortfolioUpload.items.some((i) =>
+                  ["queued", "checking", "sending", "paused", "failed"].includes(i.phase)
+                ) ? (
                   <div className="mx-auto mb-8 max-w-md space-y-3 text-left">
                     {signupPortfolioUpload.items
-                      .filter((i) => ["queued", "checking", "sending", "paused"].includes(i.phase))
+                      .filter((i) => ["queued", "checking", "sending", "paused", "failed"].includes(i.phase))
                       .map((it) => (
                         <div key={it.key} className="rounded-lg border border-slate-200 bg-white px-3 py-2">
                           <div className="flex items-center justify-between gap-2 text-sm">
                             <span className="min-w-0 truncate font-medium text-slate-800">{it.name}</span>
-                            <span className="shrink-0 text-xs text-slate-500">
-                              {it.phase === "sending" || it.phase === "paused"
-                                ? `${it.percent}%`
-                                : it.phase === "queued"
-                                  ? lang === "en"
-                                    ? "Waiting…"
-                                    : "Αναμονή…"
-                                  : lang === "en"
-                                    ? "Starting…"
-                                    : "Έναρξη…"}
+                            <span
+                              className={`shrink-0 text-xs ${it.phase === "failed" ? "text-red-600" : "text-slate-500"}`}
+                            >
+                              {phaseLabel(it, lang)}
                             </span>
                           </div>
-                          {(it.phase === "sending" || it.phase === "paused") && (
+                          {(it.phase === "checking" || it.phase === "sending" || it.phase === "paused") && (
                             <div
                               className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-100"
                               role="progressbar"
@@ -1483,6 +1479,18 @@ export default function InfluencerSignupForm({
                               <div className="h-full bg-blue-600 transition-all" style={{ width: `${it.percent}%` }} />
                             </div>
                           )}
+                          {it.message ? <p className="mt-1 text-xs text-slate-600">{it.message}</p> : null}
+                          {it.phase === "failed" &&
+                          !signupPortfolioUpload.isTransferBusy &&
+                          (it.file || (it.upload && it.upload.receivedBytes >= it.upload.totalBytes)) ? (
+                            <button
+                              type="button"
+                              onClick={() => void signupPortfolioUpload.retry(it)}
+                              className="mt-1 text-xs font-semibold text-blue-600"
+                            >
+                              {lang === "en" ? "Retry" : "Ξανά"}
+                            </button>
+                          ) : null}
                         </div>
                       ))}
                   </div>

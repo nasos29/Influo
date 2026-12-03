@@ -49,7 +49,7 @@ function UploaderBody({
 }) {
   const [dragOver, setDragOver] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const { items, pick, cancel, retry } = upload;
+  const { items, pick, cancel, retry, isTransferBusy } = upload;
   const { toasts, push: pushToast, dismiss: dismissToast } = useToasts();
 
   const rejectToast = () => {
@@ -58,38 +58,40 @@ function UploaderBody({
 
   const active = items.filter((i) => ["queued", "checking", "sending", "paused", "processing"].includes(i.phase)).length;
   const free = Math.max(0, slotsLeft - active);
+  const canAdd = free > 0 && !isTransferBusy;
 
   return (
     <div className="mt-3 space-y-2">
       <div
         onDragOver={(e) => {
           e.preventDefault();
-          if (free > 0) setDragOver(true);
+          if (canAdd) setDragOver(true);
         }}
         onDragLeave={() => setDragOver(false)}
         onDrop={(e) => {
           e.preventDefault();
           setDragOver(false);
+          if (!canAdd) return;
           if (pick(e.dataTransfer.files, slotsLeft)) rejectToast();
         }}
         className={`rounded-xl border-2 border-dashed px-4 py-4 text-center transition-colors ${
           dragOver ? "border-blue-500 bg-blue-50" : "border-slate-300 bg-slate-50"
-        } ${free <= 0 ? "opacity-60" : ""}`}
+        } ${!canAdd ? "opacity-60" : ""}`}
       >
         <input
           ref={inputRef}
           type="file"
           accept={PORTFOLIO_FILE_ACCEPT}
-          multiple
+          disabled={!canAdd}
           className="hidden"
           onChange={(e) => {
-            if (pick(e.target.files, slotsLeft)) rejectToast();
+            if (canAdd && pick(e.target.files, slotsLeft)) rejectToast();
             e.target.value = "";
           }}
         />
         <button
           type="button"
-          disabled={free <= 0}
+          disabled={!canAdd}
           onClick={() => inputRef.current?.click()}
           className="inline-flex min-h-11 items-center rounded-lg bg-slate-900 px-4 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
         >
@@ -101,11 +103,13 @@ function UploaderBody({
         <p className="mt-1 text-xs text-slate-500">
           {free <= 0
             ? T(lang, "Το portfolio είναι γεμάτο (6 στοιχεία).", "Your portfolio is full (6 items).")
-            : T(
-                lang,
-                "Στο κινητό μπορείς να διαλέξεις από Αρχεία ή συλλογή. Βίντεο έως 500 MB και 3 λεπτά · φωτογραφίες JPG, PNG, HEIC, WebP έως 20 MB",
-                "On mobile you can pick from Files or your library. Videos up to 500 MB and 3 minutes · JPG, PNG, HEIC, WebP photos up to 20 MB"
-              )}
+            : isTransferBusy
+              ? T(lang, "Περίμενε να ολοκληρωθεί το ανέβασμα.", "Wait for the current upload to finish.")
+              : T(
+                  lang,
+                  "Στο κινητό μπορείς να διαλέξεις από Αρχεία ή συλλογή. Βίντεο έως 500 MB και 3 λεπτά · φωτογραφίες JPG, PNG, HEIC, WebP έως 20 MB",
+                  "On mobile you can pick from Files or your library. Videos up to 500 MB and 3 minutes · JPG, PNG, HEIC, WebP photos up to 20 MB"
+                )}
         </p>
       </div>
 
@@ -123,7 +127,7 @@ function UploaderBody({
               {phaseLabel(it, lang)}
             </span>
           </div>
-          {(it.phase === "sending" || it.phase === "paused") && (
+          {(it.phase === "checking" || it.phase === "sending" || it.phase === "paused") && (
             <div
               className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-100"
               role="progressbar"
@@ -143,6 +147,7 @@ function UploaderBody({
           {it.message ? <p className="mt-1 text-xs text-slate-600">{it.message}</p> : null}
           <div className="mt-1 flex gap-3 text-xs">
             {it.phase === "failed" &&
+            !isTransferBusy &&
             (it.file || (it.upload && it.upload.receivedBytes >= it.upload.totalBytes)) ? (
               <button type="button" onClick={() => void retry(it)} className="font-semibold text-blue-600">
                 {T(lang, "Ξανά", "Retry")}

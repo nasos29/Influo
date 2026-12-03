@@ -118,6 +118,13 @@ export type UsePortfolioMediaUploadOptions = {
   startUpload?: { url: string; extraBody?: Record<string, unknown>; omitInfluencerId?: boolean };
 };
 
+const TRANSFER_PHASES = new Set(["checking", "sending", "paused"]);
+
+/** One file at a time across the wire (parallel chunks of the same file stay). */
+type TransferJob =
+  | { kind: "start"; key: string; file: File; activeId: string }
+  | { kind: "resume"; key: string; file: File; upload: ServerUpload; activeId: string };
+
 export function usePortfolioMediaUpload({
   influencerId,
   lang = "el",
@@ -125,6 +132,8 @@ export function usePortfolioMediaUpload({
   startUpload,
 }: UsePortfolioMediaUploadOptions) {
   const [items, setItems] = useState<PortfolioUploadItem[]>([]);
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
   const controllers = useRef<Map<string, AbortController>>(new Map());
   const reported = useRef<Set<string>>(new Set());
   const pendingReadyRef = useRef<Array<{ id: string; url: string }>>([]);
@@ -132,6 +141,8 @@ export function usePortfolioMediaUpload({
   const exclusiveOnReady = useRef<((url: string) => void) | null>(null);
   const influencerIdRef = useRef(influencerId);
   influencerIdRef.current = influencerId;
+  const jobQueueRef = useRef<TransferJob[]>([]);
+  const jobRunnerRef = useRef(false);
 
   const flushPendingToListener = useCallback((fn: (url: string) => void) => {
     for (const item of [...pendingReadyRef.current]) {
@@ -436,73 +447,134 @@ export function usePortfolioMediaUpload({
     [lang, send, startUpload, update]
   );
 
+  const runJobQueue = useCallback(async () => {
+    if (jobRunnerRef.current) return;
+    jobRunnerRef.current = true;
+    try {
+      while (jobQueueRef.current.length > 0) {
+        const job = jobQueueRef.current.shift()!;
+        const stillThere = itemsRef.current.some((i) => i.key === job.key && i.file);
+        if (!stillThere) continue;
+        if (job.kind === "resume") await send(job.key, job.file, job.upload, job.activeId);
+        else await startWithId(job.key, job.file, job.activeId);
+      }
+    } finally {
+      jobRunnerRef.current = false;
+      if (jobQueueRef.current.length > 0) void runJobQueue();
+    }
+  }, [send, startWithId]);
+
+  const enqueueTransfer = useCallback(
+    (job: TransferJob) => {
+      if (!jobQueueRef.current.some((j) => j.key === job.key)) {
+        jobQueueRef.current.push(job);
+      }
+      void runJobQueue();
+    },
+    [runJobQueue]
+  );
+
   const start = useCallback(
     async (file: File) => {
       const key = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-      setItems((prev) => [...prev, { key, file, name: file.name, percent: 0, phase: deferUntilInfluencerId && !influencerIdRef.current ? "queued" : "checking" }]);
       const activeId = influencerIdRef.current;
-      if (deferUntilInfluencerId && !activeId) return;
-      if (!activeId) {
-        update(key, {
-          phase: "failed",
-          message: T(lang, "Δεν βρέθηκε λογαριασμός για ανέβασμα.", "No account found for upload."),
-        });
+      if (deferUntilInfluencerId && !activeId) {
+        setItems((prev) => [...prev, { key, file, name: file.name, percent: 0, phase: "queued" }]);
         return;
       }
-      await startWithId(key, file, activeId);
+      if (!activeId) {
+        setItems((prev) => [
+          ...prev,
+          {
+            key,
+            file,
+            name: file.name,
+            percent: 0,
+            phase: "failed",
+            message: T(lang, "Δεν βρέθηκε λογαριασμός για ανέβασμα.", "No account found for upload."),
+          },
+        ]);
+        return;
+      }
+      setItems((prev) => [...prev, { key, file, name: file.name, percent: 0, phase: "queued" }]);
+      enqueueTransfer({ kind: "start", key, file, activeId });
     },
-    [deferUntilInfluencerId, lang, startWithId, update]
+    [deferUntilInfluencerId, enqueueTransfer, lang]
   );
 
-  /** Start all queued items once signup has created the influencer id (non-blocking). */
+  /** Start queued items once signup has created the influencer id (one file at a time). */
   const flushQueued = useCallback(
     (activeId: string) => {
-      for (const it of items) {
-        if (it.phase === "queued" && it.file) void startWithId(it.key, it.file, activeId);
+      for (const it of itemsRef.current) {
+        if (it.phase === "queued" && it.file) {
+          enqueueTransfer({ kind: "start", key: it.key, file: it.file, activeId });
+        }
       }
     },
-    [items, startWithId]
+    [enqueueTransfer]
   );
+
+  /** Blocks new picks while bytes are moving, or while queued items wait to send (id known). */
+  const isTransferBusy =
+    items.some((i) => TRANSFER_PHASES.has(i.phase)) ||
+    (!!influencerId && items.some((i) => i.phase === "queued"));
 
   const pick = useCallback(
     (files: FileList | null, slotsLeft: number): boolean => {
-      if (!files) return false;
-      const active = items.filter((i) => ["queued", "checking", "sending", "paused", "processing"].includes(i.phase)).length;
+      if (!files || files.length === 0) return false;
+      const list = itemsRef.current;
+      const transferBusy =
+        list.some((i) => TRANSFER_PHASES.has(i.phase)) ||
+        (!!influencerIdRef.current && list.some((i) => i.phase === "queued"));
+      if (transferBusy) return false;
+      const active = list.filter((i) =>
+        ["queued", "checking", "sending", "paused", "processing"].includes(i.phase)
+      ).length;
       const free = Math.max(0, slotsLeft - active);
-      const list = Array.from(files).slice(0, free);
+      if (free <= 0) return false;
       let rejectedInvalid = false;
-      for (const f of list) {
+      let chosen: File | null = null;
+      for (const f of Array.from(files)) {
         if (!isPortfolioPickableFile(f.type, f.name)) {
           rejectedInvalid = true;
           continue;
         }
-        void start(f);
+        chosen = f;
+        break;
       }
-      return rejectedInvalid;
+      if (chosen) void start(chosen);
+      return rejectedInvalid && !chosen;
     },
-    [items, start]
+    [start]
   );
 
-  const cancel = useCallback(
-    async (it: PortfolioUploadItem) => {
-      controllers.current.get(it.key)?.abort();
-      const activeId = influencerIdRef.current;
-      if (it.upload && activeId) {
-        const activeQs = `influencerId=${encodeURIComponent(activeId)}`;
-        await sessionFetch(`/api/portfolio-media/uploads/${it.upload.id}?${activeQs}`, { method: "DELETE" }).catch(() => undefined);
-      }
-      setItems((prev) => prev.filter((p) => p.key !== it.key));
-    },
-    []
-  );
+  const cancel = useCallback(async (it: PortfolioUploadItem) => {
+    jobQueueRef.current = jobQueueRef.current.filter((j) => j.key !== it.key);
+    controllers.current.get(it.key)?.abort();
+    const activeId = influencerIdRef.current;
+    if (it.upload && activeId) {
+      const activeQs = `influencerId=${encodeURIComponent(activeId)}`;
+      await sessionFetch(`/api/portfolio-media/uploads/${it.upload.id}?${activeQs}`, { method: "DELETE" }).catch(() => undefined);
+    }
+    setItems((prev) => prev.filter((p) => p.key !== it.key));
+  }, []);
 
   const retry = useCallback(
     async (it: PortfolioUploadItem) => {
+      const list = itemsRef.current;
+      const transferBusy =
+        list.some((i) => i.key !== it.key && TRANSFER_PHASES.has(i.phase)) ||
+        (!!influencerIdRef.current && list.some((i) => i.key !== it.key && i.phase === "queued"));
+      if (transferBusy) return;
       const activeId = influencerIdRef.current;
       if (!it.upload) {
-        setItems((prev) => prev.filter((p) => p.key !== it.key));
-        if (it.file && activeId) void startWithId(it.key, it.file, activeId);
-        else if (it.file) void start(it.file);
+        if (it.file && activeId) {
+          update(it.key, { phase: "queued", message: undefined, percent: 0 });
+          enqueueTransfer({ kind: "start", key: it.key, file: it.file, activeId });
+        } else if (it.file) {
+          setItems((prev) => prev.filter((p) => p.key !== it.key));
+          void start(it.file);
+        }
         return;
       }
       if (!activeId) return;
@@ -520,10 +592,13 @@ export function usePortfolioMediaUpload({
       if (it.file) {
         const st = await sessionFetch(`/api/portfolio-media/uploads/${it.upload.id}?${activeQs}`, { cache: "no-store" }).catch(() => null);
         const fresh = st?.ok ? ((await st.json()) as { upload: ServerUpload }).upload : it.upload;
-        if (fresh.status === "uploading") void send(it.key, it.file, fresh, activeId);
+        if (fresh.status === "uploading") {
+          update(it.key, { phase: "queued", message: undefined, upload: fresh });
+          enqueueTransfer({ kind: "resume", key: it.key, file: it.file, upload: fresh, activeId });
+        }
       }
     },
-    [send, start, startWithId, update]
+    [enqueueTransfer, start, update]
   );
 
   const hasByteTransfer = items.some((i) => i.phase === "sending" || i.phase === "paused" || i.phase === "checking");
@@ -558,6 +633,8 @@ export function usePortfolioMediaUpload({
     setOnReady,
     registerOnReady,
     hasByteTransfer,
+    /** True while a file is checking/sending/paused (blocks starting another). */
+    isTransferBusy,
     hasBackgroundWork,
     topSending,
     anyProcessing,
