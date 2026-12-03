@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { accountsConflictWithExisting } from "@/lib/socialAccountIdentity";
+import { normalizeAccountsUsernames } from "@/lib/normalizeAccountUsername";
 import { getServerSupabaseUrl } from "@/lib/supabaseServerUrl";
 
 const supabaseAdmin = createClient(getServerSupabaseUrl(),
@@ -25,6 +26,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "accounts required" }, { status: 400 });
     }
 
+    const normalizedAccounts = normalizeAccountsUsernames(
+      accounts as Array<{ platform?: string | null; username?: string | null }>
+    );
+
     const { data, error } = await supabaseAdmin
       .from("influencers")
       .select("id, accounts");
@@ -34,7 +39,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Failed to check accounts" }, { status: 500 });
     }
 
-    const exists = accountsConflictWithExisting(accounts, data || []);
+    const exists = accountsConflictWithExisting(normalizedAccounts, data || []);
     return NextResponse.json(
       {
         exists,

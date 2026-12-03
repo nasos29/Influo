@@ -26,6 +26,7 @@ import {
 } from '@/lib/checkVideoPlayable';
 import { sanitizeSkills } from '@/lib/skills';
 import { getServerSupabaseUrl } from "@/lib/supabaseServerUrl";
+import { normalizeAccountsUsernames } from "@/lib/normalizeAccountUsername";
 
 const supabaseAdmin = createClient(getServerSupabaseUrl(),
   process.env.SUPABASE_SERVICE_ROLE_KEY!,
@@ -71,6 +72,11 @@ export async function POST(request: NextRequest) {
 
     const patch = { ...updates } as Record<string, unknown>;
     if ("skills" in patch) patch.skills = sanitizeSkills(patch.skills);
+    if (Array.isArray(patch.accounts)) {
+      patch.accounts = normalizeAccountsUsernames(
+        patch.accounts as Array<{ platform?: string | null; username?: string | null }>
+      );
+    }
     // Slugs are assigned on approval and changed only via /api/influencer/profile-link.
     delete patch.profile_slug;
     // min_rate is derived from packages / rate card, never typed in.

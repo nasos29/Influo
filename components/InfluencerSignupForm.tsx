@@ -39,7 +39,7 @@ import {
   athensTodayYmd,
   validateBirthDate,
 } from "@/lib/validateBirthDate";
-import { normalizeYouTubeUsernameForSave } from "@/lib/youtubeHandle";
+import { normalizeAccountUsername } from "@/lib/normalizeAccountUsername";
 import LocationTypeahead from "@/components/LocationTypeahead";
 import DmyDateField from "@/components/DmyDateField";
 import CreatorPlatformPrices from "@/components/CreatorPlatformPrices";
@@ -301,9 +301,11 @@ export default function InfluencerSignupForm() {
   const [audienceMissing, setAudienceMissing] = useState<Array<"male" | "female" | "age">>([]);
 
   // Handlers
-  const normalizeUsername = (value: string) => value.trim().replace(/^@+/, "");
+  const normalizeUsername = (platform: string, value: string) =>
+    normalizeAccountUsername(platform, value);
 
-  const accountMissingUsername = (acc: Account) => !normalizeUsername(acc.username);
+  const accountMissingUsername = (acc: Account) =>
+    !normalizeUsername(acc.platform, acc.username);
 
   const validateSocialAccounts = (): string | null => {
     if (accounts.length === 0) return txt.socialsRequired;
@@ -704,7 +706,7 @@ export default function InfluencerSignupForm() {
       // Block duplicate Instagram/TikTok usernames before creating an auth user.
       const accountsForDupCheck = accounts.map((acc) => ({
         platform: acc.platform,
-        username: normalizeUsername(acc.username),
+        username: normalizeUsername(acc.platform, acc.username),
       }));
       try {
         const dupRes = await fetch("/api/check-social-accounts", {
@@ -835,14 +837,10 @@ export default function InfluencerSignupForm() {
       
       const socialAccounts = accounts
         .filter(acc => acc.platform !== 'Facebook')
-        .map(acc => {
-          const platform = String(acc.platform || "").toLowerCase();
-          const username =
-            platform === "youtube"
-              ? normalizeYouTubeUsernameForSave(acc.username)
-              : normalizeUsername(acc.username);
-          return { ...acc, username };
-        });
+        .map(acc => ({
+          ...acc,
+          username: normalizeUsername(acc.platform, acc.username),
+        }));
 
       if (creatorPricesHaveInvalid(servicePrices, accounts)) {
         throw new Error(FIXED_PRICE_MESSAGE[lang]);

@@ -30,6 +30,7 @@ import { writeApproveNewInsightsAdminNote } from '@/lib/approveNewInsightsNotes'
 import { runApproveNewPreview } from '@/lib/approveNewDryRun';
 import { runLenientInsightsCheck } from '@/lib/lenientInsightsCheck';
 import { getServerSupabaseUrl } from "@/lib/supabaseServerUrl";
+import { normalizeAccountUsername } from "@/lib/normalizeAccountUsername";
 import {
   appendSocialRefreshLog,
   createSocialRefreshRun,
@@ -469,7 +470,11 @@ export async function POST(request: NextRequest) {
       const youtubeOverrides: YouTubeOverrides = {};
       for (const acc of accounts) {
         const platform = String(acc.platform || '').toLowerCase();
-        const username = String(acc.username || '').replace(/^@+/, '').trim();
+        // Normalize scraped/incoming usernames for override keys; short links stay
+        // unresolved and will not match a clean stored handle (so we never overwrite it).
+        const username = normalizeAccountUsername(platform, String(acc.username || ''))
+          .replace(/^@+/, '')
+          .trim();
         if (!username || !acc.ok) continue;
         const metrics = {
           followers: String(acc.followers || ''),
