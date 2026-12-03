@@ -50,3 +50,14 @@ export function pickNextChunkIndex(state: ChunkPumpState): number | null {
 export function chunksRemaining(state: ChunkPumpState): boolean {
   return state.completed.size < state.totalChunks;
 }
+
+/** Mark disk-present chunk indexes complete and rewind so gaps behind `nextIndex` are retried. */
+export function syncPumpWithChunksReceived(state: ChunkPumpState, chunksReceived: Iterable<number>): void {
+  for (const i of chunksReceived) {
+    if (typeof i !== "number" || !Number.isInteger(i)) continue;
+    if (i < 0 || i >= state.totalChunks) continue;
+    state.completed.add(i);
+    state.inflight.delete(i);
+  }
+  state.nextIndex = 0;
+}

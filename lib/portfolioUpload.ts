@@ -153,4 +153,66 @@ export function isStaleUploadingRow(
   return nowMs - t >= staleSeconds * 1000;
 }
 
+/** Re-attach to an in-progress upload for the same file within this window (matches stale threshold). */
+export const RESUMABLE_UPLOAD_WINDOW_SECONDS = STALE_UPLOADING_SECONDS;
+
+/** Give up automatic chunk retries only after this long with no successful PUT. */
+export const UPLOAD_NO_PROGRESS_FAIL_MS = 10 * 60 * 1000;
+
+/** Match an existing `uploading` row so picking the same file resumes instead of creating a duplicate. */
+export function isResumableUploadMatch(
+  row: {
+    status: string;
+    file_name: string | null;
+    total_bytes: number;
+    media_type: string;
+    updated_at: string | null | undefined;
+  },
+  candidate: { fileName: string | null; totalBytes: number; mediaType: string },
+  nowMs = Date.now(),
+  windowSeconds = RESUMABLE_UPLOAD_WINDOW_SECONDS
+): boolean {
+  if (row.status !== "uploading") return false;
+  if (row.file_name !== candidate.fileName) return false;
+  if (Number(row.total_bytes) !== candidate.totalBytes) return false;
+  if (row.media_type !== candidate.mediaType) return false;
+  const t = Date.parse(String(row.updated_at || ""));
+  if (!Number.isFinite(t)) return false;
+  return nowMs - t <= windowSeconds * 1000;
+}
+
+export function missingChunkIndexes(totalChunks: number, chunksReceived: Iterable<number>): number[] {
+  const have = new Set(chunksReceived);
+  const missing: number[] = [];
+  for (let i = 0; i < totalChunks; i++) {
+    if (!have.has(i)) missing.push(i);
+  }
+  return missing;
+}
+
+export function chunkLengthAt(index: number, totalBytes: number, chunkBytes: number): number {
+  const n = chunkCount(totalBytes, chunkBytes);
+  if (index < 0 || index >= n) return 0;
+  if (index === n - 1) return totalBytes - index * chunkBytes;
+  return chunkBytes;
+}
+
+export function bytesForChunkIndexes(
+  indexes: Iterable<number>,
+  totalBytes: number,
+  chunkBytes: number
+): number {
+  let sum = 0;
+  for (const i of indexes) sum += chunkLengthAt(i, totalBytes, chunkBytes);
+  return sum;
+}
+
+export function shouldFailUploadRetries(
+  lastSuccessAtMs: number,
+  nowMs = Date.now(),
+  limitMs = UPLOAD_NO_PROGRESS_FAIL_MS
+): boolean {
+  return nowMs - lastSuccessAtMs >= limitMs;
+}
+
 export { isUploadedPortfolioUrl } from "@/lib/portfolioHosted";
