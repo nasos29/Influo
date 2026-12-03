@@ -8,7 +8,14 @@ import {
   portfolioLinkSourceKey,
   type PortfolioLinkJob,
 } from "@/lib/portfolioHosted";
-import { IN_FLIGHT_UPLOAD_STATUSES, PORTFOLIO_UPLOAD_BUCKET, chunkCount, chunkObjectPath } from "@/lib/portfolioUpload";
+import {
+  IN_FLIGHT_UPLOAD_STATUSES,
+  PORTFOLIO_UPLOAD_BUCKET,
+  STALE_UPLOAD_INTERRUPTED_ERROR,
+  chunkCount,
+  chunkObjectPath,
+  isStaleUploadingRow,
+} from "@/lib/portfolioUpload";
 import { removeUploadStaging } from "@/lib/portfolioUploadStaging";
 
 export type UploadRow = {
@@ -172,6 +179,39 @@ export async function countInFlightUploads(admin: SupabaseClient, influencerId: 
     .eq("influencer_id", influencerId)
     .in("status", [...IN_FLIGHT_UPLOAD_STATUSES]);
   return count || 0;
+}
+
+/**
+ * Mark `uploading` rows with no progress for 30+ minutes as failed so the dashboard
+ * can show a retry prompt without waiting for the media worker.
+ */
+export async function failStaleUploadingRows(
+  admin: SupabaseClient,
+  rows: UploadRow[],
+  nowMs = Date.now()
+): Promise<UploadRow[]> {
+  const out: UploadRow[] = [];
+  for (const row of rows) {
+    if (row.status !== "uploading" || !isStaleUploadingRow(row.updated_at, nowMs)) {
+      out.push(row);
+      continue;
+    }
+    const { data } = await admin
+      .from("creator_media_uploads")
+      .update({ status: "failed", error: STALE_UPLOAD_INTERRUPTED_ERROR })
+      .eq("id", row.id)
+      .eq("status", "uploading")
+      .select(UPLOAD_COLUMNS)
+      .maybeSingle();
+    if (data) {
+      const failed = data as UploadRow;
+      await removeUploadChunks(admin, failed);
+      out.push(failed);
+    } else {
+      out.push(row);
+    }
+  }
+  return out;
 }
 
 /** Best effort: remove staged chunks for an upload. */

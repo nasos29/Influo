@@ -111,15 +111,21 @@ export default function SignupChoiceModal({
 }) {
   const txt = COPY[lang];
   const [picked, setPicked] = useState<Role | null>(initialType);
+  const [uploadBusy, setUploadBusy] = useState(false);
   const wasOpen = useRef(false);
 
   useEffect(() => {
-    if (open && !wasOpen.current) setPicked(initialType ?? null);
+    if (open && !wasOpen.current) {
+      setPicked(initialType ?? null);
+      setUploadBusy(false);
+    }
     wasOpen.current = open;
   }, [open, initialType]);
 
   if (!open) return null;
   if (typeof document === "undefined") return null;
+
+  const blockLeave = uploadBusy;
 
   return createPortal(
     (
@@ -136,8 +142,12 @@ export default function SignupChoiceModal({
               {picked ? (
                 <button
                   type="button"
-                  onClick={() => setPicked(null)}
-                  className="mb-2 inline-flex min-h-11 items-center max-sm:mb-0 text-sm font-medium text-slate-600 hover:text-slate-900"
+                  disabled={blockLeave}
+                  onClick={() => {
+                    if (blockLeave) return;
+                    setPicked(null);
+                  }}
+                  className="mb-2 inline-flex min-h-11 items-center max-sm:mb-0 text-sm font-medium text-slate-600 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   ← {txt.back}
                 </button>
@@ -149,9 +159,14 @@ export default function SignupChoiceModal({
             </div>
             <button
               type="button"
-              onClick={onClose}
+              disabled={blockLeave}
+              onClick={() => {
+                if (blockLeave) return;
+                onClose();
+              }}
               aria-label={txt.close}
-              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-slate-200 hover:text-slate-900"
+              title={blockLeave ? (lang === "en" ? "Wait for the upload to finish" : "Περίμενε να ολοκληρωθεί το ανέβασμα") : undefined}
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-slate-500 hover:bg-slate-200 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
             >
               <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M6 6l12 12M18 6L6 18" />
@@ -161,7 +176,11 @@ export default function SignupChoiceModal({
 
           {picked ? (
             <div className="p-3 sm:p-5 max-sm:min-h-0 max-sm:flex-1 max-sm:p-0">
-              {picked === "influencer" ? <InfluencerSignupForm /> : <BrandSignupForm embedded />}
+              {picked === "influencer" ? (
+                <InfluencerSignupForm onByteTransferChange={setUploadBusy} />
+              ) : (
+                <BrandSignupForm embedded />
+              )}
             </div>
           ) : (
             <div className="px-5 py-5 sm:px-6 sm:py-6">

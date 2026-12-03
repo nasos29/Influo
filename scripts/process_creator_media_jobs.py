@@ -50,7 +50,9 @@ LINK_MAX_ATTEMPTS = 4
 LINK_BACKOFF_SECONDS = [10 * 60, 60 * 60, 6 * 60 * 60]
 PHOTO_MAX_SIDE = 1600
 STALE_PROCESSING_SECONDS = 2 * 60 * 60
-STALE_UPLOADING_SECONDS = 48 * 60 * 60
+# Match lib/portfolioUpload.ts STALE_UPLOADING_SECONDS — fail interrupted byte transfers for retry.
+STALE_UPLOADING_SECONDS = 30 * 60
+STALE_UPLOAD_INTERRUPTED_ERROR = "Upload interrupted, please try again."
 UPLOAD_H264_PRESET = os.environ.get("PORTFOLIO_UPLOAD_H264_PRESET", "fast")
 
 
@@ -242,7 +244,12 @@ def requeue_stale(sb: Any) -> None:
         f"select=id,influencer_id,total_bytes,chunk_bytes&status=eq.uploading&updated_at=lt.{iso_ago(STALE_UPLOADING_SECONDS)}",
     )
     for row in abandoned:
-        if patch_upload(sb, row["id"], {"status": "cancelled", "error": "abandoned upload"}, "&status=eq.uploading"):
+        if patch_upload(
+            sb,
+            row["id"],
+            {"status": "failed", "error": STALE_UPLOAD_INTERRUPTED_ERROR},
+            "&status=eq.uploading",
+        ):
             staging_remove(sb, chunk_paths(row))
 
 

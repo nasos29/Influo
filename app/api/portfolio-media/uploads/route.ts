@@ -10,6 +10,7 @@ import { MAX_PORTFOLIO_POSTS } from "@/lib/videoLinks";
 import {
   UPLOAD_COLUMNS,
   countInFlightUploads,
+  failStaleUploadingRows,
   loadPortfolioLinkJobs,
   resolveUploadActor,
   uploadJson,
@@ -34,6 +35,8 @@ export async function GET(request: NextRequest) {
     .limit(20);
   if (error) return NextResponse.json({ error: "lookup failed" }, { status: 500 });
 
+  const uploads = await failStaleUploadingRows(actor.admin, (data || []) as UploadRow[]);
+
   const includeLinks = request.nextUrl.searchParams.get("links") !== "0";
   let links: Awaited<ReturnType<typeof loadPortfolioLinkJobs>> = [];
   if (includeLinks) {
@@ -43,7 +46,7 @@ export async function GET(request: NextRequest) {
   }
 
   return NextResponse.json({
-    uploads: ((data || []) as UploadRow[]).map(uploadJson),
+    uploads: uploads.map(uploadJson),
     links,
   });
 }

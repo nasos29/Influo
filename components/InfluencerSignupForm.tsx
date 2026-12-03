@@ -32,7 +32,7 @@ import { sanitizeSkills, type SkillKey } from "@/lib/skills";
 import PortfolioVideoLinkRow from "./PortfolioVideoLinkRow";
 import { usePortfolioLinkStatus } from "@/lib/usePortfolioLinkStatus";
 import PortfolioMediaUploader from "@/components/PortfolioMediaUploader";
-import { usePortfolioMediaUpload } from "@/lib/usePortfolioMediaUpload";
+import { phaseLabel, usePortfolioMediaUpload } from "@/lib/usePortfolioMediaUpload";
 import { clearLoggedOutMark } from "@/lib/authSession";
 import {
   BIRTH_DATE_MIN,
@@ -150,9 +150,13 @@ const t = {
     submit: "Ολοκλήρωση Εγγραφής",
     loading: "Ανέβασμα Δεδομένων...",
     successTitle: "Καλωσήρθες!",
-    successDesc: "Ο λογαριασμός σου δημιουργήθηκε. Μπορείς να συνδεθείς τώρα. Το προφίλ σου θα ελεγχθεί.",
-    close: "Σύνδεση τώρα"
+    successDesc:
+      "Ο λογαριασμός σου δημιουργήθηκε. Μην φύγεις όσο ανεβαίνουν τα αρχεία· μετά μπες στο dashboard. Το προφίλ σου θα ελεγχθεί.",
+    successUploading: "Ανέβασμα αρχείων σε εξέλιξη… Μην κλείσεις αυτή τη σελίδα.",
+    close: "Μετάβαση στο dashboard",
+    closeUploading: "Περίμενε να ολοκληρωθεί το ανέβασμα…",
   },
+
   en: {
     headerTitle: "Join Influo",
     headerDesc: "Complete your profile to get matched with brands.",
@@ -227,12 +231,20 @@ const t = {
     submit: "Complete Signup",
     loading: "Uploading Data...",
     successTitle: "Welcome aboard!",
-    successDesc: "Your account has been created. You can log in now. Your profile will be reviewed.",
-    close: "Log in now"
+    successDesc:
+      "Your account has been created. Stay on this page while your files upload, then go to your dashboard. Your profile will be reviewed.",
+    successUploading: "Uploading files… Please stay on this page.",
+    close: "Go to dashboard",
+    closeUploading: "Wait for the upload to finish…",
   }
 };
 
-export default function InfluencerSignupForm() {
+export default function InfluencerSignupForm({
+  onByteTransferChange,
+}: {
+  /** Fired while signup portfolio files are queued/checking/sending (modal should not close). */
+  onByteTransferChange?: (busy: boolean) => void;
+} = {}) {
   const [lang, setLang] = useState<Lang>("el"); // Default to Greek, will be updated in useEffect
 
   // Load language from localStorage on client-side
@@ -288,6 +300,13 @@ export default function InfluencerSignupForm() {
     lang,
     deferUntilInfluencerId: true,
   });
+  const byteTransferActive = signupPortfolioUpload.items.some((i) =>
+    ["queued", "checking", "sending", "paused"].includes(i.phase)
+  );
+  useEffect(() => {
+    onByteTransferChange?.(byteTransferActive);
+    return () => onByteTransferChange?.(false);
+  }, [byteTransferActive, onByteTransferChange]);
   const [engagementRate, setEngagementRate] = useState("");
   const [avgLikes, setAvgLikes] = useState("");
   const [servicePrices, setServicePrices] = useState<CreatorServicePrices>(() => emptyCreatorServicePrices());
@@ -1425,17 +1444,73 @@ export default function InfluencerSignupForm() {
             </div>
         )}
 
-        {/* --- STEP 4 --- (Success) */}
+        {/* --- STEP 4 --- (Success; wait for portfolio byte transfer before leaving) */}
         {step === 4 && (
             <div className="text-center py-20 animate-in zoom-in duration-300">
                 <div className="w-24 h-24 bg-gradient-to-br from-green-100 to-emerald-100 text-green-600 rounded-full flex items-center justify-center text-5xl mx-auto mb-6 shadow-lg shadow-green-500/20 animate-bounce">🎉</div>
                 <h2 className="text-3xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent mb-4">{txt.successTitle}</h2>
-                <p className="text-slate-600 max-w-md mx-auto mb-10 text-lg leading-relaxed">
-                    {txt.successDesc}
+                <p className="text-slate-600 max-w-md mx-auto mb-6 text-lg leading-relaxed">
+                    {byteTransferActive ? txt.successUploading : txt.successDesc}
                 </p>
-                <a href="/login" className="px-8 py-4 bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white font-bold rounded-xl hover:shadow-xl shadow-lg shadow-blue-500/30 transition-all inline-block max-w-xs mx-auto">
+                {signupPortfolioUpload.items.some((i) =>
+                  ["queued", "checking", "sending", "paused", "failed"].includes(i.phase)
+                ) ? (
+                  <div className="mx-auto mb-8 max-w-md space-y-3 text-left">
+                    {signupPortfolioUpload.items
+                      .filter((i) => ["queued", "checking", "sending", "paused", "failed"].includes(i.phase))
+                      .map((it) => (
+                        <div key={it.key} className="rounded-lg border border-slate-200 bg-white px-3 py-2">
+                          <div className="flex items-center justify-between gap-2 text-sm">
+                            <span className="min-w-0 truncate font-medium text-slate-800">{it.name}</span>
+                            <span
+                              className={`shrink-0 text-xs ${it.phase === "failed" ? "text-red-600" : "text-slate-500"}`}
+                            >
+                              {phaseLabel(it, lang)}
+                            </span>
+                          </div>
+                          {(it.phase === "checking" || it.phase === "sending" || it.phase === "paused") && (
+                            <div
+                              className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-100"
+                              role="progressbar"
+                              aria-valuenow={it.percent}
+                              aria-valuemin={0}
+                              aria-valuemax={100}
+                            >
+                              <div className="h-full bg-blue-600 transition-all" style={{ width: `${it.percent}%` }} />
+                            </div>
+                          )}
+                          {it.message ? <p className="mt-1 text-xs text-slate-600">{it.message}</p> : null}
+                          {it.phase === "failed" &&
+                          !signupPortfolioUpload.isTransferBusy &&
+                          (it.file || (it.upload && it.upload.receivedBytes >= it.upload.totalBytes)) ? (
+                            <button
+                              type="button"
+                              onClick={() => void signupPortfolioUpload.retry(it)}
+                              className="mt-1 text-xs font-semibold text-blue-600"
+                            >
+                              {lang === "en" ? "Retry" : "Ξανά"}
+                            </button>
+                          ) : null}
+                        </div>
+                      ))}
+                  </div>
+                ) : null}
+                {byteTransferActive ? (
+                  <button
+                    type="button"
+                    disabled
+                    className="px-8 py-4 bg-slate-300 text-slate-600 font-bold rounded-xl inline-block max-w-xs mx-auto cursor-not-allowed"
+                  >
+                    {txt.closeUploading}
+                  </button>
+                ) : (
+                  <a
+                    href="/dashboard"
+                    className="px-8 py-4 bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white font-bold rounded-xl hover:shadow-xl shadow-lg shadow-blue-500/30 transition-all inline-block max-w-xs mx-auto"
+                  >
                     {txt.close}
-                </a>
+                  </a>
+                )}
             </div>
         )}
 
