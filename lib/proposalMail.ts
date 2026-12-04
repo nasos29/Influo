@@ -691,6 +691,57 @@ export async function mailCounterReminder(input: {
   );
 }
 
+export async function mailPeerChatReminder(input: {
+  side: "brand" | "influencer";
+  to: string | null;
+  recipientName: string;
+  counterpartName: string;
+  unreadCount: number;
+  preview: string;
+  link: string;
+  conversationId: string;
+  wave: 1 | 2 | 3;
+  influencerId?: string | null;
+  brandHasAccount?: boolean;
+}): Promise<"ok" | "quota" | "error" | "skipped"> {
+  const { chatReminderEmailType } = await import("@/lib/brandChatReminder");
+  const type = chatReminderEmailType(input.side, input.wave);
+  const isLast = input.wave === 3;
+  const countLine =
+    input.unreadCount === 1
+      ? `Έχετε <strong>1 αναπάντητο μήνυμα</strong> από τον/την <strong>${escapeHtml(input.counterpartName)}</strong>.`
+      : `Έχετε <strong>${input.unreadCount} αναπάντητα μηνύματα</strong> από τον/την <strong>${escapeHtml(input.counterpartName)}</strong>.`;
+  const subject = isLast
+    ? `Τελευταία υπενθύμιση: αναπάντητο μήνυμα από ${input.counterpartName}`
+    : `Υπενθύμιση: αναπάντητο μήνυμα από ${input.counterpartName}`;
+  const lastLine = isLast
+    ? "<p>Αυτή είναι η τελευταία υπενθύμιση για αυτή τη συνομιλία.</p>"
+    : "";
+  const preview = input.preview
+    ? `<p style="margin: 0 0 16px 0; padding: 12px 14px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; color: #334155;">${escapeHtml(input.preview)}</p>`
+    : "";
+  const html = shell(
+    isLast ? "Τελευταία υπενθύμιση μηνύματος" : "Υπενθύμιση αδιάβαστου μηνύματος",
+    `<p>Γεια σας ${escapeHtml(input.recipientName)},</p>
+     <p>${countLine} Δεν έχει υπάρξει ακόμα απάντηση από την πλευρά σας.</p>
+     ${preview}
+     ${lastLine}
+     ${buttonHtml(input.link, "Άνοιγμα συνομιλίας")}
+     ${emailNextSteps(input.side === "brand" ? "brand_chat_reminder" : "creator_chat_reminder")}
+     ${tipsHtml(["Η πρώτη ειδοποίηση για νέα μηνύματα στέλνεται λίγη ώρα αφού η συνομιλία μείνει ήσυχη. Αυτό είναι υπενθύμιση αν δεν έχετε απαντήσει ακόμα."])}`
+  );
+  const log = {
+    dealRef: String(input.conversationId),
+    party: input.side === "brand" ? "brand" : "influencer",
+    recipientId: input.side === "influencer" ? input.influencerId ?? null : null,
+  };
+  if (input.side === "influencer") {
+    const { sendCheckedCreator } = await import("@/lib/collabCreatorMail");
+    return sendCheckedCreator(input.influencerId, type, input.to, subject, html, log);
+  }
+  return sendChecked(type, input.to, subject, html, log);
+}
+
 export async function mailBrandChatReminder(input: {
   to: string | null;
   brandName: string;
@@ -701,42 +752,19 @@ export async function mailBrandChatReminder(input: {
   conversationId: string;
   wave: 1 | 2 | 3;
   brandHasAccount: boolean;
-}): Promise<"ok" | "quota" | "error"> {
-  const { brandChatReminderEmailType } = await import("@/lib/brandChatReminder");
-  const type = brandChatReminderEmailType(input.wave);
-  const isLast = input.wave === 3;
-  const countLine =
-    input.unreadCount === 1
-      ? `Έχετε <strong>1 αναπάντητο μήνυμα</strong> από τον/την <strong>${escapeHtml(input.creatorName)}</strong>.`
-      : `Έχετε <strong>${input.unreadCount} αναπάντητα μηνύματα</strong> από τον/την <strong>${escapeHtml(input.creatorName)}</strong>.`;
-  const subject = isLast
-    ? `Τελευταία υπενθύμιση: αναπάντητο μήνυμα από ${input.creatorName}`
-    : `Υπενθύμιση: αναπάντητο μήνυμα από ${input.creatorName}`;
-  const lastLine = isLast
-    ? "<p>Αυτή είναι η τελευταία υπενθύμιση για αυτή τη συνομιλία.</p>"
-    : "";
-  const preview = input.preview
-    ? `<p style="margin: 0 0 16px 0; padding: 12px 14px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; color: #334155;">${escapeHtml(input.preview)}</p>`
-    : "";
-  return sendChecked(
-    type,
-    input.to,
-    subject,
-    shell(
-      isLast ? "Τελευταία υπενθύμιση μηνύματος" : "Υπενθύμιση αδιάβαστου μηνύματος",
-      `<p>Γεια σας ${escapeHtml(input.brandName)},</p>
-       <p>${countLine} Δεν έχει υπάρξει ακόμα απάντηση από την πλευρά σας.</p>
-       ${preview}
-       ${lastLine}
-       ${buttonHtml(input.link, "Άνοιγμα συνομιλίας")}
-       ${emailNextSteps("brand_chat_reminder")}
-       ${tipsHtml(["Η πρώτη ειδοποίηση για νέα μηνύματα στέλνεται λίγη ώρα αφού η συνομιλία μείνει ήσυχη. Αυτό είναι υπενθύμιση αν δεν έχετε απαντήσει ακόμα."])}`
-    ),
-    {
-      dealRef: String(input.conversationId),
-      party: "brand",
-    }
-  );
+}): Promise<"ok" | "quota" | "error" | "skipped"> {
+  return mailPeerChatReminder({
+    side: "brand",
+    to: input.to,
+    recipientName: input.brandName,
+    counterpartName: input.creatorName,
+    unreadCount: input.unreadCount,
+    preview: input.preview,
+    link: input.link,
+    conversationId: input.conversationId,
+    wave: input.wave,
+    brandHasAccount: input.brandHasAccount,
+  });
 }
 
 /** Admin inbox only, after both sides have accepted. */
