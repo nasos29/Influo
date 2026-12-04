@@ -1,7 +1,7 @@
 /**
  * Daily cron: remind creators about unanswered pending proposals (days 1, 3, 6; max 3).
  * Claims via proposal_reminder_count + proposal_reminder_last_sent_at so two runs cannot
- * double-send. Dry-run lists due rows without claiming or mailing.
+ * double-send. Sends email and a web push. Dry-run lists due rows without claiming, mailing, or pushing.
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -12,17 +12,21 @@ import {
 } from "@/lib/notificationPreferences";
 import { influencerContact } from "@/lib/proposalAccess";
 import { mailPendingProposalReminder } from "@/lib/proposalMail";
+import { pushParty } from "@/lib/proposalNotify";
 import {
   nextProposalReminderWave,
   proposalReminderCount,
+  proposalReminderEmailType,
   type ProposalReminderWave,
 } from "@/lib/proposalReminder";
+import { claimReminderStamp, emptyReminderResult, listStampedPendingRows, noteReminderError, releaseReminderStamp, reminderRunWindow } from "@/lib/reminderRunShared";
 
 type Row = {
   id: string | number;
   status: string | null;
   created_at: string | null;
   brand_name: string | null;
+  brand_email: string | null;
   influencer_id: string;
   service_type: string | null;
   budget: string | null;
@@ -34,7 +38,7 @@ type Row = {
 };
 
 const SELECT_COLS =
-  "id, status, created_at, brand_name, influencer_id, service_type, budget, selected_extras, publish_deadline, counter_proposal_status, proposal_reminder_count, proposal_reminder_last_sent_at";
+  "id, status, created_at, brand_name, brand_email, influencer_id, service_type, budget, selected_extras, publish_deadline, counter_proposal_status, proposal_reminder_count, proposal_reminder_last_sent_at";
 
 export type ProposalReminderDue = {
   id: string | number;
@@ -43,43 +47,36 @@ export type ProposalReminderDue = {
   createdAt: string | null;
 };
 
+function proposalStamp(row: Row, wave: ProposalReminderWave) {
+  return {
+    table: "proposals" as const,
+    id: row.id,
+    wave,
+    currentCount: proposalReminderCount(row),
+    countColumn: "proposal_reminder_count",
+    lastSentColumn: "proposal_reminder_last_sent_at",
+    logLabel: "pending-proposal-reminders",
+  };
+}
+
 async function claimProposalReminder(
   admin: SupabaseClient,
   row: Row,
   wave: ProposalReminderWave,
   sentAt: string
 ): Promise<boolean> {
-  const current = proposalReminderCount(row);
-  if (current !== wave - 1) return false;
-  const { data, error } = await admin
-    .from("proposals")
-    .update({
-      proposal_reminder_count: wave,
-      proposal_reminder_last_sent_at: sentAt,
-    })
-    .eq("id", row.id)
-    .eq("status", "pending")
-    .eq("proposal_reminder_count", current)
-    .select("id")
-    .maybeSingle();
-  if (error) {
-    console.error("[pending-proposal-reminders] claim failed", row.id, error.message);
-    return false;
-  }
-  return !!data?.id;
+  return claimReminderStamp(admin, {
+    ...proposalStamp(row, wave),
+    sentAt,
+    matchEq: { status: "pending" },
+  });
 }
 
 async function releaseClaim(admin: SupabaseClient, row: Row, wave: ProposalReminderWave): Promise<void> {
-  const current = proposalReminderCount(row);
-  const { error } = await admin
-    .from("proposals")
-    .update({
-      proposal_reminder_count: current,
-      proposal_reminder_last_sent_at: row.proposal_reminder_last_sent_at,
-    })
-    .eq("id", row.id)
-    .eq("proposal_reminder_count", wave);
-  if (error) console.error("[pending-proposal-reminders] release failed", row.id, error.message);
+  await releaseReminderStamp(admin, {
+    ...proposalStamp(row, wave),
+    previousLastSentAt: row.proposal_reminder_last_sent_at,
+  });
 }
 
 export async function runPendingProposalReminders(
@@ -94,29 +91,19 @@ export async function runPendingProposalReminders(
   dryRun: boolean;
   dueList: ProposalReminderDue[];
 }> {
-  const nowMs = opts?.nowMs ?? Date.now();
-  const limit = Math.min(Math.max(opts?.limit ?? 40, 1), 100);
-  const dryRun = opts?.dryRun === true;
+  const { nowMs, nowIso, minCreated, maxCreated, limit, dryRun } = reminderRunWindow(opts);
   const errors: string[] = [];
   const dueList: ProposalReminderDue[] = [];
-  const nowIso = new Date(nowMs).toISOString();
-  const minCreated = new Date(nowMs - 14 * 24 * 60 * 60 * 1000).toISOString();
-  const maxCreated = new Date(nowMs - 1 * 24 * 60 * 60 * 1000).toISOString();
 
-  const { data, error } = await admin
-    .from("proposals")
-    .select(SELECT_COLS)
-    .eq("status", "pending")
-    .gte("created_at", minCreated)
-    .lte("created_at", maxCreated)
-    .lt("proposal_reminder_count", 3)
-    .order("created_at", { ascending: true })
-    .limit(200);
-  if (error) {
-    return { checked: 0, due: 0, sent: 0, skipped: 0, errors: [error.message], dryRun, dueList };
-  }
-
-  const rows = (data || []) as Row[];
+  const listed = await listStampedPendingRows<Row>(admin, {
+    columns: SELECT_COLS,
+    createdColumn: "created_at",
+    countColumn: "proposal_reminder_count",
+    minCreated,
+    maxCreated,
+  });
+  if (listed.error) return emptyReminderResult(listed.error, dryRun);
+  const rows = listed.rows;
   let due = 0;
   let sent = 0;
   let skipped = 0;
@@ -165,17 +152,27 @@ export async function runPendingProposalReminders(
         createdAt: row.created_at,
         wave,
       });
-      if (result === "ok") {
-        sent += 1;
-      } else {
+      if (result !== "ok") {
         await releaseClaim(admin, row, wave);
         errors.push(`#${row.id}: send ${result}`);
+        continue;
       }
+      await pushParty({
+        type: proposalReminderEmailType(wave),
+        side: "influencer",
+        influencerId: row.influencer_id,
+        brandEmail: row.brand_email,
+        payload: {
+          title: wave === 3 ? "Τελευταία υπενθύμιση πρότασης" : "Υπενθύμιση πρότασης συνεργασίας",
+          body: `${brandName} περιμένει την απάντησή σου`.slice(0, 120),
+          url: "/dashboard?tab=proposals",
+          tag: `proposal-reminder-${row.id}`,
+        },
+      });
+      sent += 1;
     } catch (err) {
       await releaseClaim(admin, row, wave);
-      const message = err instanceof Error ? err.message : "send failed";
-      errors.push(`#${row.id}: ${message}`);
-      console.error("[pending-proposal-reminders]", row.id, message);
+      noteReminderError(errors, row.id, err, "pending-proposal-reminders");
     }
   }
 

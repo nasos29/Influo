@@ -29,6 +29,8 @@ export type EmailNextStepsKey =
   | "campaign_deliverable_reminder_creator"
   | "proposal_deliverable_reminder_creator"
   | "proposal_reminder_creator"
+  | "counter_reminder_brand"
+  | "brand_chat_reminder"
   | "proposal_new_creator"
   | "proposal_brand_confirmation"
   | "proposal_accepted_brand"
@@ -179,6 +181,15 @@ export const EMAIL_NEXT_STEPS: Record<EmailNextStepsKey, NextStep[]> = {
     { el: "Ανέβασε το περιεχόμενο (post, reel ή video) στα social σου.", en: "Publish the content (post, reel, or video) on social." },
     { el: "Από dashboard → Προτάσεις, επικόλλησε το link στο πεδίο Παραδοτέο.", en: "From Dashboard → Proposals, paste the link into the Deliverable field." },
     { el: "Η επιχείρηση θα εγκρίνει — θα λάβεις email όταν απαντήσει.", en: "The brand will approve — you’ll get an email when they respond." },
+  ],
+  counter_reminder_brand: [
+    { el: "Άνοιξε την αντιπρόταση από dashboard → Προτάσεις.", en: "Open the counter-proposal under Dashboard → Proposals." },
+    { el: "Αποδέξου ή απόρριψε την αντιπρόταση.", en: "Accept or reject the counter-offer." },
+    { el: "Για αλλαγές στα παραδοτέα, γράψε στα Μηνύματα.", en: "Discuss deliverable changes in Messages." },
+  ],
+  brand_chat_reminder: [
+    { el: "Άνοιξε τη συνομιλία και διάβασε το μήνυμα.", en: "Open the conversation and read the message." },
+    { el: "Απάντησε στον δημιουργό από τα Μηνύματα.", en: "Reply to the creator in Messages." },
   ],
   proposal_reminder_creator: [
     { el: "Άνοιξε την πρόταση από dashboard → Προτάσεις.", en: "Open the proposal under Dashboard → Proposals." },
