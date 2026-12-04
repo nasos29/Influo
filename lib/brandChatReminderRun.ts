@@ -6,10 +6,6 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { conversationLink } from "@/lib/messageSummary";
-import {
-  allowRemindersEmail,
-  loadNotificationPreferences,
-} from "@/lib/notificationPreferences";
 import { brandHasAccount } from "@/lib/proposalAccess";
 import { mailBrandChatReminder, siteUrl } from "@/lib/proposalMail";
 import { pushParty } from "@/lib/proposalNotify";
@@ -21,6 +17,12 @@ import {
   type BrandChatReminderWave,
   type BrandChatMessage,
 } from "@/lib/brandChatReminder";
+import {
+  brandAllowsReminders,
+  claimReminderStamp,
+  releaseReminderStamp,
+  reminderRunWindow,
+} from "@/lib/reminderRunShared";
 
 type ConversationRow = {
   id: string;
@@ -49,18 +51,16 @@ export type BrandChatReminderDue = {
   createdAt: string | null;
 };
 
-async function brandAllowsReminders(
-  admin: SupabaseClient,
-  brandEmail: string
-): Promise<boolean> {
-  const email = brandEmail.trim();
-  if (!email) return true;
-  const brandId =
-    (await admin.from("brands").select("id").ilike("contact_email", email).maybeSingle()).data?.id ??
-    (await admin.from("brand_private").select("brand_id").ilike("contact_email", email).maybeSingle()).data
-      ?.brand_id;
-  if (!brandId) return true;
-  return allowRemindersEmail(await loadNotificationPreferences(admin, "brand", String(brandId)));
+function chatStamp(row: ConversationRow, wave: BrandChatReminderWave) {
+  return {
+    table: "conversations" as const,
+    id: row.id,
+    wave,
+    currentCount: brandChatReminderCount(row),
+    countColumn: "brand_chat_reminder_count",
+    lastSentColumn: "brand_chat_reminder_last_sent_at",
+    logLabel: "brand-chat-reminders",
+  };
 }
 
 async function claimChatReminder(
@@ -69,24 +69,11 @@ async function claimChatReminder(
   wave: BrandChatReminderWave,
   sentAt: string
 ): Promise<boolean> {
-  const current = brandChatReminderCount(row);
-  if (current !== wave - 1) return false;
-  const { data, error } = await admin
-    .from("conversations")
-    .update({
-      brand_chat_reminder_count: wave,
-      brand_chat_reminder_last_sent_at: sentAt,
-    })
-    .eq("id", row.id)
-    .is("closed_at", null)
-    .eq("brand_chat_reminder_count", current)
-    .select("id")
-    .maybeSingle();
-  if (error) {
-    console.error("[brand-chat-reminders] claim failed", row.id, error.message);
-    return false;
-  }
-  return !!data?.id;
+  return claimReminderStamp(admin, {
+    ...chatStamp(row, wave),
+    sentAt,
+    matchIs: ["closed_at"],
+  });
 }
 
 async function releaseClaim(
@@ -94,16 +81,10 @@ async function releaseClaim(
   row: ConversationRow,
   wave: BrandChatReminderWave
 ): Promise<void> {
-  const current = brandChatReminderCount(row);
-  const { error } = await admin
-    .from("conversations")
-    .update({
-      brand_chat_reminder_count: current,
-      brand_chat_reminder_last_sent_at: row.brand_chat_reminder_last_sent_at,
-    })
-    .eq("id", row.id)
-    .eq("brand_chat_reminder_count", wave);
-  if (error) console.error("[brand-chat-reminders] release failed", row.id, error.message);
+  await releaseReminderStamp(admin, {
+    ...chatStamp(row, wave),
+    previousLastSentAt: row.brand_chat_reminder_last_sent_at,
+  });
 }
 
 async function resetSettledStamps(admin: SupabaseClient, row: ConversationRow): Promise<void> {
@@ -131,13 +112,9 @@ export async function runBrandChatReminders(
   dryRun: boolean;
   dueList: BrandChatReminderDue[];
 }> {
-  const nowMs = opts?.nowMs ?? Date.now();
-  const limit = Math.min(Math.max(opts?.limit ?? 40, 1), 100);
-  const dryRun = opts?.dryRun === true;
+  const { nowMs, nowIso, minCreated: minLast, limit, dryRun } = reminderRunWindow(opts);
   const errors: string[] = [];
   const dueList: BrandChatReminderDue[] = [];
-  const nowIso = new Date(nowMs).toISOString();
-  const minLast = new Date(nowMs - 14 * 24 * 60 * 60 * 1000).toISOString();
 
   const { data, error } = await admin
     .from("conversations")

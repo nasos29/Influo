@@ -19,6 +19,7 @@ import {
   proposalReminderEmailType,
   type ProposalReminderWave,
 } from "@/lib/proposalReminder";
+import { claimReminderStamp, releaseReminderStamp, reminderRunWindow } from "@/lib/reminderRunShared";
 
 type Row = {
   id: string | number;
@@ -46,43 +47,36 @@ export type ProposalReminderDue = {
   createdAt: string | null;
 };
 
+function proposalStamp(row: Row, wave: ProposalReminderWave) {
+  return {
+    table: "proposals" as const,
+    id: row.id,
+    wave,
+    currentCount: proposalReminderCount(row),
+    countColumn: "proposal_reminder_count",
+    lastSentColumn: "proposal_reminder_last_sent_at",
+    logLabel: "pending-proposal-reminders",
+  };
+}
+
 async function claimProposalReminder(
   admin: SupabaseClient,
   row: Row,
   wave: ProposalReminderWave,
   sentAt: string
 ): Promise<boolean> {
-  const current = proposalReminderCount(row);
-  if (current !== wave - 1) return false;
-  const { data, error } = await admin
-    .from("proposals")
-    .update({
-      proposal_reminder_count: wave,
-      proposal_reminder_last_sent_at: sentAt,
-    })
-    .eq("id", row.id)
-    .eq("status", "pending")
-    .eq("proposal_reminder_count", current)
-    .select("id")
-    .maybeSingle();
-  if (error) {
-    console.error("[pending-proposal-reminders] claim failed", row.id, error.message);
-    return false;
-  }
-  return !!data?.id;
+  return claimReminderStamp(admin, {
+    ...proposalStamp(row, wave),
+    sentAt,
+    matchEq: { status: "pending" },
+  });
 }
 
 async function releaseClaim(admin: SupabaseClient, row: Row, wave: ProposalReminderWave): Promise<void> {
-  const current = proposalReminderCount(row);
-  const { error } = await admin
-    .from("proposals")
-    .update({
-      proposal_reminder_count: current,
-      proposal_reminder_last_sent_at: row.proposal_reminder_last_sent_at,
-    })
-    .eq("id", row.id)
-    .eq("proposal_reminder_count", wave);
-  if (error) console.error("[pending-proposal-reminders] release failed", row.id, error.message);
+  await releaseReminderStamp(admin, {
+    ...proposalStamp(row, wave),
+    previousLastSentAt: row.proposal_reminder_last_sent_at,
+  });
 }
 
 export async function runPendingProposalReminders(
@@ -97,14 +91,9 @@ export async function runPendingProposalReminders(
   dryRun: boolean;
   dueList: ProposalReminderDue[];
 }> {
-  const nowMs = opts?.nowMs ?? Date.now();
-  const limit = Math.min(Math.max(opts?.limit ?? 40, 1), 100);
-  const dryRun = opts?.dryRun === true;
+  const { nowMs, nowIso, minCreated, maxCreated, limit, dryRun } = reminderRunWindow(opts);
   const errors: string[] = [];
   const dueList: ProposalReminderDue[] = [];
-  const nowIso = new Date(nowMs).toISOString();
-  const minCreated = new Date(nowMs - 14 * 24 * 60 * 60 * 1000).toISOString();
-  const maxCreated = new Date(nowMs - 1 * 24 * 60 * 60 * 1000).toISOString();
 
   const { data, error } = await admin
     .from("proposals")
