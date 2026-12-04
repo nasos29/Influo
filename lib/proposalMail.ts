@@ -581,6 +581,63 @@ export async function mailAgreementReminder(input: {
   );
 }
 
+
+export async function mailPendingProposalReminder(input: {
+  influencerId?: string | null;
+  to: string | null;
+  recipientName: string;
+  brandName: string;
+  service: string;
+  budget: string;
+  proposalId: string | number;
+  extras?: unknown;
+  publishDeadline?: string | null;
+  createdAt?: string | null;
+  wave: 1 | 2 | 3;
+}): Promise<"ok" | "quota" | "error" | "skipped"> {
+  const { sendCheckedCreator } = await import("@/lib/collabCreatorMail");
+  const { proposalReminderEmailType } = await import("@/lib/proposalReminder");
+  const type = proposalReminderEmailType(input.wave);
+  const brandName = escapeHtml(input.brandName);
+  const recipientName = escapeHtml(input.recipientName);
+  const created = formatDate(input.createdAt, "el") || todayAthens();
+  const isLast = input.wave === 3;
+  const subject = isLast
+    ? `Τελευταία υπενθύμιση: η πρόταση από ${input.brandName} περιμένει την απάντησή σου`
+    : `Υπενθύμιση: η πρόταση από ${input.brandName} περιμένει την απάντησή σου`;
+  const lastLine = isLast
+    ? "<p>Αυτή είναι η τελευταία υπενθύμιση για αυτή την πρόταση.</p>"
+    : "";
+  return sendCheckedCreator(
+    input.influencerId,
+    type,
+    input.to,
+    subject,
+    shell(
+      isLast ? "Τελευταία υπενθύμιση πρότασης" : "Υπενθύμιση πρότασης συνεργασίας",
+      `<p>Γεια σου ${recipientName},</p>
+       <p>Η πρόταση συνεργασίας από την <strong>${brandName}</strong> στις ${escapeHtml(created)} είναι ακόμα αναπάντητη.</p>
+       ${summaryBlockHtml({
+         ...input,
+         label: "Ποσό",
+       })}
+       <p>Άνοιξε την πρόταση για να την αποδεχτείς, να την απορρίψεις ή να στείλεις αντιπρόταση.</p>
+       ${lastLine}
+       ${buttonHtml(creatorProposalsUrl(), "Δες την πρόταση")}
+       ${emailNextSteps("proposal_reminder_creator")}
+       ${tipsHtml([
+         "Απάντησε όσο πιο γρήγορα μπορείς, ώστε να μην μείνει η πρόταση χωρίς εξέλιξη.",
+         "Αν η τιμή ή τα παραδοτέα δεν σου ταιριάζουν, στείλε αντιπρόταση αντί να απορρίψεις.",
+       ])}`
+    ),
+    {
+      recipientId: input.influencerId ?? null,
+      dealRef: String(input.proposalId),
+      party: "influencer",
+    }
+  );
+}
+
 /** Admin inbox only, after both sides have accepted. */
 export async function mailAdminAgreementComplete(input: {
   proposalId: string | number;

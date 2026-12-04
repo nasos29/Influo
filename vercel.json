@@ -30,6 +30,10 @@
       "schedule": "5 9 * * *"
     },
     {
+      "path": "/api/cron/pending-proposal-reminders",
+      "schedule": "15 7 * * *"
+    },
+    {
       "path": "/api/cron/review-reminders",
       "schedule": "30 7 * * *"
     },
