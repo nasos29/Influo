@@ -1,7 +1,7 @@
 /**
  * Daily cron: remind creators about unanswered pending proposals (days 1, 3, 6; max 3).
  * Claims via proposal_reminder_count + proposal_reminder_last_sent_at so two runs cannot
- * double-send. Dry-run lists due rows without claiming or mailing.
+ * double-send. Sends email and a web push. Dry-run lists due rows without claiming, mailing, or pushing.
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -12,9 +12,11 @@ import {
 } from "@/lib/notificationPreferences";
 import { influencerContact } from "@/lib/proposalAccess";
 import { mailPendingProposalReminder } from "@/lib/proposalMail";
+import { pushParty } from "@/lib/proposalNotify";
 import {
   nextProposalReminderWave,
   proposalReminderCount,
+  proposalReminderEmailType,
   type ProposalReminderWave,
 } from "@/lib/proposalReminder";
 
@@ -23,6 +25,7 @@ type Row = {
   status: string | null;
   created_at: string | null;
   brand_name: string | null;
+  brand_email: string | null;
   influencer_id: string;
   service_type: string | null;
   budget: string | null;
@@ -34,7 +37,7 @@ type Row = {
 };
 
 const SELECT_COLS =
-  "id, status, created_at, brand_name, influencer_id, service_type, budget, selected_extras, publish_deadline, counter_proposal_status, proposal_reminder_count, proposal_reminder_last_sent_at";
+  "id, status, created_at, brand_name, brand_email, influencer_id, service_type, budget, selected_extras, publish_deadline, counter_proposal_status, proposal_reminder_count, proposal_reminder_last_sent_at";
 
 export type ProposalReminderDue = {
   id: string | number;
@@ -165,12 +168,24 @@ export async function runPendingProposalReminders(
         createdAt: row.created_at,
         wave,
       });
-      if (result === "ok") {
-        sent += 1;
-      } else {
+      if (result !== "ok") {
         await releaseClaim(admin, row, wave);
         errors.push(`#${row.id}: send ${result}`);
+        continue;
       }
+      await pushParty({
+        type: proposalReminderEmailType(wave),
+        side: "influencer",
+        influencerId: row.influencer_id,
+        brandEmail: row.brand_email,
+        payload: {
+          title: wave === 3 ? "Τελευταία υπενθύμιση πρότασης" : "Υπενθύμιση πρότασης συνεργασίας",
+          body: `${brandName} περιμένει την απάντησή σου`.slice(0, 120),
+          url: "/dashboard?tab=proposals",
+          tag: `proposal-reminder-${row.id}`,
+        },
+      });
+      sent += 1;
     } catch (err) {
       await releaseClaim(admin, row, wave);
       const message = err instanceof Error ? err.message : "send failed";

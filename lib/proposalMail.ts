@@ -638,6 +638,107 @@ export async function mailPendingProposalReminder(input: {
   );
 }
 
+
+export async function mailCounterReminder(input: {
+  to: string | null;
+  brandName: string;
+  influencerName: string;
+  service: string;
+  budget: string;
+  counterBudget: string;
+  counterMessage: string;
+  proposalId: string | number;
+  extras?: unknown;
+  publishDeadline?: string | null;
+  createdAt?: string | null;
+  brandHasAccount: boolean;
+  wave: 1 | 2 | 3;
+}): Promise<"ok" | "quota" | "error"> {
+  const { counterReminderEmailType } = await import("@/lib/counterReminder");
+  const type = counterReminderEmailType(input.wave);
+  const isLast = input.wave === 3;
+  const subject = isLast
+    ? `Τελευταία υπενθύμιση: αντιπρόταση από ${input.influencerName}`
+    : `Υπενθύμιση: αντιπρόταση από ${input.influencerName}`;
+  const lastLine = isLast
+    ? "<p>Αυτή είναι η τελευταία υπενθύμιση για αυτή την αντιπρόταση.</p>"
+    : "";
+  const comment = input.counterMessage
+    ? `<p><strong>Σχόλιο:</strong> ${escapeHtml(input.counterMessage).replace(/\n/g, "<br/>")}</p>`
+    : "";
+  const created = formatDate(input.createdAt, "el") || todayAthens();
+  return sendChecked(
+    type,
+    input.to,
+    subject,
+    shell(
+      isLast ? "Τελευταία υπενθύμιση αντιπρότασης" : "Υπενθύμιση αντιπρότασης",
+      `<p>Γεια σας ${escapeHtml(input.brandName)},</p>
+       <p>Η αντιπρόταση του/της <strong>${escapeHtml(input.influencerName)}</strong> στις ${escapeHtml(created)} είναι ακόμα αναπάντητη.</p>
+       <p><strong>Αρχική πρόταση:</strong> ${escapeHtml(intEuro(input.budget))} → <strong>Αντιπρόταση:</strong> ${escapeHtml(intEuro(input.counterBudget))}</p>
+       ${summaryBlockHtml({ ...input, budget: input.counterBudget, label: "Ποσό αντιπρότασης" })}
+       ${comment}
+       <p>Αποδεχτείτε ή απορρίψτε την αντιπρόταση από τις Προτάσεις.</p>
+       ${lastLine}
+       ${buttonHtml(brandLink(input.to || "", input.brandHasAccount), input.brandHasAccount ? "Απαντήστε στην αντιπρόταση" : "Δημιουργία λογαριασμού")}
+       ${emailNextSteps("counter_reminder_brand")}
+       ${tipsHtml(["Η αρχική πρόταση μένει ανοιχτή μέχρι να απαντήσετε στην αντιπρόταση."])}`
+    ),
+    {
+      dealRef: String(input.proposalId),
+      party: "brand",
+    }
+  );
+}
+
+export async function mailBrandChatReminder(input: {
+  to: string | null;
+  brandName: string;
+  creatorName: string;
+  unreadCount: number;
+  preview: string;
+  link: string;
+  conversationId: string;
+  wave: 1 | 2 | 3;
+  brandHasAccount: boolean;
+}): Promise<"ok" | "quota" | "error"> {
+  const { brandChatReminderEmailType } = await import("@/lib/brandChatReminder");
+  const type = brandChatReminderEmailType(input.wave);
+  const isLast = input.wave === 3;
+  const countLine =
+    input.unreadCount === 1
+      ? `Έχετε <strong>1 αναπάντητο μήνυμα</strong> από τον/την <strong>${escapeHtml(input.creatorName)}</strong>.`
+      : `Έχετε <strong>${input.unreadCount} αναπάντητα μηνύματα</strong> από τον/την <strong>${escapeHtml(input.creatorName)}</strong>.`;
+  const subject = isLast
+    ? `Τελευταία υπενθύμιση: αναπάντητο μήνυμα από ${input.creatorName}`
+    : `Υπενθύμιση: αναπάντητο μήνυμα από ${input.creatorName}`;
+  const lastLine = isLast
+    ? "<p>Αυτή είναι η τελευταία υπενθύμιση για αυτή τη συνομιλία.</p>"
+    : "";
+  const preview = input.preview
+    ? `<p style="margin: 0 0 16px 0; padding: 12px 14px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; color: #334155;">${escapeHtml(input.preview)}</p>`
+    : "";
+  return sendChecked(
+    type,
+    input.to,
+    subject,
+    shell(
+      isLast ? "Τελευταία υπενθύμιση μηνύματος" : "Υπενθύμιση αδιάβαστου μηνύματος",
+      `<p>Γεια σας ${escapeHtml(input.brandName)},</p>
+       <p>${countLine} Δεν έχει υπάρξει ακόμα απάντηση από την πλευρά σας.</p>
+       ${preview}
+       ${lastLine}
+       ${buttonHtml(input.link, "Άνοιγμα συνομιλίας")}
+       ${emailNextSteps("brand_chat_reminder")}
+       ${tipsHtml(["Η πρώτη ειδοποίηση για νέα μηνύματα στέλνεται λίγη ώρα αφού η συνομιλία μείνει ήσυχη. Αυτό είναι υπενθύμιση αν δεν έχετε απαντήσει ακόμα."])}`
+    ),
+    {
+      dealRef: String(input.conversationId),
+      party: "brand",
+    }
+  );
+}
+
 /** Admin inbox only, after both sides have accepted. */
 export async function mailAdminAgreementComplete(input: {
   proposalId: string | number;
