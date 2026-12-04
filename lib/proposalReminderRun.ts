@@ -19,7 +19,7 @@ import {
   proposalReminderEmailType,
   type ProposalReminderWave,
 } from "@/lib/proposalReminder";
-import { claimReminderStamp, releaseReminderStamp, reminderRunWindow } from "@/lib/reminderRunShared";
+import { claimReminderStamp, emptyReminderResult, listStampedPendingRows, noteReminderError, releaseReminderStamp, reminderRunWindow } from "@/lib/reminderRunShared";
 
 type Row = {
   id: string | number;
@@ -95,20 +95,15 @@ export async function runPendingProposalReminders(
   const errors: string[] = [];
   const dueList: ProposalReminderDue[] = [];
 
-  const { data, error } = await admin
-    .from("proposals")
-    .select(SELECT_COLS)
-    .eq("status", "pending")
-    .gte("created_at", minCreated)
-    .lte("created_at", maxCreated)
-    .lt("proposal_reminder_count", 3)
-    .order("created_at", { ascending: true })
-    .limit(200);
-  if (error) {
-    return { checked: 0, due: 0, sent: 0, skipped: 0, errors: [error.message], dryRun, dueList };
-  }
-
-  const rows = (data || []) as Row[];
+  const listed = await listStampedPendingRows<Row>(admin, {
+    columns: SELECT_COLS,
+    createdColumn: "created_at",
+    countColumn: "proposal_reminder_count",
+    minCreated,
+    maxCreated,
+  });
+  if (listed.error) return emptyReminderResult(listed.error, dryRun);
+  const rows = listed.rows;
   let due = 0;
   let sent = 0;
   let skipped = 0;
@@ -177,9 +172,7 @@ export async function runPendingProposalReminders(
       sent += 1;
     } catch (err) {
       await releaseClaim(admin, row, wave);
-      const message = err instanceof Error ? err.message : "send failed";
-      errors.push(`#${row.id}: ${message}`);
-      console.error("[pending-proposal-reminders]", row.id, message);
+      noteReminderError(errors, row.id, err, "pending-proposal-reminders");
     }
   }
 

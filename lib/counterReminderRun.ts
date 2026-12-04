@@ -15,6 +15,9 @@ import {
 import {
   brandAllowsReminders,
   claimReminderStamp,
+  emptyReminderResult,
+  listStampedPendingRows,
+  noteReminderError,
   releaseReminderStamp,
   reminderRunWindow,
 } from "@/lib/reminderRunShared";
@@ -95,21 +98,16 @@ export async function runCounterReminders(
   const errors: string[] = [];
   const dueList: CounterReminderDue[] = [];
 
-  const { data, error } = await admin
-    .from("proposals")
-    .select(SELECT_COLS)
-    .eq("status", "pending")
-    .eq("counter_proposal_status", "pending")
-    .gte("counter_proposal_created_at", minCreated)
-    .lte("counter_proposal_created_at", maxCreated)
-    .lt("counter_reminder_count", 3)
-    .order("counter_proposal_created_at", { ascending: true })
-    .limit(200);
-  if (error) {
-    return { checked: 0, due: 0, sent: 0, skipped: 0, errors: [error.message], dryRun, dueList };
-  }
-
-  const rows = (data || []) as Row[];
+  const listed = await listStampedPendingRows<Row>(admin, {
+    columns: SELECT_COLS,
+    createdColumn: "counter_proposal_created_at",
+    countColumn: "counter_reminder_count",
+    minCreated,
+    maxCreated,
+    extraEq: { counter_proposal_status: "pending" },
+  });
+  if (listed.error) return emptyReminderResult(listed.error, dryRun);
+  const rows = listed.rows;
   let due = 0;
   let sent = 0;
   let skipped = 0;
@@ -173,9 +171,7 @@ export async function runCounterReminders(
       sent += 1;
     } catch (err) {
       await releaseClaim(admin, row, wave);
-      const message = err instanceof Error ? err.message : "send failed";
-      errors.push(`#${row.id}: ${message}`);
-      console.error("[counter-reminders]", row.id, message);
+      noteReminderError(errors, row.id, err, "counter-reminders");
     }
   }
 

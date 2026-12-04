@@ -95,3 +95,56 @@ export async function releaseReminderStamp(
     .eq(opts.countColumn, opts.wave);
   if (error) console.error(`[${opts.logLabel}] release failed`, opts.id, error.message);
 }
+
+export type ReminderRunTotals<T> = {
+  checked: number;
+  due: number;
+  sent: number;
+  skipped: number;
+  errors: string[];
+  dryRun: boolean;
+  dueList: T[];
+};
+
+export function emptyReminderResult<T>(errorMessage: string, dryRun: boolean): ReminderRunTotals<T> {
+  return { checked: 0, due: 0, sent: 0, skipped: 0, errors: [errorMessage], dryRun, dueList: [] };
+}
+
+export function noteReminderError(
+  errors: string[],
+  id: string | number,
+  err: unknown,
+  logLabel: string
+): void {
+  const message = err instanceof Error ? err.message : "send failed";
+  errors.push(`#${id}: ${message}`);
+  console.error(`[${logLabel}]`, id, message);
+}
+
+export async function listStampedPendingRows<T>(
+  admin: SupabaseClient,
+  opts: {
+    columns: string;
+    createdColumn: string;
+    countColumn: string;
+    minCreated: string;
+    maxCreated: string;
+    extraEq?: Record<string, string>;
+  }
+): Promise<{ rows: T[]; error?: string }> {
+  let query = admin
+    .from("proposals")
+    .select(opts.columns)
+    .eq("status", "pending")
+    .gte(opts.createdColumn, opts.minCreated)
+    .lte(opts.createdColumn, opts.maxCreated)
+    .lt(opts.countColumn, 3)
+    .order(opts.createdColumn, { ascending: true })
+    .limit(200);
+  for (const [key, value] of Object.entries(opts.extraEq || {})) {
+    query = query.eq(key, value);
+  }
+  const { data, error } = await query;
+  if (error) return { rows: [], error: error.message };
+  return { rows: (data || []) as T[] };
+}
