@@ -2,7 +2,7 @@
  * Daily (server cron 07:15 UTC = 09:15 Europe/Athens in winter):
  *  - remind creators about unanswered pending proposals (days 1, 3, 6; max 3)
  *  - remind brands about unanswered counter-proposals (same schedule)
- *  - remind brands about unanswered creator chat (same schedule, one thread per conversation)
+ *  - remind brands and creators about unanswered peer chat (same schedule, one thread per conversation)
  * Auth: Authorization: Bearer CRON_SECRET (or Vercel cron headers).
  * Optional ?dry=1 lists due items without sending.
  *
@@ -11,7 +11,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { assertCronAuth, cronSupabaseAdmin } from "@/lib/cronRoute";
-import { runBrandChatReminders } from "@/lib/brandChatReminderRun";
+import { runPeerChatReminders } from "@/lib/brandChatReminderRun";
 import { runCounterReminders } from "@/lib/counterReminderRun";
 import { runPendingProposalReminders } from "@/lib/proposalReminderRun";
 
@@ -26,17 +26,18 @@ export async function GET(request: NextRequest) {
   const admin = cronSupabaseAdmin();
 
   try {
-    const [proposals, counters, brandChats] = await Promise.all([
+    const [proposals, counters, chats] = await Promise.all([
       runPendingProposalReminders(admin, { dryRun }),
       runCounterReminders(admin, { dryRun }),
-      runBrandChatReminders(admin, { dryRun }),
+      runPeerChatReminders(admin, { dryRun }),
     ]);
     return NextResponse.json({
       ok: true,
       dryRun,
       proposals,
       counters,
-      brandChats,
+      brandChats: chats.brand,
+      creatorChats: chats.creator,
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Internal error";

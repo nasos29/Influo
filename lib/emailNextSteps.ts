@@ -31,6 +31,7 @@ export type EmailNextStepsKey =
   | "proposal_reminder_creator"
   | "counter_reminder_brand"
   | "brand_chat_reminder"
+  | "creator_chat_reminder"
   | "proposal_new_creator"
   | "proposal_brand_confirmation"
   | "proposal_accepted_brand"
@@ -190,6 +191,10 @@ export const EMAIL_NEXT_STEPS: Record<EmailNextStepsKey, NextStep[]> = {
   brand_chat_reminder: [
     { el: "Άνοιξε τη συνομιλία και διάβασε το μήνυμα.", en: "Open the conversation and read the message." },
     { el: "Απάντησε στον δημιουργό από τα Μηνύματα.", en: "Reply to the creator in Messages." },
+  ],
+  creator_chat_reminder: [
+    { el: "Άνοιξε τη συνομιλία και διάβασε το μήνυμα.", en: "Open the conversation and read the message." },
+    { el: "Απάντησε στην επιχείρηση από τα Μηνύματα.", en: "Reply to the brand in Messages." },
   ],
   proposal_reminder_creator: [
     { el: "Άνοιξε την πρόταση από dashboard → Προτάσεις.", en: "Open the proposal under Dashboard → Proposals." },
