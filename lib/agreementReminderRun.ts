@@ -126,7 +126,7 @@ export async function runAgreementReminders(
     )
     .order("id", { ascending: true })
     .limit(200);
-  if (error) return emptyReminderResult(error, dryRun);
+  if (error) return emptyReminderResult(error.message, dryRun);
   const rows = (data || []) as Row[];
   let due = 0;
   let sent = 0;
