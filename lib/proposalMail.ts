@@ -542,9 +542,9 @@ export async function mailAgreement(input: {
 }
 
 /**
- * Reminder (sent once, 48–96h after the first acceptance) to the side that has
- * NOT yet accepted the agreement summary. Returns the send outcome so the cron
- * can release its claim on failure.
+ * Reminder (days 1, 3, 6; max 3) to the side that has NOT yet accepted the
+ * agreement summary. Returns the send outcome so the cron can release its claim
+ * on failure.
  */
 export async function mailAgreementReminder(input: {
   to: string | null;
@@ -557,28 +557,43 @@ export async function mailAgreementReminder(input: {
   publishDeadline?: string | null;
   toBrand: boolean;
   brandHasAccount: boolean;
-}): Promise<"ok" | "quota" | "error"> {
+  wave: 1 | 2 | 3;
+  influencerId?: string | null;
+}): Promise<"ok" | "quota" | "error" | "skipped"> {
+  const { agreementReminderEmailType } = await import("@/lib/agreementReminder");
+  const type = agreementReminderEmailType(input.wave);
+  const isLast = input.wave === 3;
   const link = input.toBrand
     ? brandLink(input.to || "", input.brandHasAccount)
     : creatorProposalsUrl();
   const safety = input.toBrand ? "" : creatorPaymentSafetyHtml();
   const id = escapeHtml(String(input.proposalId));
   const ctaLabel = input.toBrand && !input.brandHasAccount ? "Δημιουργία λογαριασμού & αποδοχή" : "Αποδοχή συμφωνίας";
-  return sendChecked(
-    "agreement_reminder",
-    input.to,
-    `Υπενθύμιση: η συμφωνία #${input.proposalId} περιμένει την αποδοχή σας`,
-    shell(
-      "Η συμφωνία περιμένει την αποδοχή σας",
-      `<p>Γεια σας ${escapeHtml(input.recipientName)},</p>
-       <p>Ο/Η <strong>${escapeHtml(input.otherName)}</strong> έχει ήδη αποδεχτεί τη σύνοψη συμφωνίας <strong>#${id}</strong>. Η συνεργασία ξεκινά μόλις την αποδεχτείτε κι εσείς.</p>
-       ${summaryBlockHtml(input)}
-       ${safety}
-       ${buttonHtml(link, ctaLabel)}
-       ${emailNextSteps("agreement_reminder")}
-       ${tipsHtml(["Αν δεν θέλετε πλέον τη συνεργασία, ενημερώστε την άλλη πλευρά από τα μηνύματα του Influo."])}`
-    )
+  const lastLine = isLast ? "<p>Αυτή είναι η τελευταία υπενθύμιση για αυτή τη συμφωνία.</p>" : "";
+  const subject = isLast
+    ? `Τελευταία υπενθύμιση: η συμφωνία #${input.proposalId} περιμένει την αποδοχή σας`
+    : `Υπενθύμιση: η συμφωνία #${input.proposalId} περιμένει την αποδοχή σας`;
+  const html = shell(
+    isLast ? "Τελευταία υπενθύμιση συμφωνίας" : "Η συμφωνία περιμένει την αποδοχή σας",
+    `<p>Γεια σας ${escapeHtml(input.recipientName)},</p>
+     <p>Ο/Η <strong>${escapeHtml(input.otherName)}</strong> έχει ήδη αποδεχτεί τη σύνοψη συμφωνίας <strong>#${id}</strong>. Η συνεργασία ξεκινά μόλις την αποδεχτείτε κι εσείς.</p>
+     ${summaryBlockHtml(input)}
+     ${safety}
+     ${lastLine}
+     ${buttonHtml(link, ctaLabel)}
+     ${emailNextSteps("agreement_reminder")}
+     ${tipsHtml(["Αν δεν θέλετε πλέον τη συνεργασία, ενημερώστε την άλλη πλευρά από τα μηνύματα του Influo."])}`
   );
+  const opts = {
+    recipientId: input.toBrand ? null : (input.influencerId ?? null),
+    dealRef: String(input.proposalId),
+    party: input.toBrand ? "brand" : "influencer",
+  };
+  if (!input.toBrand) {
+    const { sendCheckedCreator } = await import("@/lib/collabCreatorMail");
+    return sendCheckedCreator(input.influencerId, type, input.to, subject, html, opts);
+  }
+  return sendChecked(type, input.to, subject, html, opts);
 }
 
 
