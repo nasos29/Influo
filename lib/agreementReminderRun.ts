@@ -1,12 +1,36 @@
+/**
+ * Daily cron: remind the side that has not accepted the agreement summary
+ * (days 1, 3, 6; max 3). Claims via agreement_reminder_count +
+ * agreement_reminder_last_sent_at so two runs cannot double-send. Sends email
+ * and a web push. Dry-run lists due rows without claiming, mailing, or pushing.
+ */
+
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { agreementReminderTarget, type AgreementReminderRow } from "@/lib/agreementReminder";
-import { brandHasAccount, influencerContact } from "@/lib/proposalAccess";
+import {
+  agreementReminderCount,
+  agreementReminderEmailType,
+  agreementReminderLastSentAt,
+  nextAgreementReminder,
+  type AgreementReminderParty,
+  type AgreementReminderRow,
+  type AgreementReminderWave,
+} from "@/lib/agreementReminder";
 import { isCollabEmailExcludedInfluencer } from "@/lib/collabEmailExclusion";
-import { mailAgreementReminder } from "@/lib/proposalMail";
 import {
   allowRemindersEmail,
   loadNotificationPreferences,
 } from "@/lib/notificationPreferences";
+import { brandHasAccount, influencerContact } from "@/lib/proposalAccess";
+import { mailAgreementReminder } from "@/lib/proposalMail";
+import { pushParty } from "@/lib/proposalNotify";
+import {
+  brandAllowsReminders,
+  claimReminderStamp,
+  emptyReminderResult,
+  noteReminderError,
+  releaseReminderStamp,
+  reminderRunWindow,
+} from "@/lib/reminderRunShared";
 
 type Row = AgreementReminderRow & {
   id: string | number;
@@ -22,7 +46,7 @@ type Row = AgreementReminderRow & {
 };
 
 const SELECT_COLS =
-  "id, status, brand_name, brand_email, influencer_id, service_type, budget, counter_proposal_budget, counter_proposal_status, selected_extras, publish_deadline, influencer_agreement_accepted, brand_agreement_accepted, influencer_agreement_accepted_at, brand_agreement_accepted_at, agreement_reminder_sent_at";
+  "id, status, brand_name, brand_email, influencer_id, service_type, budget, counter_proposal_budget, counter_proposal_status, selected_extras, publish_deadline, influencer_agreement_accepted, brand_agreement_accepted, influencer_agreement_accepted_at, brand_agreement_accepted_at, agreement_reminder_count, agreement_reminder_last_sent_at, agreement_reminder_sent_at";
 
 function dealAmount(row: Row): string {
   if (row.counter_proposal_status === "accepted" && row.counter_proposal_budget) {
@@ -31,104 +55,138 @@ function dealAmount(row: Row): string {
   return String(row.budget || "");
 }
 
-/** Atomically claim one proposal (true only for the caller that set the stamp). */
-export async function claimAgreementReminder(
+export type AgreementReminderDueListItem = {
+  id: string | number;
+  wave: AgreementReminderWave;
+  target: AgreementReminderParty;
+  brandName: string;
+  firstAcceptedAt: string | null;
+};
+
+function agreementStamp(row: Row, wave: AgreementReminderWave) {
+  return {
+    table: "proposals" as const,
+    id: row.id,
+    wave,
+    currentCount: agreementReminderCount(row),
+    countColumn: "agreement_reminder_count",
+    lastSentColumn: "agreement_reminder_last_sent_at",
+    logLabel: "agreement-reminders",
+  };
+}
+
+async function claimAgreementReminder(
   admin: SupabaseClient,
-  proposalId: string | number,
-  sentAt = new Date().toISOString()
+  row: Row,
+  wave: AgreementReminderWave,
+  target: AgreementReminderParty,
+  sentAt: string
 ): Promise<boolean> {
-  const { data, error } = await admin
-    .from("proposals")
-    .update({ agreement_reminder_sent_at: sentAt })
-    .eq("id", proposalId)
-    .is("agreement_reminder_sent_at", null)
-    .select("id")
-    .maybeSingle();
-  if (error) {
-    console.error("[agreement-reminders] claim failed", proposalId, error.message);
-    return false;
-  }
-  return !!data?.id;
+  const waitingFlag = target === "brand" ? "brand_agreement_accepted" : "influencer_agreement_accepted";
+  return claimReminderStamp(admin, {
+    ...agreementStamp(row, wave),
+    sentAt,
+    matchEq: { status: "accepted", [waitingFlag]: false },
+  });
 }
 
-async function releaseClaim(admin: SupabaseClient, proposalId: string | number): Promise<void> {
-  const { error } = await admin.from("proposals").update({ agreement_reminder_sent_at: null }).eq("id", proposalId);
-  if (error) console.error("[agreement-reminders] release failed", proposalId, error.message);
+async function releaseClaim(admin: SupabaseClient, row: Row, wave: AgreementReminderWave): Promise<void> {
+  await releaseReminderStamp(admin, {
+    ...agreementStamp(row, wave),
+    previousLastSentAt: agreementReminderLastSentAt(row),
+  });
 }
 
-/** Daily: remind the side that has not accepted the agreement yet (48–96h window, once per deal). */
 export async function runAgreementReminders(
   admin: SupabaseClient,
-  opts?: { nowMs?: number; limit?: number }
-): Promise<{ checked: number; due: number; sent: number; errors: string[] }> {
-  const nowMs = opts?.nowMs ?? Date.now();
-  const limit = Math.min(Math.max(opts?.limit ?? 40, 1), 100);
+  opts?: { nowMs?: number; limit?: number; dryRun?: boolean }
+): Promise<{
+  checked: number;
+  due: number;
+  sent: number;
+  skipped: number;
+  errors: string[];
+  dryRun: boolean;
+  dueList: AgreementReminderDueListItem[];
+}> {
+  const { nowMs, nowIso, minCreated, limit, dryRun } = reminderRunWindow(opts);
   const errors: string[] = [];
+  const dueList: AgreementReminderDueListItem[] = [];
 
   const { data, error } = await admin
     .from("proposals")
     .select(SELECT_COLS)
-    .in("status", ["accepted", "completed"])
-    .is("agreement_reminder_sent_at", null)
+    .eq("status", "accepted")
+    .lt("agreement_reminder_count", 3)
     .or(
       "and(influencer_agreement_accepted.eq.true,brand_agreement_accepted.eq.false),and(influencer_agreement_accepted.eq.false,brand_agreement_accepted.eq.true)"
     )
+    .or(
+      `influencer_agreement_accepted_at.gte.${minCreated},brand_agreement_accepted_at.gte.${minCreated}`
+    )
+    .order("id", { ascending: true })
     .limit(200);
-  if (error) return { checked: 0, due: 0, sent: 0, errors: [error.message] };
-
+  if (error) return emptyReminderResult(error, dryRun);
   const rows = (data || []) as Row[];
   let due = 0;
   let sent = 0;
+  let skipped = 0;
 
   for (const row of rows) {
     if (sent >= limit) break;
-    const target = agreementReminderTarget(row, nowMs);
-    if (!target) continue;
+    const dueNow = nextAgreementReminder(row, nowMs);
+    if (!dueNow) continue;
     due += 1;
-    if (!(await claimAgreementReminder(admin, row.id))) continue;
-
     const brandName = row.brand_name || "Επιχείρηση";
+    dueList.push({
+      id: row.id,
+      wave: dueNow.wave,
+      target: dueNow.target,
+      brandName,
+      firstAcceptedAt:
+        dueNow.target === "brand"
+          ? row.influencer_agreement_accepted_at ?? null
+          : row.brand_agreement_accepted_at ?? null,
+    });
+    if (dryRun) continue;
+
+    if (!(await claimAgreementReminder(admin, row, dueNow.wave, dueNow.target, nowIso))) continue;
+
     const common = {
       service: row.service_type || "",
       budget: dealAmount(row),
       proposalId: row.id,
       extras: row.selected_extras,
       publishDeadline: row.publish_deadline,
+      wave: dueNow.wave,
+      influencerId: row.influencer_id,
     };
     try {
       const influencer = await influencerContact(row.influencer_id);
       const brandEmail = (row.brand_email || "").trim();
-      if (target === "brand") {
-        let allows = true;
-        if (brandEmail) {
-          const brandId = (
-            await admin.from("brands").select("id").ilike("contact_email", brandEmail).maybeSingle()
-          ).data?.id;
-          if (brandId) {
-            allows = allowRemindersEmail(
-              await loadNotificationPreferences(admin, "brand", String(brandId))
-            );
-          }
-        }
-        if (!allows) {
-          await releaseClaim(admin, row.id);
+      if (dueNow.target === "brand") {
+        if (!(await brandAllowsReminders(admin, brandEmail))) {
+          await releaseClaim(admin, row, dueNow.wave);
+          skipped += 1;
           continue;
         }
       } else {
         if (isCollabEmailExcludedInfluencer(row.influencer_id)) {
-          await releaseClaim(admin, row.id);
+          await releaseClaim(admin, row, dueNow.wave);
+          skipped += 1;
           continue;
         }
         const allows = allowRemindersEmail(
           await loadNotificationPreferences(admin, "influencer", row.influencer_id)
         );
         if (!allows) {
-          await releaseClaim(admin, row.id);
+          await releaseClaim(admin, row, dueNow.wave);
+          skipped += 1;
           continue;
         }
       }
       const result =
-        target === "brand"
+        dueNow.target === "brand"
           ? await mailAgreementReminder({
               ...common,
               to: brandEmail || null,
@@ -145,19 +203,31 @@ export async function runAgreementReminders(
               toBrand: false,
               brandHasAccount: false,
             });
-      if (result === "ok") {
-        sent += 1;
-      } else {
-        await releaseClaim(admin, row.id);
-        errors.push(`#${row.id}: send ${result}`);
+      if (result !== "ok") {
+        await releaseClaim(admin, row, dueNow.wave);
+        if (result === "skipped") skipped += 1;
+        else errors.push(`#${row.id}: send ${result}`);
+        continue;
       }
+      const otherName = dueNow.target === "brand" ? influencer.name : brandName;
+      await pushParty({
+        type: agreementReminderEmailType(dueNow.wave),
+        side: dueNow.target === "brand" ? "brand" : "influencer",
+        influencerId: row.influencer_id,
+        brandEmail: row.brand_email,
+        payload: {
+          title: dueNow.wave === 3 ? "Τελευταία υπενθύμιση συμφωνίας" : "Υπενθύμιση συμφωνίας",
+          body: `${otherName} έχει ήδη αποδεχτεί τη συμφωνία #${row.id}`.slice(0, 120),
+          url: dueNow.target === "brand" ? "/brand/dashboard?tab=proposals" : "/dashboard?tab=proposals",
+          tag: `agreement-reminder-${row.id}`,
+        },
+      });
+      sent += 1;
     } catch (err) {
-      await releaseClaim(admin, row.id);
-      const message = err instanceof Error ? err.message : "send failed";
-      errors.push(`#${row.id}: ${message}`);
-      console.error("[agreement-reminders]", row.id, message);
+      await releaseClaim(admin, row, dueNow.wave);
+      noteReminderError(errors, row.id, err, "agreement-reminders");
     }
   }
 
-  return { checked: rows.length, due, sent, errors };
+  return { checked: rows.length, due, sent, skipped, errors, dryRun, dueList };
 }

@@ -54,7 +54,7 @@ export async function claimReminderStamp(
   admin: SupabaseClient,
   opts: StampOpts & {
     sentAt: string;
-    matchEq?: Record<string, string | number>;
+    matchEq?: Record<string, string | number | boolean>;
     matchIs?: string[];
   }
 ): Promise<boolean> {

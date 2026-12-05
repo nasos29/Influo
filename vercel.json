@@ -27,7 +27,7 @@
     },
     {
       "path": "/api/cron/agreement-reminders",
-      "schedule": "5 9 * * *"
+      "schedule": "20 7 * * *"
     },
     {
       "path": "/api/cron/pending-proposal-reminders",
