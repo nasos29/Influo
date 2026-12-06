@@ -43,6 +43,11 @@ import {
   purgeOldSocialRefreshLogs,
   socialAccountsFromRow,
 } from '@/lib/socialRefreshLogs';
+import {
+  partitionScrapeAccounts,
+  socialAccountsWithOfficialMeta,
+} from '@/lib/social/scrapeAccountFilter';
+import type { ScrapeSkipConnection } from '@/lib/social/skipOfficialScrape';
 
 export const maxDuration = 60;
 
@@ -155,16 +160,59 @@ function parseInsightsUrlsField(raw: unknown): string[] | null {
   return urls.length ? urls : null;
 }
 
-async function listNewUnapprovedWithSocials(opts?: { includeDryRunFields?: boolean }) {
+async function loadConnectionsByInfluencerIds(
+  influencerIds: string[]
+): Promise<Map<string, ScrapeSkipConnection[]>> {
+  const map = new Map<string, ScrapeSkipConnection[]>();
+  const chunkSize = 200;
+  for (let i = 0; i < influencerIds.length; i += chunkSize) {
+    const chunk = influencerIds.slice(i, i + chunkSize);
+    if (!chunk.length) continue;
+    const { data, error } = await supabaseAdmin
+      .from('social_connections')
+      .select('influencer_id, platform, is_active, last_error')
+      .in('influencer_id', chunk)
+      .in('platform', ['instagram', 'tiktok']);
+    if (error) throw new Error(error.message);
+    for (const row of data ?? []) {
+      const id = String((row as { influencer_id?: string }).influencer_id || '');
+      if (!id) continue;
+      const list = map.get(id) ?? [];
+      list.push({
+        platform: (row as { platform?: string }).platform,
+        is_active: (row as { is_active?: boolean }).is_active,
+        last_error: (row as { last_error?: string | null }).last_error,
+      });
+      map.set(id, list);
+    }
+  }
+  return map;
+}
+
+type ApproveNewListItem = {
+  id: string;
+  display_name: string;
+  accounts: { platform: string; username: string }[];
+  bio?: string | null;
+  bio_en?: string | null;
+  insights_urls?: string[] | null;
+};
+
+async function listNewUnapprovedWithSocials(opts?: { includeDryRunFields?: boolean }): Promise<{
+  influencers: ApproveNewListItem[];
+  official_only: ApproveNewListItem[];
+}> {
   const pageSize = 1000;
-  const influencers: {
+  type Candidate = {
     id: string;
     display_name: string;
     accounts: { platform: string; username: string }[];
+    accountsMeta: ReturnType<typeof socialAccountsWithOfficialMeta>;
     bio?: string | null;
     bio_en?: string | null;
     insights_urls?: string[] | null;
-  }[] = [];
+  };
+  const candidates: Candidate[] = [];
 
   for (let from = 0; ; from += pageSize) {
     const rows = await fetchUnapprovedInfluencerPage(from, pageSize);
@@ -194,6 +242,7 @@ async function listNewUnapprovedWithSocials(opts?: { includeDryRunFields?: boole
     for (const row of rows) {
       if (row.approved_at) continue;
       if (row.manual_unapproved_at) continue;
+      const accountsMeta = socialAccountsWithOfficialMeta(row.accounts);
       const accounts = socialAccountsFromRow(row.accounts);
       if (!accounts.length) continue;
       const influencerId = String(row.id);
@@ -206,23 +255,135 @@ async function listNewUnapprovedWithSocials(opts?: { includeDryRunFields?: boole
         profileChangeTimestamps: profileChangesByInfluencer.get(influencerId) ?? [],
       });
       if (skipHeld) continue;
-      const item: (typeof influencers)[number] = {
+      const item: Candidate = {
         id: influencerId,
         display_name: String(row.display_name || row.id),
         accounts,
+        accountsMeta,
       };
       if (opts?.includeDryRunFields) {
         item.bio = row.bio != null ? String(row.bio) : null;
         item.bio_en = row.bio_en != null ? String(row.bio_en) : null;
         item.insights_urls = parseInsightsUrlsField(row.insights_urls);
       }
-      influencers.push(item);
+      candidates.push(item);
     }
 
     if (rows.length < pageSize) break;
   }
 
-  return influencers;
+  const connectionsById = await loadConnectionsByInfluencerIds(candidates.map((c) => c.id));
+  const influencers: ApproveNewListItem[] = [];
+  const official_only: ApproveNewListItem[] = [];
+
+  for (const c of candidates) {
+    const partitioned = partitionScrapeAccounts(c.accountsMeta, connectionsById.get(c.id) || []);
+    const base: ApproveNewListItem = {
+      id: c.id,
+      display_name: c.display_name,
+      accounts: partitioned.scrape,
+      ...(opts?.includeDryRunFields
+        ? {
+            bio: c.bio,
+            bio_en: c.bio_en,
+            insights_urls: c.insights_urls,
+          }
+        : {}),
+    };
+    if (partitioned.fullyOfficial) {
+      // Connected accounts covered by fresh official stats — no scrape needed.
+      official_only.push({ ...base, accounts: toAuditProAccountsFromMeta(c.accountsMeta) });
+      continue;
+    }
+    if (!partitioned.scrape.length) continue;
+    influencers.push(base);
+  }
+
+  return { influencers, official_only };
+}
+
+function toAuditProAccountsFromMeta(
+  accounts: ReturnType<typeof socialAccountsWithOfficialMeta>
+): { platform: string; username: string }[] {
+  return accounts.map((a) => ({ platform: a.platform, username: a.username }));
+}
+
+/** Approve creators whose listed IG/TT accounts are already covered by fresh official sync. */
+async function approveOfficialOnlyCreators(
+  runId: string | null,
+  officialOnly: ApproveNewListItem[]
+): Promise<{ approved: number; skipped: number }> {
+  let approved = 0;
+  let skipped = 0;
+  for (const item of officialOnly) {
+    if (
+      isProtectedTestAccount({
+        display_name: item.display_name,
+      })
+    ) {
+      skipped += 1;
+      continue;
+    }
+    try {
+      const { data: insightsRow } = await supabaseAdmin
+        .from('influencers')
+        .select('insights_urls, audience_male_percent, audience_female_percent, audience_top_age, contact_email, display_name')
+        .eq('id', item.id)
+        .maybeSingle();
+      if (
+        isProtectedTestAccount({
+          display_name: insightsRow?.display_name ?? item.display_name,
+          contact_email: insightsRow?.contact_email,
+        })
+      ) {
+        skipped += 1;
+        continue;
+      }
+      const { data: igConn } = await supabaseAdmin
+        .from('social_connections')
+        .select('id')
+        .eq('influencer_id', item.id)
+        .eq('platform', 'instagram')
+        .eq('is_active', true)
+        .maybeSingle();
+      const trustOauthAudience = shouldTrustInstagramOauthAudience({
+        hasActiveInstagramConnection: !!igConn?.id,
+        audience_male_percent: insightsRow?.audience_male_percent as number | null | undefined,
+        audience_female_percent: insightsRow?.audience_female_percent as number | null | undefined,
+        audience_top_age: insightsRow?.audience_top_age as string | null | undefined,
+      });
+      const insightsCheck = trustOauthAudience
+        ? instagramOauthAudienceInsightsResult()
+        : { passed: true, analytics_verified: false, reason: 'official_oauth_stats', note: null };
+      await writeWrongUsernameHold(item.id, null);
+      const finalized = await finalizeNewInfluencerApproval(supabaseAdmin, item.id, {
+        analyticsVerified: insightsCheck.analytics_verified,
+      });
+      if (runId) {
+        await appendSocialRefreshLog(supabaseAdmin, {
+          run_id: runId,
+          influencer_id: item.id,
+          influencer_name: item.display_name,
+          event: finalized.approved ? 'approved' : 'skipped',
+          message: finalized.approved
+            ? `Approved ${item.display_name} from official OAuth stats (no scrape). ${finalized.bioNote}`
+            : finalized.bioNote,
+        });
+        if (finalized.approved) await incrementRunCounters(runId, 'influencers_ok');
+        else await incrementRunCounters(runId, 'influencers_unapproved');
+      }
+      if (finalized.approved) approved += 1;
+      else skipped += 1;
+    } catch (err) {
+      skipped += 1;
+      console.warn(
+        '[approve-new-influencers] official-only approve failed',
+        item.id,
+        err instanceof Error ? err.message : err
+      );
+    }
+  }
+  return { approved, skipped };
 }
 
 async function incrementRunCounters(
@@ -246,12 +407,18 @@ export async function GET(request: NextRequest) {
   const denied = assertCronAuth(request);
   if (denied) return denied;
   try {
-    const influencers = await listNewUnapprovedWithSocials();
+    const listed = await listNewUnapprovedWithSocials();
+    const influencers = listed.influencers;
     // Idle polls from Oracle: cheap empty response (no side effects).
-    if (influencers.length === 0) {
+    if (influencers.length === 0 && listed.official_only.length === 0) {
       return NextResponse.json({ influencers: [], count: 0, job: 'approve_new', idle: true });
     }
-    return NextResponse.json({ influencers, count: influencers.length, job: 'approve_new' });
+    return NextResponse.json({
+      influencers,
+      count: influencers.length,
+      official_only: listed.official_only.length,
+      job: 'approve_new',
+    });
   } catch (err: unknown) {
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Internal server error' },
@@ -269,8 +436,15 @@ export async function POST(request: NextRequest) {
     const action = String(body?.action || '').trim();
 
     if (action === 'list') {
-      const influencers = await listNewUnapprovedWithSocials({ includeDryRunFields: true });
-      return NextResponse.json({ influencers, count: influencers.length, job: 'approve_new', dry_run: true });
+      const listed = await listNewUnapprovedWithSocials({ includeDryRunFields: true });
+      return NextResponse.json({
+        influencers: listed.influencers,
+        count: listed.influencers.length,
+        official_only: listed.official_only,
+        official_only_count: listed.official_only.length,
+        job: 'approve_new',
+        dry_run: true,
+      });
     }
 
     if (action === 'preview') {
@@ -298,9 +472,10 @@ export async function POST(request: NextRequest) {
           message: GEMINI_PAUSED_MSG,
         });
       }
-      const influencers = await listNewUnapprovedWithSocials();
+      const listed = await listNewUnapprovedWithSocials();
+      const influencers = listed.influencers;
       // Oracle was polling ~every 2 min; when idle skip purge/run creation entirely.
-      if (influencers.length === 0) {
+      if (influencers.length === 0 && listed.official_only.length === 0) {
         return NextResponse.json({
           run: null,
           influencers: [],
@@ -309,17 +484,27 @@ export async function POST(request: NextRequest) {
         });
       }
       const purged = await purgeOldSocialRefreshLogs(supabaseAdmin);
+      const runTotal = influencers.length + listed.official_only.length;
       const run = await createSocialRefreshRun(
         supabaseAdmin,
-        influencers.length,
+        runTotal,
         'New-influencer approval started on Oracle'
       );
+      const officialResult = listed.official_only.length
+        ? await approveOfficialOnlyCreators(run.id, listed.official_only)
+        : { approved: 0, skipped: 0 };
       await appendSocialRefreshLog(supabaseAdmin, {
         run_id: run.id,
         event: 'run_started',
-        message: `New-influencer job: ${influencers.length} candidate(s). Purged ${purged} old run(s).`,
+        message: `New-influencer job: ${influencers.length} to scrape, ${listed.official_only.length} official-only (approved ${officialResult.approved}). Purged ${purged} old run(s).`,
       });
-      return NextResponse.json({ run, influencers, purged });
+      return NextResponse.json({
+        run,
+        influencers,
+        purged,
+        official_only_approved: officialResult.approved,
+        official_only_skipped: officialResult.skipped,
+      });
     }
 
     if (action === 'log') {

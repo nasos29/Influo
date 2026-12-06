@@ -23,13 +23,17 @@ import {
   finishSocialRefreshRun,
   isSessionDeadError,
   purgeOldSocialRefreshLogs,
-  socialAccountsFromRow,
 } from '@/lib/socialRefreshLogs';
 import { handleMissingAccountNoticesForAccounts } from '@/lib/missingAccountEmail';
 import { GEMINI_PAUSED_MSG, isGeminiPaused } from '@/lib/geminiPause';
 import { isSkipGeminiRequest } from '@/lib/skipGeminiRequest';
 import { getServerSupabaseUrl } from "@/lib/supabaseServerUrl";
 import { normalizeAccountUsername } from "@/lib/normalizeAccountUsername";
+import {
+  partitionScrapeAccounts,
+  socialAccountsWithOfficialMeta,
+} from '@/lib/social/scrapeAccountFilter';
+import type { ScrapeSkipConnection } from '@/lib/social/skipOfficialScrape';
 
 export const maxDuration = 60;
 
@@ -73,16 +77,55 @@ type ScrapedAccount = {
   error?: string;
 };
 
-async function listAllInfluencersWithSocials() {
-  const pageSize = 1000;
-  const influencers: {
+async function loadConnectionsByInfluencerIds(
+  influencerIds: string[]
+): Promise<Map<string, ScrapeSkipConnection[]>> {
+  const map = new Map<string, ScrapeSkipConnection[]>();
+  const chunkSize = 200;
+  for (let i = 0; i < influencerIds.length; i += chunkSize) {
+    const chunk = influencerIds.slice(i, i + chunkSize);
+    if (!chunk.length) continue;
+    const { data, error } = await supabaseAdmin
+      .from('social_connections')
+      .select('influencer_id, platform, is_active, last_error')
+      .in('influencer_id', chunk)
+      .in('platform', ['instagram', 'tiktok']);
+    if (error) throw new Error(error.message);
+    for (const row of data ?? []) {
+      const id = String((row as { influencer_id?: string }).influencer_id || '');
+      if (!id) continue;
+      const list = map.get(id) ?? [];
+      list.push({
+        platform: (row as { platform?: string }).platform,
+        is_active: (row as { is_active?: boolean }).is_active,
+        last_error: (row as { last_error?: string | null }).last_error,
+      });
+      map.set(id, list);
+    }
+  }
+  return map;
+}
+
+async function listAllInfluencersWithSocials(): Promise<{
+  influencers: {
     id: string;
     display_name: string;
     approved: boolean;
     accounts: { platform: string; username: string }[];
     /** 0–2: has service packages and/or skills (used only to order the capped trial run). */
     extras_score: number;
-  }[] = [];
+  }[];
+  skipped_official: number;
+}> {
+  const pageSize = 1000;
+  type Candidate = {
+    id: string;
+    display_name: string;
+    approved: boolean;
+    accountsMeta: ReturnType<typeof socialAccountsWithOfficialMeta>;
+    extras_score: number;
+  };
+  const candidates: Candidate[] = [];
 
   for (let from = 0; ; from += pageSize) {
     const { data, error } = await supabaseAdmin
@@ -92,13 +135,13 @@ async function listAllInfluencersWithSocials() {
     if (error) throw new Error(error.message);
     const rows = data ?? [];
     for (const row of rows) {
-      const accounts = socialAccountsFromRow(row.accounts);
-      if (!accounts.length) continue;
-      influencers.push({
+      const accountsMeta = socialAccountsWithOfficialMeta(row.accounts);
+      if (!accountsMeta.length) continue;
+      candidates.push({
         id: String(row.id),
         display_name: row.display_name || String(row.id),
         approved: !!row.approved,
-        accounts,
+        accountsMeta,
         extras_score:
           (Array.isArray(row.service_packages) && row.service_packages.length > 0 ? 1 : 0) +
           (Array.isArray(row.skills) && row.skills.length > 0 ? 1 : 0),
@@ -107,7 +150,34 @@ async function listAllInfluencersWithSocials() {
     if (rows.length < pageSize) break;
   }
 
-  return influencers;
+  const connectionsById = await loadConnectionsByInfluencerIds(candidates.map((c) => c.id));
+  const influencers: {
+    id: string;
+    display_name: string;
+    approved: boolean;
+    accounts: { platform: string; username: string }[];
+    extras_score: number;
+  }[] = [];
+  let skipped_official = 0;
+
+  for (const c of candidates) {
+    const partitioned = partitionScrapeAccounts(c.accountsMeta, connectionsById.get(c.id) || []);
+    if (partitioned.fullyOfficial) {
+      // Fresh official coverage — do not scrape, unapprove, or email.
+      skipped_official += 1;
+      continue;
+    }
+    if (!partitioned.scrape.length) continue;
+    influencers.push({
+      id: c.id,
+      display_name: c.display_name,
+      approved: c.approved,
+      accounts: partitioned.scrape,
+      extras_score: c.extras_score,
+    });
+  }
+
+  return { influencers, skipped_official };
 }
 
 /**
@@ -157,10 +227,12 @@ export async function GET(request: NextRequest) {
   if (denied) return denied;
 
   try {
-    const influencers = (await listAllInfluencersWithSocials()).map(({ extras_score: _extras, ...rest }) => rest);
+    const listed = await listAllInfluencersWithSocials();
+    const influencers = listed.influencers.map(({ extras_score: _extras, ...rest }) => rest);
     return NextResponse.json({
       influencers,
       count: influencers.length,
+      skipped_official: listed.skipped_official,
       auditpr: 'oracle-localhost',
     });
   } catch (err: unknown) {
@@ -194,7 +266,8 @@ export async function POST(request: NextRequest) {
         console.log('[social-refresh-batch] ' + message);
         return NextResponse.json({ run: null, influencers: [], purged: 0, paused: true, message });
       }
-      const all = await listAllInfluencersWithSocials();
+      const listed = await listAllInfluencersWithSocials();
+      const all = listed.influencers;
       const influencers = cap
         ? [
             ...all.filter((i) => i.approved).sort((a, b) => b.extras_score - a.extras_score),
@@ -202,17 +275,27 @@ export async function POST(request: NextRequest) {
           ].slice(0, cap)
         : all;
       if (influencers.length === 0) {
-        return NextResponse.json({ run: null, influencers: [], purged: 0, idle: true });
+        return NextResponse.json({
+          run: null,
+          influencers: [],
+          purged: 0,
+          idle: true,
+          skipped_official: listed.skipped_official,
+        });
       }
       const purged = await purgeOldSocialRefreshLogs(supabaseAdmin);
       const run = await createSocialRefreshRun(supabaseAdmin, influencers.length);
       const statsOnlyNote = skipGemini ? ' skip_gemini (stats only, no audit refresh).' : '';
+      const officialNote =
+        listed.skipped_official > 0
+          ? ` Skipped ${listed.skipped_official} fully official (fresh OAuth stats).`
+          : '';
       await appendSocialRefreshLog(supabaseAdmin, {
         run_id: run.id,
         event: 'run_started',
         message: cap
-          ? `${LIMITED_MARKER}: ${influencers.length} of ${all.length} influencers (SOCIAL_REFRESH_MAX_TOTAL=${cap}). Purged ${purged} old run(s) (>45 days).${statsOnlyNote}`
-          : `Oracle batch started for ${influencers.length} influencers. Purged ${purged} old run(s) (>45 days).${statsOnlyNote}`,
+          ? `${LIMITED_MARKER}: ${influencers.length} of ${all.length} influencers (SOCIAL_REFRESH_MAX_TOTAL=${cap}). Purged ${purged} old run(s) (>45 days).${statsOnlyNote}${officialNote}`
+          : `Oracle batch started for ${influencers.length} influencers. Purged ${purged} old run(s) (>45 days).${statsOnlyNote}${officialNote}`,
       });
       // Keep the AuditPro payload shape unchanged.
       const payload = influencers.map(({ extras_score: _extras, ...rest }) => rest);
@@ -220,6 +303,7 @@ export async function POST(request: NextRequest) {
         run,
         influencers: payload,
         purged,
+        skipped_official: listed.skipped_official,
         ...(skipGemini ? { skip_gemini: true, message: 'skip_gemini (stats only, no audit refresh).' } : {}),
       });
     }
