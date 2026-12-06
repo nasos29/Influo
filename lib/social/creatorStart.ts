@@ -11,12 +11,15 @@ import {
   type CreatorOAuthMode,
   type CreatorSocialPlatform,
 } from "@/lib/social/creatorOAuth";
-import { buildUnifiedAuthorizeUrl, redactSecrets as redactIgSecrets } from "@/lib/social/instagramUnified";
+import {
+  buildCreatorInstagramAuthorizeUrl,
+  redactSecrets as redactIgSecrets,
+} from "@/lib/social/instagramUnified";
 import { buildTikTokAuthorizeUrl, redactSecrets as redactTtSecrets } from "@/lib/social/tiktokUnified";
 import { signOAuthState } from "@/lib/social/tokenCrypto";
 
 const CONFIG_MISSING_RE: Record<CreatorSocialPlatform, RegExp> = {
-  instagram: /META_APP_SECRET|SOCIAL_TOKEN|SOCIAL_OAUTH/i,
+  instagram: /META_APP_SECRET|INSTAGRAM_LOGIN_APP|SOCIAL_TOKEN|SOCIAL_OAUTH/i,
   tiktok: /TIKTOK_CLIENT_KEY|TIKTOK_CLIENT_SECRET|SOCIAL_TOKEN|SOCIAL_OAUTH/i,
 };
 
@@ -30,7 +33,9 @@ function redactForPlatform(platform: CreatorSocialPlatform, message: string): st
 }
 
 function buildAuthorizeUrl(platform: CreatorSocialPlatform, state: string): string {
-  return platform === "instagram" ? buildUnifiedAuthorizeUrl(state) : buildTikTokAuthorizeUrl(state);
+  return platform === "instagram"
+    ? buildCreatorInstagramAuthorizeUrl(state)
+    : buildTikTokAuthorizeUrl(state);
 }
 
 async function parseStartBody(request: Request): Promise<{ mode?: string; returnTo?: string }> {

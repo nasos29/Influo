@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 /**
  * Ordinary creator Instagram OAuth start.
  * Body: { mode: "connect" | "signup", returnTo?: string }
- * Returns { authorizeUrl }. Reuses admin redirect URI / config_id.
+ * Returns { authorizeUrl }. Mode from SOCIAL_IG_LOGIN_MODE (facebook default).
  */
 export async function POST(request: Request) {
   return handleCreatorStart(request, "instagram");

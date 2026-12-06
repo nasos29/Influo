@@ -1,9 +1,25 @@
 /**
- * Instagram API with Unified Login (Facebook Login for Business + config_id).
- * Tokens and app secret stay server-side only. Host: graph.facebook.com.
+ * Instagram Graph helpers for:
+ * - Facebook Login for Business (config_id) → graph.facebook.com
+ * - Instagram API with Instagram Login → graph.instagram.com
+ * Tokens and app secrets stay server-side only.
  */
 
 export const META_GRAPH_VERSION = process.env.META_GRAPH_VERSION || "v21.0";
+
+/** Stored in social_connections.config_id for Instagram Login rows (no DB migration). */
+export const INSTAGRAM_LOGIN_CONFIG_MARKER = "instagram_login";
+
+export const IG_LOGIN_SCOPES = [
+  "instagram_business_basic",
+  "instagram_business_manage_insights",
+] as const;
+
+/** Meta requires ≥100 followers for follower_demographics. */
+export const IG_DEMOGRAPHICS_MIN_FOLLOWERS = 100;
+
+export type IgLoginMode = "instagram" | "facebook";
+export type IgGraphHost = "facebook" | "instagram";
 
 export function metaAppId(): string {
   return process.env.META_APP_ID || process.env.INSTAGRAM_APP_ID || "1085701814491082";
@@ -26,8 +42,59 @@ export function metaIgRedirectUri(): string {
   );
 }
 
+export function instagramLoginAppId(): string {
+  return (process.env.INSTAGRAM_LOGIN_APP_ID || "").trim();
+}
+
+export function instagramLoginAppSecret(): string {
+  return (process.env.INSTAGRAM_LOGIN_APP_SECRET || "").trim();
+}
+
+export function instagramLoginRedirectUri(): string {
+  return (
+    (process.env.INSTAGRAM_LOGIN_REDIRECT_URI || "").trim() ||
+    metaIgRedirectUri() ||
+    "https://www.influo.gr/api/social/instagram/callback"
+  );
+}
+
+export function isInstagramLoginConnection(configId: string | null | undefined): boolean {
+  return String(configId || "").trim() === INSTAGRAM_LOGIN_CONFIG_MARKER;
+}
+
+export function graphHostFromConfigId(configId: string | null | undefined): IgGraphHost {
+  return isInstagramLoginConnection(configId) ? "instagram" : "facebook";
+}
+
+/**
+ * SOCIAL_IG_LOGIN_MODE=instagram|facebook. Default / unset = facebook.
+ * Missing Instagram Login id/secret while mode=instagram → facebook + one-line warning.
+ */
+export function resolveIgLoginMode(
+  env: NodeJS.ProcessEnv = process.env
+): IgLoginMode {
+  const raw = String(env.SOCIAL_IG_LOGIN_MODE || "")
+    .trim()
+    .toLowerCase();
+  if (raw !== "instagram") return "facebook";
+  const id = String(env.INSTAGRAM_LOGIN_APP_ID || "").trim();
+  const secret = String(env.INSTAGRAM_LOGIN_APP_SECRET || "").trim();
+  if (!id || !secret) {
+    console.warn(
+      "[ig-oauth] SOCIAL_IG_LOGIN_MODE=instagram but INSTAGRAM_LOGIN_APP_ID/SECRET missing; falling back to facebook"
+    );
+    return "facebook";
+  }
+  return "instagram";
+}
+
+export function graphBaseForHost(host: IgGraphHost = "facebook"): string {
+  const domain = host === "instagram" ? "graph.instagram.com" : "graph.facebook.com";
+  return `https://${domain}/${META_GRAPH_VERSION}`;
+}
+
 export function graphBase(): string {
-  return `https://graph.facebook.com/${META_GRAPH_VERSION}`;
+  return graphBaseForHost("facebook");
 }
 
 /** Facebook Login for Business authorize URL — permissions come from config_id. */
@@ -42,11 +109,75 @@ export function buildUnifiedAuthorizeUrl(state: string): string {
   return url.toString();
 }
 
+/** Instagram API with Instagram Login (Business Login for Instagram) authorize URL. */
+export function buildInstagramLoginAuthorizeUrl(
+  state: string,
+  opts?: { forceReauth?: boolean }
+): string {
+  const url = new URL("https://www.instagram.com/oauth/authorize");
+  url.searchParams.set("client_id", instagramLoginAppId());
+  url.searchParams.set("redirect_uri", instagramLoginRedirectUri());
+  url.searchParams.set("response_type", "code");
+  url.searchParams.set("scope", IG_LOGIN_SCOPES.join(","));
+  url.searchParams.set("state", state);
+  url.searchParams.set("enable_fb_login", "false");
+  if (opts?.forceReauth) url.searchParams.set("force_reauth", "true");
+  return url.toString();
+}
+
+function envFlagTruthy(value: string | undefined): boolean {
+  const v = String(value || "")
+    .trim()
+    .toLowerCase();
+  return v === "1" || v === "true" || v === "yes";
+}
+
+/** Creator-facing authorize URL — respects SOCIAL_IG_LOGIN_MODE (admin stays on Facebook). */
+export function buildCreatorInstagramAuthorizeUrl(state: string): string {
+  if (resolveIgLoginMode() === "instagram") {
+    return buildInstagramLoginAuthorizeUrl(state, {
+      forceReauth: envFlagTruthy(process.env.INSTAGRAM_LOGIN_FORCE_REAUTH),
+    });
+  }
+  return buildUnifiedAuthorizeUrl(state);
+}
+
+/** Strip Meta's trailing `#_` from Instagram OAuth codes. */
+export function stripInstagramOAuthCode(code: string): string {
+  return String(code || "")
+    .trim()
+    .replace(/#_$/, "");
+}
+
+export function isProfessionalIgAccountType(accountType: string | null | undefined): boolean {
+  const t = String(accountType || "")
+    .trim()
+    .toUpperCase();
+  return t === "BUSINESS" || t === "MEDIA_CREATOR";
+}
+
 export type TokenExchangeResult = {
   accessToken: string;
   expiresIn: number | null;
   tokenType: string | null;
+  /** Instagram Login short-lived exchange also returns the IG user id. */
+  userId?: string | null;
 };
+
+function tokenResultFromBody(body: {
+  access_token?: string;
+  expires_in?: number;
+  token_type?: string;
+  user_id?: string | number;
+}): TokenExchangeResult | null {
+  if (!body.access_token) return null;
+  return {
+    accessToken: body.access_token,
+    expiresIn: typeof body.expires_in === "number" && body.expires_in > 0 ? body.expires_in : null,
+    tokenType: body.token_type || null,
+    userId: body.user_id != null ? String(body.user_id) : null,
+  };
+}
 
 export async function exchangeCodeForToken(code: string): Promise<TokenExchangeResult> {
   const url = new URL(`${graphBase()}/oauth/access_token`);
@@ -66,11 +197,7 @@ export async function exchangeCodeForToken(code: string): Promise<TokenExchangeR
     const msg = body.error?.message || `token exchange HTTP ${res.status}`;
     throw new Error(msg);
   }
-  return {
-    accessToken: body.access_token,
-    expiresIn: typeof body.expires_in === "number" && body.expires_in > 0 ? body.expires_in : null,
-    tokenType: body.token_type || null,
-  };
+  return tokenResultFromBody(body)!;
 }
 
 /**
@@ -99,11 +226,127 @@ export async function exchangeForLongLivedToken(
   if (!res.ok || body.error || !body.access_token) {
     return null;
   }
-  return {
-    accessToken: body.access_token,
-    expiresIn: typeof body.expires_in === "number" && body.expires_in > 0 ? body.expires_in : null,
-    tokenType: body.token_type || null,
+  return tokenResultFromBody(body);
+}
+
+export type InstagramLoginTokenExchangeResult = TokenExchangeResult & {
+  userId: string | null;
+  permissions: string | null;
+};
+
+/** POST api.instagram.com/oauth/access_token (Instagram Login short-lived). */
+export async function exchangeInstagramLoginCodeForToken(
+  code: string
+): Promise<InstagramLoginTokenExchangeResult> {
+  const cleaned = stripInstagramOAuthCode(code);
+  if (!cleaned) throw new Error("missing_oauth_code");
+
+  const body = new URLSearchParams({
+    client_id: instagramLoginAppId(),
+    client_secret: instagramLoginAppSecret(),
+    grant_type: "authorization_code",
+    redirect_uri: instagramLoginRedirectUri(),
+    code: cleaned,
+  });
+
+  const res = await fetch("https://api.instagram.com/oauth/access_token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body,
+    signal: AbortSignal.timeout(20_000),
+  });
+  const json = (await res.json()) as {
+    access_token?: string;
+    user_id?: string | number;
+    permissions?: string;
+    data?: Array<{
+      access_token?: string;
+      user_id?: string | number;
+      permissions?: string;
+    }>;
+    error_message?: string;
+    error_type?: string;
+    error?: { message?: string };
   };
+
+  const row = Array.isArray(json.data) && json.data[0] ? json.data[0] : json;
+  if (!res.ok || !row.access_token) {
+    const msg =
+      json.error?.message ||
+      json.error_message ||
+      `instagram login token exchange HTTP ${res.status}`;
+    throw new Error(msg);
+  }
+
+  return {
+    accessToken: row.access_token,
+    expiresIn: null,
+    tokenType: null,
+    userId: row.user_id != null ? String(row.user_id) : null,
+    permissions: typeof row.permissions === "string" ? row.permissions : null,
+  };
+}
+
+/** Short → long-lived via grant_type=ig_exchange_token (graph.instagram.com, unversioned). */
+export async function exchangeInstagramLoginForLongLivedToken(
+  accessToken: string
+): Promise<TokenExchangeResult | null> {
+  const trimmed = (accessToken || "").trim();
+  if (!trimmed) return null;
+
+  const url = new URL("https://graph.instagram.com/access_token");
+  url.searchParams.set("grant_type", "ig_exchange_token");
+  url.searchParams.set("client_secret", instagramLoginAppSecret());
+  url.searchParams.set("access_token", trimmed);
+
+  const res = await fetch(url.toString(), { method: "GET", signal: AbortSignal.timeout(20_000) });
+  const body = (await res.json()) as {
+    access_token?: string;
+    expires_in?: number;
+    token_type?: string;
+    error?: { message?: string };
+  };
+  if (!res.ok || body.error || !body.access_token) return null;
+  return tokenResultFromBody(body);
+}
+
+/**
+ * Refresh a long-lived Instagram Login token (must be ≥24h old, still valid).
+ * GET graph.instagram.com/refresh_access_token?grant_type=ig_refresh_token
+ */
+export async function refreshInstagramLoginToken(
+  accessToken: string
+): Promise<TokenExchangeResult | null> {
+  const trimmed = (accessToken || "").trim();
+  if (!trimmed) return null;
+
+  const url = new URL("https://graph.instagram.com/refresh_access_token");
+  url.searchParams.set("grant_type", "ig_refresh_token");
+  url.searchParams.set("access_token", trimmed);
+
+  const res = await fetch(url.toString(), { method: "GET", signal: AbortSignal.timeout(20_000) });
+  const body = (await res.json()) as {
+    access_token?: string;
+    expires_in?: number;
+    token_type?: string;
+    error?: { message?: string };
+  };
+  if (!res.ok || body.error || !body.access_token) return null;
+  return tokenResultFromBody(body);
+}
+
+function preferLongerLivedToken(
+  current: TokenExchangeResult,
+  longLived: TokenExchangeResult | null
+): TokenExchangeResult {
+  if (!longLived?.accessToken) return current;
+  const longExpires = longLived.expiresIn;
+  const shortExpires = current.expiresIn;
+  if (longExpires != null && (shortExpires == null || longExpires >= shortExpires)) {
+    return longLived;
+  }
+  if (longExpires == null && shortExpires == null) return longLived;
+  return current;
 }
 
 /**
@@ -117,35 +360,37 @@ export async function preferLongLivedToken(
   const looksShortLived =
     token.expiresIn == null || token.expiresIn <= 0 || token.expiresIn < SHORT_LIVED_MAX_SEC;
   if (!looksShortLived) return token;
-
-  const longLived = await exchangeForLongLivedToken(token.accessToken);
-  if (!longLived?.accessToken) return token;
-
-  const longExpires = longLived.expiresIn;
-  const shortExpires = token.expiresIn;
-  // Keep whichever has a longer (or known) lifetime.
-  if (
-    longExpires != null &&
-    (shortExpires == null || longExpires >= shortExpires)
-  ) {
-    return longLived;
-  }
-  if (longExpires == null && shortExpires == null) {
-    return longLived;
-  }
-  return token;
+  return preferLongerLivedToken(token, await exchangeForLongLivedToken(token.accessToken));
 }
+
+/** Instagram Login: exchange short-lived → 60-day token when needed. */
+export async function preferInstagramLoginLongLivedToken(
+  token: TokenExchangeResult
+): Promise<TokenExchangeResult> {
+  const SHORT_LIVED_MAX_SEC = 2 * 24 * 60 * 60;
+  const looksShortLived =
+    token.expiresIn == null || token.expiresIn <= 0 || token.expiresIn < SHORT_LIVED_MAX_SEC;
+  if (!looksShortLived) return token;
+  return preferLongerLivedToken(
+    token,
+    await exchangeInstagramLoginForLongLivedToken(token.accessToken)
+  );
+}
+
+export type GraphGetOpts = { host?: IgGraphHost };
 
 /** Fetch a single follower_demographics breakdown (age | gender | …). */
 export async function fetchFollowerDemographics(
   igUserId: string,
   accessToken: string,
-  breakdown: string
+  breakdown: string,
+  opts?: GraphGetOpts
 ): Promise<{ ok: true; data: unknown } | { ok: false; error: string }> {
   const result = await graphGet<{ data?: unknown }>(
     `${igUserId}/insights`,
     accessToken,
-    buildDemographicsInsightsParams(breakdown)
+    buildDemographicsInsightsParams(breakdown),
+    opts
   );
   if (!result.ok) return { ok: false, error: result.error };
   return { ok: true, data: result.data.data ?? result.data };
@@ -154,9 +399,10 @@ export async function fetchFollowerDemographics(
 export async function graphGet<T>(
   path: string,
   accessToken: string,
-  params?: Record<string, string>
+  params?: Record<string, string>,
+  opts?: GraphGetOpts
 ): Promise<{ ok: true; data: T } | { ok: false; status: number; error: string; code?: number }> {
-  const url = new URL(`${graphBase()}/${path.replace(/^\//, "")}`);
+  const url = new URL(`${graphBaseForHost(opts?.host ?? "facebook")}/${path.replace(/^\//, "")}`);
   if (params) {
     for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
   }
@@ -203,15 +449,51 @@ export async function listAssignedInstagramAccounts(
   return { ok: true, accounts };
 }
 
+const FB_IG_PROFILE_FIELDS =
+  "id,username,name,profile_picture_url,followers_count,media_count,biography";
+
+const IG_LOGIN_PROFILE_FIELDS =
+  "user_id,username,name,account_type,followers_count,follows_count,media_count,profile_picture_url,biography";
+
+/** Normalize Instagram Login profile so callers can read `id` like the Facebook path. */
+export function normalizeIgLoginProfile(
+  raw: Record<string, unknown>
+): Record<string, unknown> {
+  const userId = raw.user_id != null ? String(raw.user_id) : null;
+  const id = raw.id != null ? String(raw.id) : userId;
+  return {
+    ...raw,
+    id: id ?? raw.id,
+    user_id: userId ?? (id != null ? id : raw.user_id),
+  };
+}
+
 export async function fetchIgProfile(
   igUserId: string,
+  accessToken: string,
+  opts?: GraphGetOpts
+): Promise<{ ok: true; profile: Record<string, unknown> } | { ok: false; error: string }> {
+  const host = opts?.host ?? "facebook";
+  const fields = host === "instagram" ? IG_LOGIN_PROFILE_FIELDS : FB_IG_PROFILE_FIELDS;
+  const result = await graphGet<Record<string, unknown>>(igUserId, accessToken, { fields }, opts);
+  if (!result.ok) return { ok: false, error: result.error };
+  const profile =
+    host === "instagram" ? normalizeIgLoginProfile(result.data) : result.data;
+  return { ok: true, profile };
+}
+
+/** Instagram Login /me profile (includes account_type + user_id). */
+export async function fetchInstagramLoginMeProfile(
   accessToken: string
 ): Promise<{ ok: true; profile: Record<string, unknown> } | { ok: false; error: string }> {
-  const result = await graphGet<Record<string, unknown>>(igUserId, accessToken, {
-    fields: "id,username,name,profile_picture_url,followers_count,media_count,biography",
-  });
+  const result = await graphGet<Record<string, unknown>>(
+    "me",
+    accessToken,
+    { fields: IG_LOGIN_PROFILE_FIELDS },
+    { host: "instagram" }
+  );
   if (!result.ok) return { ok: false, error: result.error };
-  return { ok: true, profile: result.data };
+  return { ok: true, profile: normalizeIgLoginProfile(result.data) };
 }
 
 export async function fetchClientBusinessId(

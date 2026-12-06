@@ -28,14 +28,22 @@ import {
 import { summarizeFollowerDemographics } from "@/lib/social/demographicsSummary";
 import {
   exchangeCodeForToken,
+  exchangeInstagramLoginCodeForToken,
   fetchClientBusinessId,
   fetchFollowerDemographics,
   fetchIgProfile,
+  fetchInstagramLoginMeProfile,
+  IG_DEMOGRAPHICS_MIN_FOLLOWERS,
+  INSTAGRAM_LOGIN_CONFIG_MARKER,
+  isProfessionalIgAccountType,
   listAssignedInstagramAccounts,
   metaIgConfigId,
   META_GRAPH_VERSION,
+  preferInstagramLoginLongLivedToken,
   preferLongLivedToken,
   redactSecrets as redactIgSecrets,
+  resolveIgLoginMode,
+  type IgGraphHost,
 } from "@/lib/social/instagramUnified";
 import {
   exchangeTikTokCodeForToken,
@@ -227,29 +235,45 @@ async function buildInstagramPrefill(opts: {
   igUserId: string;
   accessToken: string;
   fallbackUsername: string | undefined;
+  host?: IgGraphHost;
+  skipClientBusinessId?: boolean;
+  profileOverride?: Record<string, unknown> | null;
 }): Promise<
   | { ok: true; username: string; prefill: CreatorSocialPrefill; businessClientId: string | null }
   | { ok: false; reason: "failed" }
 > {
-  const { igUserId, accessToken, fallbackUsername } = opts;
-  const business = await fetchClientBusinessId(accessToken);
-  const profile = await fetchIgProfile(igUserId, accessToken);
+  const { igUserId, accessToken, fallbackUsername, host = "facebook" } = opts;
+  const graphOpts = { host };
+
+  let businessClientId: string | null = null;
+  if (!opts.skipClientBusinessId) {
+    const business = await fetchClientBusinessId(accessToken);
+    businessClientId = business.ok ? business.clientBusinessId : null;
+  }
+
+  const profile: IgProfileResult = opts.profileOverride
+    ? { ok: true, profile: opts.profileOverride }
+    : await fetchIgProfile(igUserId, accessToken, graphOpts);
   const username = profileStringField(profile, "username") || fallbackUsername || "";
   if (!username) return { ok: false, reason: "failed" };
 
-  const [ageDemo, genderDemo] = await Promise.all([
-    fetchFollowerDemographics(igUserId, accessToken, "age"),
-    fetchFollowerDemographics(igUserId, accessToken, "gender"),
-  ]);
-  const audience =
-    ageDemo.ok && genderDemo.ok
-      ? summarizeFollowerDemographics(ageDemo.data, genderDemo.data)
-      : null;
+  const followers = profileNumberField(profile, "followers_count") ?? 0;
+  let audience: CreatorSocialPrefill["audience"] = null;
+  if (followers >= IG_DEMOGRAPHICS_MIN_FOLLOWERS) {
+    const [ageDemo, genderDemo] = await Promise.all([
+      fetchFollowerDemographics(igUserId, accessToken, "age", graphOpts),
+      fetchFollowerDemographics(igUserId, accessToken, "gender", graphOpts),
+    ]);
+    audience =
+      ageDemo.ok && genderDemo.ok
+        ? summarizeFollowerDemographics(ageDemo.data, genderDemo.data)
+        : null;
+  }
 
   return {
     ok: true,
     username,
-    businessClientId: business.ok ? business.clientBusinessId : null,
+    businessClientId,
     prefill: {
       platform: "instagram",
       username,
@@ -263,7 +287,135 @@ async function buildInstagramPrefill(opts: {
   };
 }
 
-export async function handleCreatorInstagramCallback(opts: {
+function tokenExpiresAtIso(expiresIn: number | null): string | null {
+  return expiresIn != null ? new Date(Date.now() + expiresIn * 1000).toISOString() : null;
+}
+
+async function finishInstagramCreatorConnect(opts: {
+  returnTo: string;
+  isSignup: boolean;
+  influencerId: string | null;
+  accessToken: string;
+  tokenExpiresAt: string | null;
+  igUserId: string;
+  username: string;
+  businessClientId: string | null;
+  configId: string;
+  prefill: CreatorSocialPrefill;
+}): Promise<NextResponse> {
+  const platform: CreatorSocialPlatform = "instagram";
+  if (opts.isSignup) {
+    return redirectSignupPendingCookie({
+      returnTo: opts.returnTo,
+      platform,
+      payload: {
+        v: 1,
+        platform,
+        accessToken: opts.accessToken,
+        tokenExpiresAt: opts.tokenExpiresAt,
+        igUserId: opts.igUserId,
+        clientBusinessId: opts.businessClientId,
+        configId: opts.configId,
+        graphVersion: META_GRAPH_VERSION,
+        prefill: opts.prefill,
+        createdAt: new Date().toISOString(),
+      },
+    });
+  }
+
+  return persistConnectAndRedirect({
+    returnTo: opts.returnTo,
+    platform,
+    influencerId: opts.influencerId,
+    upsert: {
+      influencerId: opts.influencerId!,
+      platform,
+      accessToken: opts.accessToken,
+      tokenExpiresAt: opts.tokenExpiresAt,
+      username: opts.username,
+      igUserId: opts.igUserId,
+      clientBusinessId: opts.businessClientId,
+      configId: opts.configId,
+      graphVersion: META_GRAPH_VERSION,
+    },
+  });
+}
+
+async function handleCreatorInstagramLoginCallback(opts: {
+  code: string;
+  parsed: OAuthStatePayload;
+}): Promise<NextResponse> {
+  const { code, parsed } = opts;
+  const returnTo = creatorReturnToFromState(parsed);
+  const platform: CreatorSocialPlatform = "instagram";
+  const isSignup = parsed.purpose === CREATOR_SIGNUP_PURPOSE;
+  const influencerId = isSignup ? null : parsed.influencerId;
+
+  try {
+    const shortLived = await exchangeInstagramLoginCodeForToken(code);
+    const token = await preferInstagramLoginLongLivedToken(shortLived);
+    const tokenExpiresAt = tokenExpiresAtIso(token.expiresIn);
+
+    const me = await fetchInstagramLoginMeProfile(token.accessToken);
+    if (!me.ok) {
+      console.error("[ig-oauth] creator ig-login /me failed", redactIgSecrets(me.error));
+      return redirectCreator(returnTo, platform, "error", "failed");
+    }
+
+    if (!isProfessionalIgAccountType(String(me.profile.account_type || ""))) {
+      return redirectCreator(returnTo, platform, "error", "personal_account");
+    }
+
+    const igUserId =
+      (typeof me.profile.user_id === "string" && me.profile.user_id) ||
+      (typeof me.profile.id === "string" && me.profile.id) ||
+      shortLived.userId ||
+      "";
+    if (!igUserId) {
+      return redirectCreator(returnTo, platform, "error", "failed");
+    }
+
+    const already = await redirectIfAlreadyLinked({
+      returnTo,
+      platform,
+      influencerId,
+      igUserId,
+    });
+    if (already) return already;
+
+    const built = await buildInstagramPrefill({
+      igUserId,
+      accessToken: token.accessToken,
+      fallbackUsername:
+        typeof me.profile.username === "string" ? me.profile.username : undefined,
+      host: "instagram",
+      skipClientBusinessId: true,
+      profileOverride: me.profile,
+    });
+    if (!built.ok) {
+      return redirectCreator(returnTo, platform, "error", "failed");
+    }
+
+    return finishInstagramCreatorConnect({
+      returnTo,
+      isSignup,
+      influencerId,
+      accessToken: token.accessToken,
+      tokenExpiresAt,
+      igUserId,
+      username: built.username,
+      businessClientId: null,
+      configId: INSTAGRAM_LOGIN_CONFIG_MARKER,
+      prefill: built.prefill,
+    });
+  } catch (e) {
+    const message = e instanceof Error ? e.message : "callback_failed";
+    console.error("[ig-oauth] creator ig-login callback error", redactIgSecrets(message));
+    return redirectCreator(returnTo, platform, "error", "failed");
+  }
+}
+
+async function handleCreatorFacebookIgCallback(opts: {
   code: string;
   parsed: OAuthStatePayload;
 }): Promise<NextResponse> {
@@ -276,10 +428,7 @@ export async function handleCreatorInstagramCallback(opts: {
   try {
     const shortLived = await exchangeCodeForToken(code);
     const token = await preferLongLivedToken(shortLived);
-    const tokenExpiresAt =
-      token.expiresIn != null
-        ? new Date(Date.now() + token.expiresIn * 1000).toISOString()
-        : null;
+    const tokenExpiresAt = tokenExpiresAtIso(token.expiresIn);
 
     const assigned = await listAssignedInstagramAccounts(token.accessToken);
     if (!assigned.ok) {
@@ -305,51 +454,39 @@ export async function handleCreatorInstagramCallback(opts: {
       igUserId,
       accessToken: token.accessToken,
       fallbackUsername: primary.username,
+      host: "facebook",
     });
     if (!built.ok) {
       return redirectCreator(returnTo, platform, "error", "failed");
     }
 
-    if (isSignup) {
-      return redirectSignupPendingCookie({
-        returnTo,
-        platform,
-        payload: {
-          v: 1,
-          platform,
-          accessToken: token.accessToken,
-          tokenExpiresAt,
-          igUserId,
-          clientBusinessId: built.businessClientId,
-          configId: metaIgConfigId(),
-          graphVersion: META_GRAPH_VERSION,
-          prefill: built.prefill,
-          createdAt: new Date().toISOString(),
-        },
-      });
-    }
-
-    return persistConnectAndRedirect({
+    return finishInstagramCreatorConnect({
       returnTo,
-      platform,
+      isSignup,
       influencerId,
-      upsert: {
-        influencerId: influencerId!,
-        platform,
-        accessToken: token.accessToken,
-        tokenExpiresAt,
-        username: built.username,
-        igUserId,
-        clientBusinessId: built.businessClientId,
-        configId: metaIgConfigId(),
-        graphVersion: META_GRAPH_VERSION,
-      },
+      accessToken: token.accessToken,
+      tokenExpiresAt,
+      igUserId,
+      username: built.username,
+      businessClientId: built.businessClientId,
+      configId: metaIgConfigId(),
+      prefill: built.prefill,
     });
   } catch (e) {
     const message = e instanceof Error ? e.message : "callback_failed";
     console.error("[ig-oauth] creator callback error", redactIgSecrets(message));
     return redirectCreator(returnTo, platform, "error", "failed");
   }
+}
+
+export async function handleCreatorInstagramCallback(opts: {
+  code: string;
+  parsed: OAuthStatePayload;
+}): Promise<NextResponse> {
+  if (resolveIgLoginMode() === "instagram") {
+    return handleCreatorInstagramLoginCallback(opts);
+  }
+  return handleCreatorFacebookIgCallback(opts);
 }
 
 function buildTikTokPrefill(opts: {

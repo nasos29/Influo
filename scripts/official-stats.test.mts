@@ -347,7 +347,55 @@ test("fetch Instagram official stats with mocked Graph responses", async () => {
     assert.equal(result.stats.username, "ig_creator");
     assert.equal(result.stats.avg_likes, "150");
     assert.ok(calls.some((u) => u.includes("/media")));
+    assert.ok(calls.every((u) => u.includes("graph.facebook.com")));
     assert.ok(calls.every((u) => !u.includes("SECRET_TOKEN")));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("fetch Instagram official stats uses graph.instagram.com for instagram_login", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls: string[] = [];
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = String(input);
+    calls.push(url);
+    if (url.includes("/media")) {
+      return new Response(JSON.stringify({ data: [] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    return new Response(
+      JSON.stringify({
+        user_id: "ig1",
+        username: "ig_login_user",
+        account_type: "BUSINESS",
+        followers_count: 50,
+        media_count: 3,
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } }
+    );
+  }) as typeof fetch;
+
+  try {
+    const { fetchInstagramOfficialStats } = await import("../lib/social/officialStats.ts");
+    const result = await fetchInstagramOfficialStats({
+      igUserId: "ig1",
+      accessToken: "SECRET_TOKEN_DO_NOT_LOG",
+      configId: "instagram_login",
+    });
+    assert.equal(result.ok, true);
+    if (!result.ok) return;
+    assert.equal(result.stats.username, "ig_login_user");
+    assert.equal(result.stats.audience, null); // followers < 100 → skip demographics
+    assert.ok(calls.length > 0);
+    assert.ok(calls.every((u) => u.includes("graph.instagram.com")));
+    assert.ok(calls.every((u) => !u.includes("graph.facebook.com")));
+    assert.equal(
+      calls.some((u) => u.includes("/insights") && u.includes("follower_demographics")),
+      false
+    );
   } finally {
     globalThis.fetch = originalFetch;
   }

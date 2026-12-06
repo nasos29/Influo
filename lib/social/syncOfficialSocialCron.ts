@@ -26,6 +26,7 @@ export type OfficialSyncConnectionRow = CreatorConnectionTokenRow & {
   username?: string | null;
   ig_user_id?: string | null;
   platform_user_id?: string | null;
+  config_id?: string | null;
 };
 
 export type OfficialSyncCounts = {
@@ -72,7 +73,7 @@ export async function runOfficialSocialSync(
   const { data, error } = await supabaseAdmin
     .from("social_connections")
     .select(
-      "id, influencer_id, platform, encrypted_access_token, encrypted_refresh_token, token_expires_at, refresh_token_expires_at, granted_scopes, is_active, last_error, last_synced_at, username, ig_user_id, platform_user_id"
+      "id, influencer_id, platform, encrypted_access_token, encrypted_refresh_token, token_expires_at, refresh_token_expires_at, granted_scopes, is_active, last_error, last_synced_at, username, ig_user_id, platform_user_id, config_id"
     )
     .eq("is_active", true)
     .in("platform", ["instagram", "tiktok"]);
