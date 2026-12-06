@@ -7,7 +7,9 @@
 import { supabaseService } from "@/lib/apiAuth";
 import {
   exchangeForLongLivedToken,
+  isInstagramLoginConnection,
   redactSecrets as redactIgSecrets,
+  refreshInstagramLoginToken,
 } from "@/lib/social/instagramUnified";
 import {
   accessTokenNeedsRefresh,
@@ -32,6 +34,8 @@ export type CreatorConnectionTokenRow = {
   granted_scopes?: string[] | null;
   is_active?: boolean | null;
   last_error?: string | null;
+  /** Distinguishes Facebook Login vs Instagram Login (`instagram_login`). */
+  config_id?: string | null;
 };
 
 export type CreatorAccessTokenResult =
@@ -187,6 +191,16 @@ async function getValidTikTokAccessToken(
   return persistTikTokRotatedTokens(row, refreshed.token);
 }
 
+async function refreshInstagramAccessTokenForRow(
+  row: CreatorConnectionTokenRow,
+  accessPlain: string
+): Promise<Awaited<ReturnType<typeof exchangeForLongLivedToken>>> {
+  if (isInstagramLoginConnection(row.config_id)) {
+    return refreshInstagramLoginToken(accessPlain);
+  }
+  return exchangeForLongLivedToken(accessPlain);
+}
+
 async function getValidInstagramAccessToken(
   row: CreatorConnectionTokenRow
 ): Promise<CreatorAccessTokenResult> {
@@ -203,13 +217,17 @@ async function getValidInstagramAccessToken(
     return reauthFailure(row, "instagram", "missing_access_token");
   }
 
+  const igLogin = isInstagramLoginConnection(row.config_id);
   const expired =
     row.token_expires_at != null &&
     Number.isFinite(Date.parse(row.token_expires_at)) &&
     Date.parse(row.token_expires_at) <= Date.now();
 
   if (expired) {
-    // Try one long-lived refresh even when already expired (Meta allows for long-lived).
+    // Facebook long-lived can sometimes still exchange; Instagram Login cannot once expired.
+    if (igLogin) {
+      return reauthFailure(row, "instagram", "reauth_required");
+    }
     const exchanged = await exchangeForLongLivedToken(accessPlain);
     if (!exchanged?.accessToken) {
       return reauthFailure(row, "instagram", "reauth_required");
@@ -226,7 +244,7 @@ async function getValidInstagramAccessToken(
     };
   }
 
-  const exchanged = await exchangeForLongLivedToken(accessPlain);
+  const exchanged = await refreshInstagramAccessTokenForRow(row, accessPlain);
   if (!exchanged?.accessToken) {
     // Still valid for now — return current token; do not force reauth yet.
     return {

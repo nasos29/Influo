@@ -8,6 +8,10 @@ import {
   fetchFollowerDemographics,
   fetchIgProfile,
   graphGet,
+  graphHostFromConfigId,
+  IG_DEMOGRAPHICS_MIN_FOLLOWERS,
+  type IgGraphHost,
+  type GraphGetOpts,
 } from "@/lib/social/instagramUnified";
 import {
   summarizeFollowerDemographics,
@@ -204,11 +208,12 @@ type IgMediaNode = {
 
 async function fetchIgMediaViewsBestEffort(
   mediaId: string,
-  accessToken: string
+  accessToken: string,
+  graphOpts?: GraphGetOpts
 ): Promise<number | null> {
   const result = await graphGet<{
     data?: Array<{ name?: string; values?: Array<{ value?: number }> }>;
-  }>(`${mediaId}/insights`, accessToken, { metric: "views" });
+  }>(`${mediaId}/insights`, accessToken, { metric: "views" }, graphOpts);
   if (!result.ok) return null;
   const rows = Array.isArray(result.data.data) ? result.data.data : [];
   for (const row of rows) {
@@ -225,7 +230,8 @@ async function fetchIgMediaViewsBestEffort(
 async function listRecentIgMedia(
   igUserId: string,
   accessToken: string,
-  limit = IG_MEDIA_RECENT_LIMIT
+  limit = IG_MEDIA_RECENT_LIMIT,
+  graphOpts?: GraphGetOpts
 ): Promise<IgMediaNode[]> {
   const out: IgMediaNode[] = [];
   let after: string | undefined;
@@ -238,7 +244,7 @@ async function listRecentIgMedia(
     const result = await graphGet<{
       data?: IgMediaNode[];
       paging?: { cursors?: { after?: string } };
-    }>(`${igUserId}/media`, accessToken, params);
+    }>(`${igUserId}/media`, accessToken, params, graphOpts);
     if (!result.ok) break;
     const rows = Array.isArray(result.data.data) ? result.data.data : [];
     if (!rows.length) break;
@@ -257,12 +263,18 @@ async function listRecentIgMedia(
 export async function fetchInstagramOfficialStats(opts: {
   igUserId: string;
   accessToken: string;
+  /** Connection config_id — `instagram_login` selects graph.instagram.com. */
+  configId?: string | null;
+  host?: IgGraphHost;
 }): Promise<{ ok: true; stats: OfficialStatsResult } | { ok: false; error: string }> {
   const igUserId = (opts.igUserId || "").trim();
   const accessToken = (opts.accessToken || "").trim();
   if (!igUserId || !accessToken) return { ok: false, error: "missing_ig_credentials" };
 
-  const profile = await fetchIgProfile(igUserId, accessToken);
+  const host = opts.host ?? graphHostFromConfigId(opts.configId);
+  const graphOpts: GraphGetOpts = { host };
+
+  const profile = await fetchIgProfile(igUserId, accessToken, graphOpts);
   if (!profile.ok) return { ok: false, error: profile.error };
 
   const followers =
@@ -276,7 +288,7 @@ export async function fetchInstagramOfficialStats(opts: {
   const username =
     typeof profile.profile.username === "string" ? profile.profile.username : undefined;
 
-  const media = await listRecentIgMedia(igUserId, accessToken, IG_MEDIA_RECENT_LIMIT);
+  const media = await listRecentIgMedia(igUserId, accessToken, IG_MEDIA_RECENT_LIMIT, graphOpts);
   const posts: OfficialPostSample[] = [];
   let viewsFetched = 0;
 
@@ -290,7 +302,7 @@ export async function fetchInstagramOfficialStats(opts: {
       viewsFetched < IG_VIEWS_INSIGHT_CAP
     ) {
       viewsFetched += 1;
-      views = await fetchIgMediaViewsBestEffort(node.id, accessToken);
+      views = await fetchIgMediaViewsBestEffort(node.id, accessToken, graphOpts);
     }
     posts.push({
       id: node.id,
@@ -303,14 +315,17 @@ export async function fetchInstagramOfficialStats(opts: {
     });
   }
 
-  const [ageDemo, genderDemo] = await Promise.all([
-    fetchFollowerDemographics(igUserId, accessToken, "age"),
-    fetchFollowerDemographics(igUserId, accessToken, "gender"),
-  ]);
-  const audience =
-    ageDemo.ok && genderDemo.ok
-      ? summarizeFollowerDemographics(ageDemo.data, genderDemo.data)
-      : null;
+  let audience: OfficialStatsResult["audience"] = null;
+  if (followers >= IG_DEMOGRAPHICS_MIN_FOLLOWERS) {
+    const [ageDemo, genderDemo] = await Promise.all([
+      fetchFollowerDemographics(igUserId, accessToken, "age", graphOpts),
+      fetchFollowerDemographics(igUserId, accessToken, "gender", graphOpts),
+    ]);
+    audience =
+      ageDemo.ok && genderDemo.ok
+        ? summarizeFollowerDemographics(ageDemo.data, genderDemo.data)
+        : null;
+  }
 
   return {
     ok: true,

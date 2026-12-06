@@ -64,6 +64,7 @@ type ConnectionRow = CreatorConnectionTokenRow & {
   username?: string | null;
   ig_user_id?: string | null;
   platform_user_id?: string | null;
+  config_id?: string | null;
 };
 
 function platformsMatch(a: string | null | undefined, b: string): boolean {
@@ -195,7 +196,7 @@ export async function syncCreatorOfficialStats(
   let connQuery = supabaseAdmin
     .from("social_connections")
     .select(
-      "id, influencer_id, platform, encrypted_access_token, encrypted_refresh_token, token_expires_at, refresh_token_expires_at, granted_scopes, is_active, last_error, username, ig_user_id, platform_user_id"
+      "id, influencer_id, platform, encrypted_access_token, encrypted_refresh_token, token_expires_at, refresh_token_expires_at, granted_scopes, is_active, last_error, username, ig_user_id, platform_user_id, config_id"
     )
     .eq("influencer_id", id)
     .eq("is_active", true);
@@ -276,6 +277,7 @@ export async function syncCreatorOfficialStats(
       fetchResult = await fetchInstagramOfficialStats({
         igUserId,
         accessToken: token.accessToken,
+        configId: raw.config_id,
       });
     } else {
       fetchResult = await fetchTikTokOfficialStats({

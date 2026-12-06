@@ -204,10 +204,16 @@ ALTER TABLE influencers ADD COLUMN IF NOT EXISTS sync_enabled BOOLEAN DEFAULT fa
 
 **Environment Variables:**
 ```env
-# Instagram/Facebook
+# Instagram/Facebook (Facebook Login for Business — default)
 INSTAGRAM_APP_ID=your_app_id
 INSTAGRAM_APP_SECRET=your_app_secret
 INSTAGRAM_REDIRECT_URI=https://yourdomain.com/api/social/instagram/callback
+
+# Instagram API with Instagram Login (optional; docs/instagram-login-setup.md)
+# SOCIAL_IG_LOGIN_MODE=instagram   # or facebook (default when unset)
+# INSTAGRAM_LOGIN_APP_ID=
+# INSTAGRAM_LOGIN_APP_SECRET=
+# INSTAGRAM_LOGIN_REDIRECT_URI=https://www.influo.gr/api/social/instagram/callback
 
 # TikTok
 TIKTOK_CLIENT_KEY=your_client_key

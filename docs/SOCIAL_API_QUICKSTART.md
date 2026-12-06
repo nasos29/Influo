@@ -71,10 +71,16 @@ npm install -D @types/node-cron
 Προσθήκη στο `.env.local`:
 
 ```env
-# Instagram/Facebook
+# Instagram/Facebook (Facebook Login for Business — default)
 INSTAGRAM_APP_ID=your_facebook_app_id
 INSTAGRAM_APP_SECRET=your_facebook_app_secret
 INSTAGRAM_REDIRECT_URI=http://localhost:3000/api/social/instagram/callback
+
+# Instagram API with Instagram Login (optional; see docs/instagram-login-setup.md)
+# SOCIAL_IG_LOGIN_MODE=instagram
+# INSTAGRAM_LOGIN_APP_ID=
+# INSTAGRAM_LOGIN_APP_SECRET=
+# INSTAGRAM_LOGIN_REDIRECT_URI=https://www.influo.gr/api/social/instagram/callback
 
 # YouTube
 GOOGLE_CLIENT_ID=your_google_client_id
