@@ -12,12 +12,14 @@ type Lang = "el" | "en";
 /** Consent line shown near YouTube connect / signup controls. Hidden when the feature flag is off. */
 export function YouTubeConnectConsent({
   lang,
+  enabled,
   className = "text-xs text-slate-500 leading-relaxed",
 }: {
   lang: Lang;
+  enabled?: boolean;
   className?: string;
 }) {
-  if (!isYouTubeConnectEnabled()) return null;
+  if (!(enabled ?? isYouTubeConnectEnabled())) return null;
   return <p className={className}>{YOUTUBE_CONNECT_CONSENT[lang]}</p>;
 }
 
@@ -27,13 +29,15 @@ export function YouTubeConnectButton({
   disabled,
   onClick,
   className,
+  enabled,
 }: {
   label: string;
   disabled?: boolean;
   onClick: () => void;
   className?: string;
+  enabled?: boolean;
 }) {
-  if (!isYouTubeConnectEnabled()) return null;
+  if (!(enabled ?? isYouTubeConnectEnabled())) return null;
   return (
     <button
       type="button"

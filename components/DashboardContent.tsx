@@ -107,7 +107,7 @@ import {
     resolveConnectReminder,
 } from '@/lib/social/dashboardConnectReminder';
 import { isInstagramConnectEnabled } from '@/lib/social/instagramConnectEnabled';
-import { isYouTubeConnectEnabled } from '@/lib/social/youtubeConnectEnabled';
+import { fetchYouTubeConnectEligibility } from '@/components/social/youtubeConnectEligibility';
 import { YouTubeConnectConsent } from '@/components/social/YouTubeConnectButton';
 import CreatorPlatformPrices from '@/components/CreatorPlatformPrices';
 import LocationTypeahead from '@/components/LocationTypeahead';
@@ -595,6 +595,7 @@ const EditModal = ({
     const [socialStatus, setSocialStatus] = useState<CreatorSocialStatusMap>(emptyCreatorSocialStatusMap);
     const [socialStatusLoading, setSocialStatusLoading] = useState(true);
     const [socialActionPlatform, setSocialActionPlatform] = useState<CreatorSocialPlatform | null>(null);
+    const [ytConnectEnabled, setYtConnectEnabled] = useState(false);
     const [confirmDisconnectPlatform, setConfirmDisconnectPlatform] = useState<CreatorSocialPlatform | null>(null);
     const [connectError, setConnectError] = useState<Extract<CreatorSocialReturn, { social: 'error' }> | null>(
         socialConnectError
@@ -620,11 +621,12 @@ const EditModal = ({
 
     useEffect(() => {
         void refreshSocialStatus();
+        void fetchYouTubeConnectEligibility().then(setYtConnectEnabled);
     }, []);
 
     const startCreatorConnect = async (platform: CreatorSocialPlatform) => {
         if (platform === 'instagram' && !isInstagramConnectEnabled()) return;
-        if (platform === 'youtube' && !isYouTubeConnectEnabled()) return;
+        if (platform === 'youtube' && !ytConnectEnabled) return;
         setSocialActionPlatform(platform);
         try {
             const returnTo = buildCreatorConnectReturnTo({
@@ -1526,13 +1528,13 @@ const EditModal = ({
                                 if (platform === 'instagram') {
                                   return isInstagramConnectEnabled() || socialStatus[platform].connected;
                                 }
-                                return isYouTubeConnectEnabled() || socialStatus[platform].connected;
+                                return ytConnectEnabled || socialStatus[platform].connected;
                               })
                               .map((platform) => {
                                 const status = socialStatus[platform];
                                 const oauthOff =
                                   (platform === 'instagram' && !isInstagramConnectEnabled()) ||
-                                  (platform === 'youtube' && !isYouTubeConnectEnabled());
+                                  (platform === 'youtube' && !ytConnectEnabled);
                                 const label = creatorPlatformLabel(platform);
                                 const busy = socialActionPlatform === platform;
                                 const username = status.username
@@ -1616,7 +1618,7 @@ const EditModal = ({
                                     </div>
                                 );
                             })}
-                            <YouTubeConnectConsent lang={lang} />
+                            <YouTubeConnectConsent lang={lang} enabled={ytConnectEnabled} />
                             <p className="text-xs text-slate-500 leading-relaxed">
                                 {L(
                                     'Με τη σύνδεση τα στατιστικά σου ενημερώνονται απευθείας από την πλατφόρμα και εμφανίζεται η ένδειξη «Επαληθευμένα στατιστικά».',
@@ -2833,7 +2835,7 @@ export default function DashboardContent({ profile: initialProfile }: { profile:
                   accounts: profile.accounts || [],
                   status: dashSocialStatus,
                   instagramConnectEnabled: isInstagramConnectEnabled(),
-                  youtubeConnectEnabled: isYouTubeConnectEnabled(),
+                  youtubeConnectEnabled: ytConnectEnabled,
               });
 
     const announcementsErrorText = announcementsError === 'timeout' ? ui.announcementsTimeout : ui.announcementsError;
