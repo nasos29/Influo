@@ -1821,8 +1821,26 @@ const EditProfileModal = ({
                         {/* Social Accounts */}
                         <div>
                             <h3 className="text-sm font-bold text-slate-900 uppercase mb-3">{L("Κοινωνικοί Λογαριασμοί", "Social Accounts")}</h3>
-                            {accounts.map((account, i) => (
-                                <div key={i} className="flex gap-2 mb-3 items-end">
+                            {accounts.map((account, i) => {
+                                const accAny = account as {
+                                    platform: string;
+                                    username: string;
+                                    followers: string;
+                                    engagement_rate?: string;
+                                    avg_likes?: string;
+                                    stats_source?: string;
+                                    stats_synced_at?: string;
+                                };
+                                const isOfficial = accAny.stats_source === "official";
+                                const syncedAt = typeof accAny.stats_synced_at === "string" ? accAny.stats_synced_at : "";
+                                let syncedLabel = "";
+                                if (syncedAt) {
+                                    const ms = Date.parse(syncedAt);
+                                    syncedLabel = Number.isFinite(ms) ? new Date(ms).toLocaleString(lang === "el" ? "el-GR" : "en-GB") : syncedAt;
+                                }
+                                return (
+                                <div key={i} className="mb-3">
+                                <div className="flex gap-2 items-end">
                                     <div className="flex-1">
                                         <label className="block text-xs font-semibold text-slate-700 mb-1">{L("Πλατφόρμα", "Platform")}</label>
                                         <select value={account.platform} onChange={e => handleAccountChange(i, 'platform', e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-lg text-slate-900">
@@ -1850,7 +1868,23 @@ const EditProfileModal = ({
                                     </div>
                                     <button type="button" onClick={() => removeAccount(i)} className="p-2 bg-red-500 text-white rounded-lg hover:bg-red-600 transition-colors">✕</button>
                                 </div>
-                            ))}
+                                <p className="mt-1 text-[11px] text-slate-500">
+                                    {L("Πηγή", "Source")}:{" "}
+                                    <span className={isOfficial ? "font-semibold text-emerald-700" : "font-medium text-slate-600"}>
+                                        {isOfficial ? L("Επίσημο API", "Official API") : L("Scrape", "Scrape")}
+                                    </span>
+                                    {syncedLabel ? (
+                                        <>
+                                            {" · "}
+                                            <span title={syncedAt}>
+                                                stats_synced_at: {syncedLabel}
+                                            </span>
+                                        </>
+                                    ) : null}
+                                </p>
+                                </div>
+                                );
+                            })}
                             <button type="button" onClick={addAccount} className="mt-2 px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors text-sm">{L("+ Προσθήκη λογαριασμού", "+ Add Account")}</button>
                         </div>
 

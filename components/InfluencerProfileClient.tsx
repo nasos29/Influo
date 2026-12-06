@@ -58,6 +58,11 @@ import { formatCpmEuro, platformVideoCpms, type CpmPlatform } from "@/lib/cpm";
 import { resolveCompletionRate } from "@/lib/completionRate";
 import { loadOwnBrand, loadOwnProfiles } from "@/lib/ownProfile";
 import { creatorHasHardErOnMainAccount, displayErFlag, erFlagHint, erFlagLabel } from "@/lib/engagementFlags";
+import {
+  accountHasOfficialVerifiedStats,
+  platformVerifiedStatsTooltip,
+  VERIFIED_STATS_LABEL,
+} from "@/lib/social/officialStats";
 import type { FollowerGrowthPoint } from "@/lib/followerGrowth";
 import { displayLanguageLabel } from "@/lib/languages";
 import { sanitizeSkills, skillLabel } from "@/lib/skills";
@@ -117,6 +122,9 @@ type ProfileAccount = {
   er_penalty_percent?: number | string | null;
   penalty_percent?: number | string | null;
   top_posts?: unknown;
+  stats_source?: string;
+  stats_synced_at?: string;
+  oauth_connected?: boolean;
 };
 
 interface ProInfluencer extends Influencer {
@@ -2574,17 +2582,40 @@ export default function InfluencerProfile(props: {
               const availablePlatforms = platforms.filter(
                 (platform) => followers[platform.key as keyof typeof followers]
               );
-              const platformLabel = (platform: (typeof platforms)[number]) => {
+              const platformLabel = (
+                platform: (typeof platforms)[number],
+                officialVerified = false
+              ) => {
                 const Icon = platform.icon;
+                const tipLang = lang === "el" ? "el" : "en";
                 return (
                   <>
                     <span className={platform.color}>
                       <Icon />
                     </span>
                     <span className="truncate text-xs font-medium text-slate-600">{platform.name}</span>
+                    {officialVerified ? (
+                      <span
+                        className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-emerald-50 px-1 py-0.5 text-[9px] font-semibold text-emerald-700 ring-1 ring-emerald-200/80"
+                        title={platformVerifiedStatsTooltip(platform.key, tipLang)}
+                      >
+                        <svg className="h-2.5 w-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M5 13l4 4L19 7" />
+                        </svg>
+                        <span className="hidden sm:inline">
+                          {tipLang === "el" ? VERIFIED_STATS_LABEL.el : VERIFIED_STATS_LABEL.en}
+                        </span>
+                      </span>
+                    ) : null}
                   </>
                 );
               };
+              const accountForPlatform = (platformKey: string) =>
+                (profile.accounts || []).find(
+                  (a) => String(a.platform || "").toLowerCase() === platformKey
+                );
+              const platformOfficialVerified = (platformKey: string) =>
+                accountHasOfficialVerifiedStats(accountForPlatform(platformKey));
               const hasReviews =
                 !!profile.total_reviews &&
                 profile.total_reviews > 0 &&
@@ -2664,9 +2695,7 @@ export default function InfluencerProfile(props: {
                   >
                       <div className="w-full">
                         {availablePlatforms.map((platform) => {
-                          const acc = (profile.accounts || []).find(
-                            (a) => String(a.platform || "").toLowerCase() === platform.key
-                          );
+                          const acc = accountForPlatform(platform.key);
                           if (acc?.engagement_display_hidden === true) return null;
                           let engagementRate = engagementRates[platform.key] || "-";
                           if (engagementRate === "-") return null;
@@ -2724,7 +2753,7 @@ export default function InfluencerProfile(props: {
                             followers[platform.key as keyof typeof followers] || 0;
                           return platformRow(
                             platform.key,
-                            platformLabel(platform),
+                            platformLabel(platform, platformOfficialVerified(platform.key)),
                             <span className="text-[15px] font-semibold tabular-nums tracking-tight text-slate-900">
                               {formatFollowerCompact(count)}
                             </span>

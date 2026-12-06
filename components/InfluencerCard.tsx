@@ -13,6 +13,11 @@ import type { TrustChip } from "@/lib/trustSignals";
 import { isAvailableStatus } from "@/lib/trustSignals";
 import { formatFollowerCompact } from "@/lib/parseFollowers";
 import { sanitizeSkills, skillLabel } from "@/lib/skills";
+import {
+  hasOfficialVerifiedStats,
+  VERIFIED_STATS_LABEL,
+  VERIFIED_STATS_TOOLTIP,
+} from "@/lib/social/officialStats";
 
 interface InfluencerCardProps {
   name: string;
@@ -34,6 +39,8 @@ interface InfluencerCardProps {
   from_price?: number | null;
   /** Above-the-fold directory cards (LCP). */
   priority?: boolean;
+  /** When any account has official API stats + oauth_connected. */
+  accounts?: unknown[] | null;
 }
 
 const InstagramIcon = ({ className = "w-3.5 h-3.5" }: { className?: string }) => (
@@ -135,9 +142,11 @@ export default function InfluencerCard({
   from_price,
   skills = [],
   priority = false,
+  accounts,
 }: InfluencerCardProps) {
   const available = isAvailableStatus(availabilityStatus);
   const displayName = displayNameForLang(name, lang || "el");
+  const officialStatsVerified = hasOfficialVerifiedStats(accounts);
   // Width-only CDN contain (keeps full subject); CSS .creator-card-media crops to 4:5.
   const cardUrl = avatar ? getCreatorCardPhotoUrl(avatar) : null;
   const photoSrc = cardUrl ? getCachedImageUrl(cardUrl) ?? cardUrl : null;
@@ -274,6 +283,17 @@ export default function InfluencerCard({
               title={lang === "en" ? "Stats checked by Influo" : "Στατιστικά ελεγμένα από το Influo"}
             >
               <svg className="h-2.5 w-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M5 13l4 4L19 7" />
+              </svg>
+            </span>
+          )}
+          {officialStatsVerified && (
+            <span
+              className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white"
+              title={lang === "en" ? VERIFIED_STATS_TOOLTIP.en : VERIFIED_STATS_TOOLTIP.el}
+              aria-label={lang === "en" ? VERIFIED_STATS_LABEL.en : VERIFIED_STATS_LABEL.el}
+            >
+              <svg className="h-2.5 w-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M5 13l4 4L19 7" />
               </svg>
             </span>

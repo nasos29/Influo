@@ -115,6 +115,9 @@ export interface Influencer {
     quality_penalty_percent?: number | string | null;
     er_penalty_percent?: number | string | null;
     penalty_percent?: number | string | null;
+    stats_source?: string;
+    stats_synced_at?: string;
+    oauth_connected?: boolean;
   }>;
   avg_response_time?: number | null;
   extra_badges?: string[];

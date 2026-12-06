@@ -197,6 +197,15 @@ async function persistConnectAndRedirect(opts: {
     // Connection saved; still treat as ok for OAuth — UI can reconcile later.
   }
 
+  // Best-effort official stats sync — do not block the OAuth redirect.
+  void import("@/lib/social/syncOfficialStats")
+    .then(({ syncCreatorOfficialStats }) =>
+      syncCreatorOfficialStats(supabaseService(), influencerId, { platforms: [platform] })
+    )
+    .catch((err) => {
+      console.error(`${logPrefixFor(platform)} official stats sync failed`, err);
+    });
+
   return redirectCreator(returnTo, platform, "ok");
 }
 

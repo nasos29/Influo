@@ -226,6 +226,7 @@ export default function NewlyApprovedInfluencersSection({
                       lang={lang}
                       location={inf.location}
                       from_price={inf.from_price}
+                      accounts={inf.accounts}
                     />
                   </Link>
                 </div>

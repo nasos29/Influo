@@ -117,6 +117,16 @@ export async function POST(request: Request) {
     const result = await claimOne(payload, inf.id);
     if (result.ok) {
       claimed.push(result.claimed);
+      // Best-effort official stats — non-blocking for the signup redirect.
+      void import("@/lib/social/syncOfficialStats")
+        .then(({ syncCreatorOfficialStats }) =>
+          syncCreatorOfficialStats(supabaseService(), inf.id, {
+            platforms: [result.claimed.platform],
+          })
+        )
+        .catch((err) => {
+          console.error("[social/pending/claim] official stats sync failed", err);
+        });
     } else {
       failed.push(result.failure);
     }
