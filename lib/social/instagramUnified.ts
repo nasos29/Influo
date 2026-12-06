@@ -73,6 +73,84 @@ export async function exchangeCodeForToken(code: string): Promise<TokenExchangeR
   };
 }
 
+/**
+ * Exchange a short-lived (or existing long-lived) user token for a long-lived token
+ * via grant_type=fb_exchange_token. Returns null when Meta declines (caller keeps prior token).
+ */
+export async function exchangeForLongLivedToken(
+  accessToken: string
+): Promise<TokenExchangeResult | null> {
+  const trimmed = (accessToken || "").trim();
+  if (!trimmed) return null;
+
+  const url = new URL(`${graphBase()}/oauth/access_token`);
+  url.searchParams.set("grant_type", "fb_exchange_token");
+  url.searchParams.set("client_id", metaAppId());
+  url.searchParams.set("client_secret", metaAppSecret());
+  url.searchParams.set("fb_exchange_token", trimmed);
+
+  const res = await fetch(url.toString(), { method: "GET", signal: AbortSignal.timeout(20_000) });
+  const body = (await res.json()) as {
+    access_token?: string;
+    expires_in?: number;
+    token_type?: string;
+    error?: { message?: string; type?: string; code?: number };
+  };
+  if (!res.ok || body.error || !body.access_token) {
+    return null;
+  }
+  return {
+    accessToken: body.access_token,
+    expiresIn: typeof body.expires_in === "number" && body.expires_in > 0 ? body.expires_in : null,
+    tokenType: body.token_type || null,
+  };
+}
+
+/**
+ * Prefer a long-lived token when the current token looks short-lived (expires_in < 2 days)
+ * or has no expiry. Always keep a usable token — never drop a valid short-lived on failure.
+ */
+export async function preferLongLivedToken(
+  token: TokenExchangeResult
+): Promise<TokenExchangeResult> {
+  const SHORT_LIVED_MAX_SEC = 2 * 24 * 60 * 60;
+  const looksShortLived =
+    token.expiresIn == null || token.expiresIn <= 0 || token.expiresIn < SHORT_LIVED_MAX_SEC;
+  if (!looksShortLived) return token;
+
+  const longLived = await exchangeForLongLivedToken(token.accessToken);
+  if (!longLived?.accessToken) return token;
+
+  const longExpires = longLived.expiresIn;
+  const shortExpires = token.expiresIn;
+  // Keep whichever has a longer (or known) lifetime.
+  if (
+    longExpires != null &&
+    (shortExpires == null || longExpires >= shortExpires)
+  ) {
+    return longLived;
+  }
+  if (longExpires == null && shortExpires == null) {
+    return longLived;
+  }
+  return token;
+}
+
+/** Fetch a single follower_demographics breakdown (age | gender | …). */
+export async function fetchFollowerDemographics(
+  igUserId: string,
+  accessToken: string,
+  breakdown: string
+): Promise<{ ok: true; data: unknown } | { ok: false; error: string }> {
+  const result = await graphGet<{ data?: unknown }>(
+    `${igUserId}/insights`,
+    accessToken,
+    buildDemographicsInsightsParams(breakdown)
+  );
+  if (!result.ok) return { ok: false, error: result.error };
+  return { ok: true, data: result.data.data ?? result.data };
+}
+
 async function graphGet<T>(
   path: string,
   accessToken: string,

@@ -36,15 +36,22 @@ export function decryptSecret(payload: string): string {
   return dec.toString("utf8");
 }
 
+export type OAuthStatePurpose =
+  | "admin_ig_test"
+  | "admin_tt_test"
+  | "creator_connect"
+  | "creator_signup";
+
 export type OAuthStatePayload = {
   influencerId: string;
   uid: string;
   /**
-   * Admin-only OAuth spike purpose.
-   * Instagram callbacks must continue to require "admin_ig_test".
-   * TikTok callbacks (Phase 4+) must require "admin_tt_test".
+   * Admin spike: "admin_ig_test" / "admin_tt_test".
+   * Creator flows: "creator_connect" (logged-in) / "creator_signup" (pre-account).
    */
-  purpose?: "admin_ig_test" | "admin_tt_test";
+  purpose?: OAuthStatePurpose;
+  /** Same-site relative path for creator callback redirects. */
+  returnTo?: string;
   nonce: string;
   exp: number;
 };
@@ -76,7 +83,13 @@ export function verifyOAuthState(
   }
   try {
     const body = JSON.parse(Buffer.from(raw, "base64url").toString("utf8")) as OAuthStatePayload;
-    if (!body?.influencerId || !body?.uid || !body?.exp || !body?.nonce) return null;
+    if (!body?.exp || !body?.nonce) return null;
+    // creator_signup has no account yet — influencerId/uid may be empty placeholders.
+    if (body.purpose === "creator_signup") {
+      if (typeof body.influencerId !== "string" || typeof body.uid !== "string") return null;
+    } else if (!body.influencerId || !body.uid) {
+      return null;
+    }
     const now = opts?.nowSec ?? Math.floor(Date.now() / 1000);
     if (body.exp < now) return null;
     return body;

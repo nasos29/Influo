@@ -1,6 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isAdminUser, supabaseService } from "@/lib/apiAuth";
 import {
+  consumeCreatorOAuthNonce,
+  handleCreatorTikTokCallback,
+  redirectCreatorByPurpose,
+} from "@/lib/social/creatorCallback";
+import { isCreatorOAuthPurpose, siteOrigin } from "@/lib/social/creatorOAuth";
+import {
   ADMIN_TT_OAUTH_PURPOSE,
   ADMIN_TT_RETURN_PATH,
   evaluateAdminTtCallbackOwnership,
@@ -22,14 +28,11 @@ import {
   encryptSecret,
   processLocalOAuthNonceStore,
   verifyOAuthState,
+  type OAuthStatePayload,
 } from "@/lib/social/tokenCrypto";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-function siteOrigin(): string {
-  return (process.env.NEXT_PUBLIC_SITE_URL || "https://www.influo.gr").replace(/\/$/, "");
-}
 
 function redirectAdmin(params: Record<string, string>) {
   const url = new URL(ADMIN_TT_RETURN_PATH, siteOrigin());
@@ -39,27 +42,49 @@ function redirectAdmin(params: Record<string, string>) {
   return NextResponse.redirect(url.toString());
 }
 
+function redirectByPurpose(
+  parsed: OAuthStatePayload | null,
+  params: { social?: string; tt_oauth?: string; reason: string }
+) {
+  return redirectCreatorByPurpose(
+    parsed,
+    "tiktok",
+    { social: params.social, adminOAuth: params.tt_oauth, reason: params.reason },
+    redirectAdmin,
+    "tt_oauth"
+  );
+}
+
 /**
- * Admin-only TikTok Login Kit callback (testing phase).
- * Validates signed state, re-checks that state.uid is still an admin, consumes nonce
- * via tiktok_oauth_used_nonces, and persists encrypted tokens for TIKTOK_TEST_INFLUENCER_ID only.
+ * TikTok Login Kit callback.
+ * Dispatches on verified state.purpose: admin_tt_test (unchanged) or creator_*.
  */
 export async function GET(request: NextRequest) {
   const sp = request.nextUrl.searchParams;
   const err = sp.get("error");
   const errDesc = sp.get("error_description");
+  const stateParam = sp.get("state");
+  const earlyParsed = stateParam ? verifyOAuthState(stateParam) : null;
+
   if (err) {
     console.warn("[tt-oauth] callback denied", {
       error: err,
       desc: errDesc ? redactSecrets(errDesc).slice(0, 200) : undefined,
     });
+    if (earlyParsed && isCreatorOAuthPurpose(earlyParsed.purpose)) {
+      return redirectByPurpose(earlyParsed, { social: "error", reason: "denied" });
+    }
     return redirectAdmin({ tt_oauth: "denied", reason: err.slice(0, 80) });
   }
 
   const code = sp.get("code");
-  const state = sp.get("state");
+  const state = stateParam;
   if (!code || !state) {
-    return redirectAdmin({ tt_oauth: "error", reason: "missing_code_or_state" });
+    return redirectByPurpose(earlyParsed, {
+      social: "error",
+      tt_oauth: "error",
+      reason: "missing_code_or_state",
+    });
   }
 
   const parsed = verifyOAuthState(state);
@@ -68,6 +93,20 @@ export async function GET(request: NextRequest) {
     return redirectAdmin({ tt_oauth: "error", reason: "invalid_state" });
   }
 
+  // --- Creator purposes ---
+  if (isCreatorOAuthPurpose(parsed.purpose)) {
+    const nonceResult = await consumeCreatorOAuthNonce({
+      parsed,
+      table: "tiktok_oauth_used_nonces",
+      onDbFailure: "refuse",
+    });
+    if (nonceResult === "replay" || nonceResult === "store_unavailable") {
+      return redirectByPurpose(parsed, { social: "error", reason: "failed" });
+    }
+    return handleCreatorTikTokCallback({ code, parsed });
+  }
+
+  // --- Admin purpose (unchanged) ---
   const { data: authUser, error: authErr } = await supabaseService().auth.admin.getUserById(
     parsed.uid
   );
@@ -87,7 +126,6 @@ export async function GET(request: NextRequest) {
     return redirectAdmin({ tt_oauth: "error", reason: "invalid_state" });
   }
 
-  // Replay protection: dedicated TikTok nonce table (never Instagram).
   const consumeDb = await consumeOAuthNonceViaInsert(async (row) => {
     const { error } = await supabaseService().from("tiktok_oauth_used_nonces").insert(row);
     return { error };
@@ -98,7 +136,6 @@ export async function GET(request: NextRequest) {
     return redirectAdmin({ tt_oauth: "error", reason: "state_replay" });
   }
   if (nonceResult === "error") {
-    // Fail closed when DB cannot guarantee uniqueness (e.g. migration missing).
     const localOk = processLocalOAuthNonceStore.tryConsume(parsed.nonce, parsed.exp);
     if (!localOk) {
       return redirectAdmin({ tt_oauth: "error", reason: "state_replay" });
@@ -161,7 +198,6 @@ export async function GET(request: NextRequest) {
     const accessExpiresAt = tokenExpiryIsoFromSeconds(token.expiresIn);
     const refreshExpiresAt = tokenExpiryIsoFromSeconds(token.refreshExpiresIn);
 
-    // config_id is Meta Instagram Login only — never store TikTok scopes there.
     const { error: upErr } = await supabaseService().from("social_connections").upsert(
       {
         influencer_id: parsed.influencerId,
