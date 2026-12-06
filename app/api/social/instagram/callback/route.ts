@@ -1,6 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isAdminUser, supabaseService } from "@/lib/apiAuth";
 import {
+  handleCreatorInstagramCallback,
+  nonceInsertRow,
+} from "@/lib/social/creatorCallback";
+import {
+  buildCreatorCallbackUrl,
+  isCreatorOAuthPurpose,
+  resolveCreatorReturnTo,
+} from "@/lib/social/creatorOAuth";
+import {
   ADMIN_IG_RETURN_PATH,
   evaluateAdminIgCallbackOwnership,
   metaIgTestInfluencerId,
@@ -19,6 +28,7 @@ import {
   encryptSecret,
   processLocalOAuthNonceStore,
   verifyOAuthState,
+  type OAuthStatePayload,
 } from "@/lib/social/tokenCrypto";
 
 export const runtime = "nodejs";
@@ -36,23 +46,70 @@ function redirectAdmin(params: Record<string, string>) {
   return NextResponse.redirect(url.toString());
 }
 
+function redirectByPurpose(
+  parsed: OAuthStatePayload | null,
+  params: { social?: string; ig_oauth?: string; reason: string }
+) {
+  if (parsed && isCreatorOAuthPurpose(parsed.purpose)) {
+    const mode = parsed.purpose === "creator_signup" ? "signup" : "connect";
+    const returnTo = resolveCreatorReturnTo(mode, parsed.returnTo);
+    return NextResponse.redirect(
+      buildCreatorCallbackUrl(returnTo, {
+        social: params.social === "ok" ? "ok" : "error",
+        platform: "instagram",
+        reason: params.reason,
+      })
+    );
+  }
+  return redirectAdmin({
+    ig_oauth: params.ig_oauth || (params.social === "ok" ? "ok" : "error"),
+    reason: params.reason,
+  });
+}
+
+async function consumeCreatorIgNonce(parsed: OAuthStatePayload): Promise<"ok" | "replay" | "error"> {
+  const row = nonceInsertRow(parsed);
+  const { error } = await supabaseService().from("instagram_oauth_used_nonces").insert(row);
+  if (!error) {
+    if (!processLocalOAuthNonceStore.tryConsume(parsed.nonce, parsed.exp)) return "replay";
+    return "ok";
+  }
+  if (error.code === "23505") return "replay";
+  if (!processLocalOAuthNonceStore.tryConsume(parsed.nonce, parsed.exp)) return "replay";
+  console.warn("[ig-oauth] nonce persist failed; used process-local store");
+  return "error";
+}
+
 /**
- * Admin-only Instagram Unified Login callback (testing phase).
- * Validates signed state, that state.uid is still an admin, and that influencerId is the designated test account.
+ * Instagram Unified Login callback.
+ * Dispatches on verified state.purpose: admin_ig_test (unchanged) or creator_*.
  */
 export async function GET(request: NextRequest) {
   const sp = request.nextUrl.searchParams;
   const err = sp.get("error");
   const errDesc = sp.get("error_description");
+  const stateParam = sp.get("state");
+  const earlyParsed = stateParam ? verifyOAuthState(stateParam) : null;
+
   if (err) {
     console.warn("[ig-oauth] callback denied", { error: err, desc: errDesc?.slice(0, 200) });
+    if (earlyParsed && isCreatorOAuthPurpose(earlyParsed.purpose)) {
+      return redirectByPurpose(earlyParsed, {
+        social: "error",
+        reason: "denied",
+      });
+    }
     return redirectAdmin({ ig_oauth: "denied", reason: err });
   }
 
   const code = sp.get("code");
-  const state = sp.get("state");
+  const state = stateParam;
   if (!code || !state) {
-    return redirectAdmin({ ig_oauth: "error", reason: "missing_code_or_state" });
+    return redirectByPurpose(earlyParsed, {
+      social: "error",
+      ig_oauth: "error",
+      reason: "missing_code_or_state",
+    });
   }
 
   const parsed = verifyOAuthState(state);
@@ -61,6 +118,17 @@ export async function GET(request: NextRequest) {
     return redirectAdmin({ ig_oauth: "error", reason: "invalid_state" });
   }
 
+  // --- Creator purposes ---
+  if (isCreatorOAuthPurpose(parsed.purpose)) {
+    const nonceResult = await consumeCreatorIgNonce(parsed);
+    if (nonceResult === "replay") {
+      return redirectByPurpose(parsed, { social: "error", reason: "failed" });
+    }
+    // error = DB failed but local ok — continue (same as admin IG path)
+    return handleCreatorInstagramCallback({ code, parsed });
+  }
+
+  // --- Admin purpose (unchanged) ---
   const { data: authUser, error: authErr } = await supabaseService().auth.admin.getUserById(
     parsed.uid
   );
@@ -76,7 +144,6 @@ export async function GET(request: NextRequest) {
     return redirectAdmin({ ig_oauth: "error", reason: ownership.reason });
   }
 
-  // Replay protection: consume nonce once (DB PK + process-local fallback).
   const consumeDb = await consumeOAuthNonceViaInsert(async (row) => {
     const { error } = await supabaseService().from("instagram_oauth_used_nonces").insert(row);
     return { error };
@@ -87,14 +154,12 @@ export async function GET(request: NextRequest) {
     return redirectAdmin({ ig_oauth: "error", reason: "state_replay" });
   }
   if (nonceResult === "error") {
-    // Fallback: still block same-process replay if DB insert failed transiently.
     if (!processLocalOAuthNonceStore.tryConsume(parsed.nonce, parsed.exp)) {
       console.warn("[ig-oauth] oauth state nonce replay (local)");
       return redirectAdmin({ ig_oauth: "error", reason: "state_replay" });
     }
     console.warn("[ig-oauth] nonce persist failed; used process-local store");
   } else if (!processLocalOAuthNonceStore.tryConsume(parsed.nonce, parsed.exp)) {
-    // DB said ok but local already saw it (rare race across handlers).
     console.warn("[ig-oauth] oauth state nonce replay (local after db)");
     return redirectAdmin({ ig_oauth: "error", reason: "state_replay" });
   }
