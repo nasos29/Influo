@@ -17,7 +17,7 @@ function parsePlatform(raw: string | null): CreatorSocialPlatform | null {
   const p = String(raw || "")
     .trim()
     .toLowerCase();
-  if (p === "instagram" || p === "tiktok") return p;
+  if (p === "instagram" || p === "tiktok" || p === "youtube") return p;
   return null;
 }
 

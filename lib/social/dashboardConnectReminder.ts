@@ -1,11 +1,15 @@
 /**
- * Creator dashboard reminder: connect Instagram/TikTok for verified stats.
+ * Creator dashboard reminder: connect Instagram/TikTok/YouTube for verified stats.
  * Pure helpers — dismiss state lives in localStorage (14 days).
  */
 
-import type { CreatorSocialPlatform } from "@/lib/social/creatorOAuth";
+import {
+  creatorPlatformLabel,
+  type CreatorSocialPlatform,
+} from "@/lib/social/creatorOAuth";
 import { platformKeyFromAccountLabel } from "@/lib/social/creatorConnectUi";
 import { isInstagramConnectEnabled } from "@/lib/social/instagramConnectEnabled";
+import { isYouTubeConnectEnabled } from "@/lib/social/youtubeConnectEnabled";
 
 export const CONNECT_REMINDER_DISMISS_DAYS = 14;
 export const CONNECT_REMINDER_DISMISS_MS = CONNECT_REMINDER_DISMISS_DAYS * 24 * 60 * 60 * 1000;
@@ -30,7 +34,7 @@ export type ConnectReminder = {
 
 type Lang = "el" | "en";
 
-/** Platforms on the profile that have a username (Instagram / TikTok only). */
+/** Platforms on the profile that have a username (Instagram / TikTok / YouTube). */
 export function listedConnectablePlatforms(
   accounts: ReminderAccount[] | null | undefined
 ): CreatorSocialPlatform[] {
@@ -48,19 +52,25 @@ export function listedConnectablePlatforms(
 
 /**
  * Prefer reauth reminders over connect. One card at a time:
- * - needsReauth on a listed platform → reauth for that platform (IG before TT)
- * - listed platform without active connection → connect (mention both if both missing)
+ * - needsReauth on a listed platform → reauth for that platform
+ * - listed platform without active connection → connect (mention all missing)
  */
 export function resolveConnectReminder(opts: {
   accounts: ReminderAccount[] | null | undefined;
   status: Partial<Record<CreatorSocialPlatform, ReminderConnectionStatus | null | undefined>>;
   instagramConnectEnabled?: boolean;
+  youtubeConnectEnabled?: boolean;
 }): ConnectReminder | null {
   let listed = listedConnectablePlatforms(opts.accounts);
   const instagramConnectEnabled =
     opts.instagramConnectEnabled ?? isInstagramConnectEnabled();
+  const youtubeConnectEnabled =
+    opts.youtubeConnectEnabled ?? isYouTubeConnectEnabled();
   if (!instagramConnectEnabled) {
     listed = listed.filter((p) => p !== "instagram");
+  }
+  if (!youtubeConnectEnabled) {
+    listed = listed.filter((p) => p !== "youtube");
   }
   if (!listed.length) return null;
 
@@ -92,21 +102,23 @@ export function isConnectReminderDismissed(
   return nowMs - ms < CONNECT_REMINDER_DISMISS_MS;
 }
 
+function joinPlatformNames(names: string[]): string {
+  if (names.length <= 1) return names[0] || "";
+  if (names.length === 2) return `${names[0]}/${names[1]}`;
+  const last = names.at(-1) || "";
+  return `${names.slice(0, -1).join("/")}/${last}`;
+}
+
 export function connectReminderMessage(reminder: ConnectReminder, lang: Lang): string {
   if (reminder.kind === "reauth") {
-    const label =
-      reminder.platform === "instagram"
-        ? "Instagram"
-        : "TikTok";
+    const label = creatorPlatformLabel(reminder.platform);
     if (lang === "en") {
       return `Your ${label} connection expired — reconnect so your stats keep updating.`;
     }
     return `Η σύνδεση με το ${label} έληξε — σύνδεσε ξανά για να ενημερώνονται τα στατιστικά σου.`;
   }
 
-  const names = reminder.platforms.map((p) => (p === "instagram" ? "Instagram" : "TikTok"));
-  const joined = names.length === 2 ? `${names[0]}/${names[1]}` : names[0]!;
-
+  const joined = joinPlatformNames(reminder.platforms.map(creatorPlatformLabel));
   if (lang === "en") {
     return `Connect your ${joined} for “Verified stats” — brands trust them more.`;
   }

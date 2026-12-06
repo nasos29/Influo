@@ -76,7 +76,7 @@ export function connectionByPlatform(
 
 /**
  * Filter scrape payload accounts, dropping those covered by fresh official sync.
- * YouTube and other platforms are never skipped by this rule (no OAuth path here).
+ * Instagram / TikTok / YouTube with active OAuth official stats are skipped.
  */
 export function filterAccountsForAuditProScrape<T extends ScrapeSkipAccount>(
   accounts: T[],
@@ -88,7 +88,7 @@ export function filterAccountsForAuditProScrape<T extends ScrapeSkipAccount>(
   const skippedOfficial: T[] = [];
   for (const account of accounts) {
     const key = platformKey(account.platform);
-    if (key === "instagram" || key === "tiktok") {
+    if (key === "instagram" || key === "tiktok" || key === "youtube") {
       if (shouldSkipOfficialAccountScrape(account, byPlatform.get(key), nowMs)) {
         skippedOfficial.push(account);
         continue;

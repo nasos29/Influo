@@ -65,7 +65,7 @@ import {
   buildCreatorSignupReturnTo,
   connectedPlatformsFromPending,
   CREATOR_SIGNUP_DRAFT_STORAGE_KEY,
-  otherConnectablePlatform,
+  otherConnectablePlatforms,
   parseCreatorSignupDraft,
   primaryConnectedUsername,
   serializeCreatorSignupDraft,
@@ -74,6 +74,11 @@ import {
   type SignupAccountDraft,
 } from "@/lib/social/creatorSignupPrefill";
 import { isInstagramConnectEnabled } from "@/lib/social/instagramConnectEnabled";
+import { isYouTubeConnectEnabled } from "@/lib/social/youtubeConnectEnabled";
+import {
+  YouTubeConnectButton,
+  YouTubeConnectConsent,
+} from "@/components/social/YouTubeConnectButton";
 
 type Account = SignupAccountDraft;
 type Lang = "el" | "en";
@@ -95,204 +100,122 @@ const LANGUAGES = [
   { code: "tr", el: "Τουρκικά", en: "Turkish" }
 ];
 
-const t = {
-  el: {
-    headerTitle: "Γίνε μέλος του Influo",
-    headerDesc: "Συμπλήρωσε το προφίλ σου για να συνδεθείς με κορυφαία Brands.",
-    step1: "Βασικά Στοιχεία",
-    step2: "Κανάλια & Κοινό",
-    step3: "Portfolio & Insights",
-    nameLabel: "Ονοματεπώνυμο",
-    namePlace: "π.χ. Μαρία Παππά",
-    genderLabel: "Φύλο",
-    catLabel: "Κατηγορίες *",
-    catDesc: "Επιλέξτε μία ή περισσότερες κατηγορίες",
-    catGeneral: "Γενικά (όλες οι κατηγορίες)",
-    male: "Άνδρας",
-    female: "Γυναίκα",
-    ai: "AI (Artificial Intelligence)",
-    locationLabel: "Τοποθεσία",
-    locationPlace: "π.χ. Αθήνα, Ελλάδα",
-    birthDateLabel: "Ημερομηνία Γέννησης *",
-    birthDatePlace: "π.χ. 15/01/1995",
-    birthDateRequired: "Παρακαλώ συμπληρώστε την ημερομηνία γέννησής σας.",
-    birthDateInvalid: "Η ημερομηνία γέννησης δεν είναι έγκυρη.",
-    birthDateOutOfRange: "Η ημερομηνία γέννησης πρέπει να είναι μεταξύ 1930 και σήμερα.",
-    birthDateTooYoung: "Πρέπει να είσαι τουλάχιστον 15 ετών για να εγγραφείς στο Influo.",
-    emailLabel: "Email Επικοινωνίας",
-    passLabel: "Κωδικός (τουλάχιστον 6 χαρακτήρες)", 
-    passShow: "Εμφάνιση",
-    passHide: "Απόκρυψη",
-    bioLabel: "Σύντομο Βιογραφικό *",
-    bioPlace: "Πες μας λίγα λόγια για το στυλ σου...",
-    bioRequired: "Παρακαλώ συμπληρώστε το βιογραφικό σας.",
-    socialsTitle: "Τα Κανάλια σου",
-    socialsDesc: "Πρόσθεσε τα δίκτυα που είσαι ενεργός/ή και τους followers.",
-    platLabel: "Πλατφόρμα",
-    userLabel: "Username (χωρίς @) *",
-    userRequired: "Το username είναι υποχρεωτικό.",
-    socialsRequired: "Πρόσθεσε τουλάχιστον μία πλατφόρμα και συμπλήρωσε το username.",
-    follLabel: "Followers (π.χ. 15k)",
-    addAccount: "+ Προσθήκη Πλατφόρμας",
-    langsLabel: "Γλώσσες Επικοινωνίας",
-    langsDesc: "Επιλέξτε τις γλώσσες που μιλάτε",
-    photoLabel: "Φωτογραφία Προφίλ *",
-    photoRequired: "Η φωτογραφία προφίλ είναι υποχρεωτική.",
-    uploadBtn: "Ανέβασμα Φωτογραφίας",
-    insightsLabel: "Αποδεικτικά Insights (Screenshots)",
-    insightsDesc: "Ανέβασε screenshots από τα στατιστικά σου για επαλήθευση.",
-    insightsTip: "Συμπεριλάβετε οθόνες που δείχνουν το Κοινό (Φύλο/Ηλικία) και τα Views των τελευταίων 30 ημερών. Απαραίτητο για έγκριση.",
-    uploadInsightsBtn: "Ανέβασμα Screenshots",
-    videoLabel: "Video Highlights (Links)",
-    videoDesc: "Επικόλλησε links από TikTok, Reels ή YouTube. Μπορείτε επίσης να προσθέσετε links φωτογραφιών από δουλειές σας.",
-    videoProfileWarn: "Αυτό είναι link προφίλ, όχι video. Βάλε link από συγκεκριμένο reel/video/post.",
-    addVideo: "+ Προσθήκη Video Link / Φωτογραφίας",
-    pricingLabel: "Τιμές Ανά Υπηρεσία",
-    pricingDesc: "Αφήστε κενό για 'Ρώτησε'",
-    pricingStory: "Instagram Story (€)",
-    pricingPost: "Instagram Post (€)",
-    pricingReel: "Reel / TikTok (€)",
-    pricingFacebook: "Facebook Post (€)",
-    pricingYouTube: "YouTube Video (€)",
-    engageRateLabel: "Engagement Rate (%)", 
-    avgLikesLabel: "Μέσος Όρος Likes", 
-    aud_title: "Δηλώστε τα στοιχεία Κοινού",
-    aud_male: "Άνδρες (%)",
-    aud_female: "Γυναίκες (%)",
-    aud_age_group: "Κορυφαία Ηλικιακή Ομάδα",
-    aud_age_place: "Π.χ. 18-24",
-    aud_required: "Συμπλήρωσε την ηλικιακή ομάδα και το ποσοστό ανδρών/γυναικών, ή επίλεξε «Δεν έχω πρόσβαση».",
-    aud_find_title: "Πού τα βρίσκω;",
-    aud_no_access: "Δεν έχω πρόσβαση (προσωπικός λογαριασμός)",
-    aud_no_access_hint: "Στο δημόσιο προφίλ τα στοιχεία κοινού θα φαίνονται ως «;».",
-    next: "Επόμενο →",
-    back: "← Πίσω",
-    submit: "Ολοκλήρωση Εγγραφής",
-    loading: "Ανέβασμα Δεδομένων...",
-    successTitle: "Καλωσήρθες!",
-    successDesc:
-      "Ο λογαριασμός σου δημιουργήθηκε. Μην φύγεις όσο ανεβαίνουν τα αρχεία· μετά μπες στο dashboard. Το προφίλ σου θα ελεγχθεί.",
-    successUploading: "Ανέβασμα αρχείων σε εξέλιξη… Μην κλείσεις αυτή τη σελίδα.",
-    close: "Μετάβαση στο dashboard",
-    closeUploading: "Περίμενε να ολοκληρωθεί το ανέβασμα…",
-    socialSignupIg: "Εγγραφή με Instagram",
-    socialSignupTt: "Εγγραφή με TikTok",
-    socialSignupNote:
-      "Συμπληρώνουμε αυτόματα όνομα, φωτογραφία, bio και followers — και τα στατιστικά σου εμφανίζονται ως επαληθευμένα.",
-    socialSignupDivider: "ή συμπλήρωσε χειροκίνητα",
-    socialConnectedBanner: "Συνδέθηκες ως @{username} — συμπλήρωσε μόνο τα υπόλοιπα.",
-    socialDisconnect: "Αποσύνδεση",
-    socialConnectAlsoIg: "Σύνδεσε και Instagram",
-    socialConnectAlsoTt: "Σύνδεσε και TikTok",
-    socialOauthConnected: "✓ Συνδεδεμένο",
-    socialRetry: "Δοκίμασε ξανά",
-    socialContinueManual: "Συνέχισε χωρίς σύνδεση",
-    socialStarting: "Σύνδεση…",
-    insightsOptional: "προαιρετικό",
-    insightsOptionalTip:
-      "Μπορείς να ανεβάσεις screenshots στατιστικών (προαιρετικό). Τα δημογραφικά τα συμπληρώνεις παρακάτω.",
-    audienceFromInstagram:
-      "Τα δημογραφικά του κοινού σου έρχονται απευθείας από το Instagram.",
-  },
+const SIGNUP_COPY = {
+  headerTitle: { el: "Γίνε μέλος του Influo", en: "Join Influo" },
+  headerDesc: { el: "Συμπλήρωσε το προφίλ σου για να συνδεθείς με κορυφαία Brands.", en: "Complete your profile to get matched with brands." },
+  step1: { el: "Βασικά Στοιχεία", en: "Basic Info" },
+  step2: { el: "Κανάλια & Κοινό", en: "Channels & Audience" },
+  step3: { el: "Portfolio & Insights", en: "Portfolio & Insights" },
+  nameLabel: { el: "Ονοματεπώνυμο", en: "Full Name" },
+  namePlace: { el: "π.χ. Μαρία Παππά", en: "e.g. Maria Pappa" },
+  genderLabel: { el: "Φύλο", en: "Gender" },
+  catLabel: { el: "Κατηγορίες *", en: "Categories *" },
+  catDesc: { el: "Επιλέξτε μία ή περισσότερες κατηγορίες", en: "Select one or more categories" },
+  catGeneral: { el: "Γενικά (όλες οι κατηγορίες)", en: "General (all categories)" },
+  male: { el: "Άνδρας", en: "Male" },
+  female: { el: "Γυναίκα", en: "Female" },
+  ai: { el: "AI (Artificial Intelligence)", en: "AI (Artificial Intelligence)" },
+  locationLabel: { el: "Τοποθεσία", en: "Location" },
+  locationPlace: { el: "π.χ. Αθήνα, Ελλάδα", en: "e.g. Athens, Greece" },
+  birthDateLabel: { el: "Ημερομηνία Γέννησης *", en: "Date of Birth *" },
+  birthDatePlace: { el: "π.χ. 15/01/1995", en: "e.g. 15/01/1995" },
+  birthDateRequired: { el: "Παρακαλώ συμπληρώστε την ημερομηνία γέννησής σας.", en: "Please enter your date of birth." },
+  birthDateInvalid: { el: "Η ημερομηνία γέννησης δεν είναι έγκυρη.", en: "The date of birth is not valid." },
+  birthDateOutOfRange: { el: "Η ημερομηνία γέννησης πρέπει να είναι μεταξύ 1930 και σήμερα.", en: "Date of birth must be between 1930 and today." },
+  birthDateTooYoung: { el: "Πρέπει να είσαι τουλάχιστον 15 ετών για να εγγραφείς στο Influo.", en: "You must be at least 15 years old to sign up to Influo." },
+  emailLabel: { el: "Email Επικοινωνίας", en: "Contact Email" },
+  passLabel: { el: "Κωδικός (τουλάχιστον 6 χαρακτήρες)", en: "Password (min 6 characters)" },
+  passShow: { el: "Εμφάνιση", en: "Show" },
+  passHide: { el: "Απόκρυψη", en: "Hide" },
+  bioLabel: { el: "Σύντομο Βιογραφικό *", en: "Short Bio *" },
+  bioPlace: { el: "Πες μας λίγα λόγια για το στυλ σου...", en: "Tell brands about your style..." },
+  bioRequired: { el: "Παρακαλώ συμπληρώστε το βιογραφικό σας.", en: "Please fill in your biography." },
+  socialsTitle: { el: "Τα Κανάλια σου", en: "Your Channels" },
+  socialsDesc: { el: "Πρόσθεσε τα δίκτυα που είσαι ενεργός/ή και τους followers.", en: "Add your active networks and follower counts." },
+  platLabel: { el: "Πλατφόρμα", en: "Platform" },
+  userLabel: { el: "Username (χωρίς @) *", en: "Username (no @) *" },
+  userRequired: { el: "Το username είναι υποχρεωτικό.", en: "Username is required." },
+  socialsRequired: { el: "Πρόσθεσε τουλάχιστον μία πλατφόρμα και συμπλήρωσε το username.", en: "Add at least one platform and fill in the username." },
+  follLabel: { el: "Followers (π.χ. 15k)", en: "Followers (e.g. 15k)" },
+  addAccount: { el: "+ Προσθήκη Πλατφόρμας", en: "+ Add Platform" },
+  langsLabel: { el: "Γλώσσες Επικοινωνίας", en: "Γλώσσες Επικοινωνίας" },
+  langsDesc: { el: "Επιλέξτε τις γλώσσες που μιλάτε", en: "Επιλέξτε τις γλώσσες που μιλάτε" },
+  photoLabel: { el: "Φωτογραφία Προφίλ *", en: "Profile Photo *" },
+  photoRequired: { el: "Η φωτογραφία προφίλ είναι υποχρεωτική.", en: "Profile photo is required." },
+  uploadBtn: { el: "Ανέβασμα Φωτογραφίας", en: "Upload Photo" },
+  insightsLabel: { el: "Αποδεικτικά Insights (Screenshots)", en: "Insights Proof (Screenshots)" },
+  insightsDesc: { el: "Ανέβασε screenshots από τα στατιστικά σου για επαλήθευση.", en: "Upload screenshots of your stats for verification." },
+  insightsTip: { el: "Συμπεριλάβετε οθόνες που δείχνουν το Κοινό (Φύλο/Ηλικία) και τα Views των τελευταίων 30 ημερών. Απαραίτητο για έγκριση.", en: "Please include screenshots showing Audience Demographics (Age/Gender) and Views for the last 30 days. Required for approval." },
+  uploadInsightsBtn: { el: "Ανέβασμα Screenshots", en: "Upload Screenshots" },
+  videoLabel: { el: "Video Highlights (Links)", en: "Best Video Highlights (Links)" },
+  videoDesc: { el: "Επικόλλησε links από TikTok, Reels ή YouTube. Μπορείτε επίσης να προσθέσετε links φωτογραφιών από δουλειές σας.", en: "Paste links from TikTok, Reels, or YouTube. You can also add photo links from your work." },
+  videoProfileWarn: { el: "Αυτό είναι link προφίλ, όχι video. Βάλε link από συγκεκριμένο reel/video/post.", en: "This is a profile link, not a video. Paste a link to a specific reel/video/post." },
+  addVideo: { el: "+ Προσθήκη Video Link / Φωτογραφίας", en: "+ Add Video Link / Photo" },
+  pricingLabel: { el: "Τιμές Ανά Υπηρεσία", en: "Pricing Per Service" },
+  pricingDesc: { el: "Αφήστε κενό για 'Ρώτησε'", en: "Leave empty for 'Ask'" },
+  pricingStory: { el: "Instagram Story (€)", en: "Instagram Story (€)" },
+  pricingPost: { el: "Instagram Post (€)", en: "Instagram Post (€)" },
+  pricingReel: { el: "Reel / TikTok (€)", en: "Reel / TikTok (€)" },
+  pricingFacebook: { el: "Facebook Post (€)", en: "Facebook Post (€)" },
+  pricingYouTube: { el: "YouTube Video (€)", en: "YouTube Video (€)" },
+  engageRateLabel: { el: "Engagement Rate (%)", en: "Engagement Rate (%)" },
+  avgLikesLabel: { el: "Μέσος Όρος Likes", en: "Avg Likes/Views" },
+  aud_title: { el: "Δηλώστε τα στοιχεία Κοινού", en: "Declare Audience Demographics" },
+  aud_male: { el: "Άνδρες (%)", en: "Male (%)" },
+  aud_female: { el: "Γυναίκες (%)", en: "Female (%)" },
+  aud_age_group: { el: "Κορυφαία Ηλικιακή Ομάδα", en: "Top Age Group" },
+  aud_age_place: { el: "Π.χ. 18-24", en: "E.g. 18-24" },
+  aud_required: { el: "Συμπλήρωσε την ηλικιακή ομάδα και το ποσοστό ανδρών/γυναικών, ή επίλεξε «Δεν έχω πρόσβαση».", en: "Fill in the top age group and the male/female split, or choose “I don’t have access”." },
+  aud_find_title: { el: "Πού τα βρίσκω;", en: "Where do I find this?" },
+  aud_no_access: { el: "Δεν έχω πρόσβαση (προσωπικός λογαριασμός)", en: "I don’t have access (personal account)" },
+  aud_no_access_hint: { el: "Στο δημόσιο προφίλ τα στοιχεία κοινού θα φαίνονται ως «;».", en: "Public profiles will show “?” for audience stats." },
+  next: { el: "Επόμενο →", en: "Next →" },
+  back: { el: "← Πίσω", en: "← Back" },
+  submit: { el: "Ολοκλήρωση Εγγραφής", en: "Complete Signup" },
+  loading: { el: "Ανέβασμα Δεδομένων...", en: "Uploading Data..." },
+  successTitle: { el: "Καλωσήρθες!", en: "Welcome aboard!" },
+  successDesc: { el: "Ο λογαριασμός σου δημιουργήθηκε. Μην φύγεις όσο ανεβαίνουν τα αρχεία· μετά μπες στο dashboard. Το προφίλ σου θα ελεγχθεί.", en: "Your account has been created. Stay on this page while your files upload, then go to your dashboard. Your profile will be reviewed." },
+  successUploading: { el: "Ανέβασμα αρχείων σε εξέλιξη… Μην κλείσεις αυτή τη σελίδα.", en: "Uploading files… Please stay on this page." },
+  close: { el: "Μετάβαση στο dashboard", en: "Go to dashboard" },
+  closeUploading: { el: "Περίμενε να ολοκληρωθεί το ανέβασμα…", en: "Wait for the upload to finish…" },
+  socialSignupIg: { el: "Εγγραφή με Instagram", en: "Sign up with Instagram" },
+  socialSignupTt: { el: "Εγγραφή με TikTok", en: "Sign up with TikTok" },
+  socialSignupYt: { el: "Εγγραφή με YouTube", en: "Sign up with YouTube" },
+  socialSignupNote: { el: "Συμπληρώνουμε αυτόματα όνομα, φωτογραφία, bio και followers — και τα στατιστικά σου εμφανίζονται ως επαληθευμένα.", en: "We autofill your name, photo, bio and followers — and your stats show as verified." },
+  socialSignupDivider: { el: "ή συμπλήρωσε χειροκίνητα", en: "or fill in manually" },
+  socialConnectedBanner: { el: "Συνδέθηκες ως @{username} — συμπλήρωσε μόνο τα υπόλοιπα.", en: "Connected as @{username} — just complete the rest." },
+  socialDisconnect: { el: "Αποσύνδεση", en: "Disconnect" },
+  socialConnectAlsoIg: { el: "Σύνδεσε και Instagram", en: "Also connect Instagram" },
+  socialConnectAlsoTt: { el: "Σύνδεσε και TikTok", en: "Also connect TikTok" },
+  socialConnectAlsoYt: { el: "Σύνδεσε και YouTube", en: "Also connect YouTube" },
+  socialOauthConnected: { el: "✓ Συνδεδεμένο", en: "✓ Connected" },
+  socialRetry: { el: "Δοκίμασε ξανά", en: "Try again" },
+  socialContinueManual: { el: "Συνέχισε χωρίς σύνδεση", en: "Continue without connecting" },
+  socialStarting: { el: "Σύνδεση…", en: "Connecting…" },
+  insightsOptional: { el: "προαιρετικό", en: "optional" },
+  insightsOptionalTip: { el: "Μπορείς να ανεβάσεις screenshots στατιστικών (προαιρετικό). Τα δημογραφικά τα συμπληρώνεις παρακάτω.", en: "You can upload stats screenshots (optional). Fill in audience demographics below." },
+  audienceFromInstagram: { el: "Τα δημογραφικά του κοινού σου έρχονται απευθείας από το Instagram.", en: "Your audience demographics come directly from Instagram." },
+} as const;
 
-  en: {
-    headerTitle: "Join Influo",
-    headerDesc: "Complete your profile to get matched with brands.",
-    step1: "Basic Info",
-    step2: "Channels & Audience",
-    step3: "Portfolio & Insights",
-    nameLabel: "Full Name",
-    namePlace: "e.g. Maria Pappa",
-    genderLabel: "Gender",
-    catLabel: "Categories *",
-    catDesc: "Select one or more categories",
-    catGeneral: "General (all categories)",
-    male: "Male",
-    female: "Female",
-    ai: "AI (Artificial Intelligence)",
-    locationLabel: "Location",
-    locationPlace: "e.g. Athens, Greece",
-    birthDateLabel: "Date of Birth *",
-    birthDatePlace: "e.g. 15/01/1995",
-    birthDateRequired: "Please enter your date of birth.",
-    birthDateInvalid: "The date of birth is not valid.",
-    birthDateOutOfRange: "Date of birth must be between 1930 and today.",
-    birthDateTooYoung: "You must be at least 15 years old to sign up to Influo.",
-    emailLabel: "Contact Email",
-    passLabel: "Password (min 6 characters)", 
-    passShow: "Show",
-    passHide: "Hide",
-    bioLabel: "Short Bio *",
-    bioPlace: "Tell brands about your style...",
-    bioRequired: "Please fill in your biography.",
-    socialsTitle: "Your Channels",
-    socialsDesc: "Add your active networks and follower counts.",
-    platLabel: "Platform",
-    userLabel: "Username (no @) *",
-    userRequired: "Username is required.",
-    socialsRequired: "Add at least one platform and fill in the username.",
-    follLabel: "Followers (e.g. 15k)",
-    addAccount: "+ Add Platform",
-    langsLabel: "Γλώσσες Επικοινωνίας",
-    langsDesc: "Επιλέξτε τις γλώσσες που μιλάτε",
-    photoLabel: "Profile Photo *",
-    photoRequired: "Profile photo is required.",
-    uploadBtn: "Upload Photo",
-    insightsLabel: "Insights Proof (Screenshots)",
-    insightsDesc: "Upload screenshots of your stats for verification.",
-    insightsTip: "Please include screenshots showing Audience Demographics (Age/Gender) and Views for the last 30 days. Required for approval.",
-    uploadInsightsBtn: "Upload Screenshots",
-    videoLabel: "Best Video Highlights (Links)",
-    videoDesc: "Paste links from TikTok, Reels, or YouTube. You can also add photo links from your work.",
-    videoProfileWarn: "This is a profile link, not a video. Paste a link to a specific reel/video/post.",
-    addVideo: "+ Add Video Link / Photo",
-    pricingLabel: "Pricing Per Service",
-    pricingDesc: "Leave empty for 'Ask'",
-    pricingStory: "Instagram Story (€)",
-    pricingPost: "Instagram Post (€)",
-    pricingReel: "Reel / TikTok (€)",
-    pricingFacebook: "Facebook Post (€)",
-    pricingYouTube: "YouTube Video (€)",
-    engageRateLabel: "Engagement Rate (%)", 
-    avgLikesLabel: "Avg Likes/Views", 
-    aud_title: "Declare Audience Demographics",
-    aud_male: "Male (%)",
-    aud_female: "Female (%)",
-    aud_age_group: "Top Age Group",
-    aud_age_place: "E.g. 18-24",
-    aud_required: "Fill in the top age group and the male/female split, or choose “I don’t have access”.",
-    aud_find_title: "Where do I find this?",
-    aud_no_access: "I don’t have access (personal account)",
-    aud_no_access_hint: "Public profiles will show “?” for audience stats.",
-    next: "Next →",
-    back: "← Back",
-    submit: "Complete Signup",
-    loading: "Uploading Data...",
-    successTitle: "Welcome aboard!",
-    successDesc:
-      "Your account has been created. Stay on this page while your files upload, then go to your dashboard. Your profile will be reviewed.",
-    successUploading: "Uploading files… Please stay on this page.",
-    close: "Go to dashboard",
-    closeUploading: "Wait for the upload to finish…",
-    socialSignupIg: "Sign up with Instagram",
-    socialSignupTt: "Sign up with TikTok",
-    socialSignupNote:
-      "We autofill your name, photo, bio and followers — and your stats show as verified.",
-    socialSignupDivider: "or fill in manually",
-    socialConnectedBanner: "Connected as @{username} — just complete the rest.",
-    socialDisconnect: "Disconnect",
-    socialConnectAlsoIg: "Also connect Instagram",
-    socialConnectAlsoTt: "Also connect TikTok",
-    socialOauthConnected: "✓ Connected",
-    socialRetry: "Try again",
-    socialContinueManual: "Continue without connecting",
-    socialStarting: "Connecting…",
-    insightsOptional: "optional",
-    insightsOptionalTip:
-      "You can upload stats screenshots (optional). Fill in audience demographics below.",
-    audienceFromInstagram: "Your audience demographics come directly from Instagram.",
+type SignupCopyKey = keyof typeof SIGNUP_COPY;
+type SignupTxt = { [K in SignupCopyKey]: string };
+
+function buildSignupTxt(lang: Lang): SignupTxt {
+  const out = {} as SignupTxt;
+  for (const key of Object.keys(SIGNUP_COPY) as SignupCopyKey[]) {
+    out[key] = SIGNUP_COPY[key][lang];
   }
-};
+  return out;
+}
+
+function alsoConnectLabel(
+  platform: CreatorSocialPlatform,
+  txt: SignupTxt
+): string {
+  if (platform === "instagram") return txt.socialConnectAlsoIg;
+  if (platform === "youtube") return txt.socialConnectAlsoYt;
+  return txt.socialConnectAlsoTt;
+}
 
 export default function InfluencerSignupForm({
   onByteTransferChange,
@@ -377,6 +300,7 @@ export default function InfluencerSignupForm({
   const [pendingPrefill, setPendingPrefill] = useState<{
     instagram?: CreatorSocialPrefill | null;
     tiktok?: CreatorSocialPrefill | null;
+    youtube?: CreatorSocialPrefill | null;
   }>({});
   const [socialConnectError, setSocialConnectError] = useState<{
     platform: CreatorSocialPlatform;
@@ -386,12 +310,14 @@ export default function InfluencerSignupForm({
   const socialBootstrapDone = useRef(false);
 
   const igConnectEnabled = isInstagramConnectEnabled();
+  const ytConnectEnabled = isYouTubeConnectEnabled();
   const connectedSocialPlatforms = connectedPlatformsFromPending(pendingPrefill);
   const insightsAudienceMode = signupInsightsAudienceMode(pendingPrefill, {
     accounts,
   });
-  const otherPlatformToConnect = otherConnectablePlatform(connectedSocialPlatforms, {
+  const otherPlatformsToConnect = otherConnectablePlatforms(connectedSocialPlatforms, {
     instagramConnectEnabled: igConnectEnabled,
+    youtubeConnectEnabled: ytConnectEnabled,
   });
   const primarySocial = primaryConnectedUsername(pendingPrefill);
   const showSocialSignupButtons =
@@ -456,6 +382,7 @@ export default function InfluencerSignupForm({
 
   const startCreatorSignupOauth = async (platform: CreatorSocialPlatform) => {
     if (platform === "instagram" && !isInstagramConnectEnabled()) return;
+    if (platform === "youtube" && !isYouTubeConnectEnabled()) return;
     setSocialActionPlatform(platform);
     setMessage("");
     try {
@@ -582,6 +509,7 @@ export default function InfluencerSignupForm({
       let pending: {
         instagram?: CreatorSocialPrefill | null;
         tiktok?: CreatorSocialPrefill | null;
+        youtube?: CreatorSocialPrefill | null;
       } = {};
       try {
         const res = await fetch("/api/social/pending", { credentials: "same-origin" });
@@ -590,13 +518,14 @@ export default function InfluencerSignupForm({
           pending = (data?.pending && typeof data.pending === "object" ? data.pending : {}) as {
             instagram?: CreatorSocialPrefill | null;
             tiktok?: CreatorSocialPrefill | null;
+            youtube?: CreatorSocialPrefill | null;
           };
         }
       } catch (err) {
         console.error("[Signup] pending prefill load failed", err);
       }
 
-      if (pending.instagram?.username || pending.tiktok?.username) {
+      if (pending.instagram?.username || pending.tiktok?.username || pending.youtube?.username) {
         const applied = applyAllCreatorSignupPrefills(
           {
             displayName: nextDisplayName,
@@ -608,7 +537,10 @@ export default function InfluencerSignupForm({
             accounts: nextAccounts,
           },
           pending,
-          { instagramConnectEnabled: isInstagramConnectEnabled() }
+          {
+            instagramConnectEnabled: isInstagramConnectEnabled(),
+            youtubeConnectEnabled: isYouTubeConnectEnabled(),
+          }
         );
         setPendingPrefill(pending);
         setDisplayName(applied.displayName);
@@ -623,11 +555,10 @@ export default function InfluencerSignupForm({
           setSocialConnectError(null);
         }
 
-        const avatarPlatform: CreatorSocialPlatform | null = pending.instagram?.avatarUrl
-          ? "instagram"
-          : pending.tiktok?.avatarUrl
-            ? "tiktok"
-            : null;
+        let avatarPlatform: CreatorSocialPlatform | null = null;
+        if (pending.instagram?.avatarUrl) avatarPlatform = "instagram";
+        else if (pending.tiktok?.avatarUrl) avatarPlatform = "tiktok";
+        else if (pending.youtube?.avatarUrl) avatarPlatform = "youtube";
         if (avatarPlatform) {
           await fetchPendingAvatarAsFile(avatarPlatform);
         }
@@ -1388,7 +1319,7 @@ export default function InfluencerSignupForm({
   };
 
   // UI Helpers
-  const txt = t[lang]; 
+  const txt = buildSignupTxt(lang); 
   const inputClass = "w-full px-3.5 py-3 !bg-white !text-slate-900 border border-slate-300 rounded-lg focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900 outline-none transition-colors placeholder:text-slate-400";
   const labelClass = "mb-1.5 block text-sm font-medium text-slate-800";
 
@@ -1452,7 +1383,7 @@ export default function InfluencerSignupForm({
                 {showSocialSignupButtons ? (
                   <div className="space-y-3">
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-{igConnectEnabled ? (
+                      {igConnectEnabled ? (
                       <button
                         type="button"
                         disabled={socialActionPlatform != null}
@@ -1470,8 +1401,21 @@ export default function InfluencerSignupForm({
                       >
                         {socialActionPlatform === "tiktok" ? txt.socialStarting : txt.socialSignupTt}
                       </button>
+                      <YouTubeConnectButton
+                        disabled={socialActionPlatform != null}
+                        onClick={() => void startCreatorSignupOauth("youtube")}
+                        label={
+                          socialActionPlatform === "youtube"
+                            ? txt.socialStarting
+                            : txt.socialSignupYt
+                        }
+                      />
                     </div>
                     <p className="text-xs leading-relaxed text-slate-600 sm:text-sm">{txt.socialSignupNote}</p>
+                    <YouTubeConnectConsent
+                      lang={lang}
+                      className="text-xs leading-relaxed text-slate-500"
+                    />
                     <div className="flex items-center gap-3 pt-1">
                       <span className="h-px flex-1 bg-slate-200" />
                       <span className="text-xs font-medium uppercase tracking-wide text-slate-500">
@@ -1488,18 +1432,17 @@ export default function InfluencerSignupForm({
                       {txt.socialConnectedBanner.replace("@{username}", `@${primarySocial.username}`)}
                     </p>
                     <div className="mt-2 flex flex-wrap items-center gap-3">
-                      {otherPlatformToConnect ? (
+                      {otherPlatformsToConnect.map((platform) => (
                         <button
+                          key={platform}
                           type="button"
                           disabled={socialActionPlatform != null}
-                          onClick={() => void startCreatorSignupOauth(otherPlatformToConnect)}
+                          onClick={() => void startCreatorSignupOauth(platform)}
                           className="inline-flex min-h-10 items-center justify-center rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
                         >
-                          {otherPlatformToConnect === "instagram"
-                            ? txt.socialConnectAlsoIg
-                            : txt.socialConnectAlsoTt}
+                          {alsoConnectLabel(platform, txt)}
                         </button>
-                      ) : null}
+                      ))}
                       <button
                         type="button"
                         onClick={() => void disconnectPendingSocial()}
@@ -1508,6 +1451,12 @@ export default function InfluencerSignupForm({
                         {txt.socialDisconnect}
                       </button>
                     </div>
+                    {otherPlatformsToConnect.includes("youtube") ? (
+                      <YouTubeConnectConsent
+                        lang={lang}
+                        className="mt-2 text-xs leading-relaxed text-emerald-900/80"
+                      />
+                    ) : null}
                   </div>
                 ) : null}
                 
@@ -1632,17 +1581,20 @@ export default function InfluencerSignupForm({
                         <p className="text-xs text-gray-500 mb-3">{txt.socialsDesc}</p>
                     </div>
 
-                    {otherPlatformToConnect ? (
-                      <button
-                        type="button"
-                        disabled={socialActionPlatform != null}
-                        onClick={() => void startCreatorSignupOauth(otherPlatformToConnect)}
-                        className="inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-900 hover:bg-slate-50 disabled:opacity-60 sm:w-auto"
-                      >
-                        {otherPlatformToConnect === "instagram"
-                          ? txt.socialConnectAlsoIg
-                          : txt.socialConnectAlsoTt}
-                      </button>
+                    {otherPlatformsToConnect.length ? (
+                      <div className="flex flex-wrap gap-2">
+                        {otherPlatformsToConnect.map((platform) => (
+                          <button
+                            key={platform}
+                            type="button"
+                            disabled={socialActionPlatform != null}
+                            onClick={() => void startCreatorSignupOauth(platform)}
+                            className="inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-900 hover:bg-slate-50 disabled:opacity-60 sm:w-auto"
+                          >
+                            {alsoConnectLabel(platform, txt)}
+                          </button>
+                        ))}
+                      </div>
                     ) : null}
                     
                     {accounts.map((acc, i) => {

@@ -53,14 +53,15 @@ export async function findActiveLinksByPlatformAccount(opts: {
 
   const openId = (opts.platformUserId || "").trim();
   if (!openId) return [];
+  const platform = opts.platform === "youtube" ? "youtube" : "tiktok";
   const { data, error } = await admin
     .from("social_connections")
     .select("influencer_id, is_active")
-    .eq("platform", "tiktok")
+    .eq("platform", platform)
     .eq("platform_user_id", openId)
     .eq("is_active", true);
   if (error) {
-    console.error("[creator-oauth] already_linked tt lookup failed", error.message);
+    console.error(`[creator-oauth] already_linked ${platform} lookup failed`, error.message);
     return [];
   }
   return (data || []) as { influencer_id: string; is_active: boolean | null }[];
@@ -113,11 +114,13 @@ export async function upsertCreatorSocialConnection(
     row.refresh_token_expires_at = null;
     row.granted_scopes = null;
   } else {
+    // TikTok + YouTube: platform_user_id + refresh token lifecycle.
     row.platform_user_id = input.platformUserId || null;
     row.ig_user_id = null;
     row.client_business_id = null;
     row.config_id = null;
-    row.graph_version = input.graphVersion ?? "v2";
+    row.graph_version =
+      input.graphVersion ?? (input.platform === "youtube" ? "v3" : "v2");
     row.encrypted_refresh_token = encryptedRefresh;
     row.refresh_token_expires_at = input.refreshTokenExpiresAt ?? null;
     row.granted_scopes =

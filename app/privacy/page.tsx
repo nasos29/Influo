@@ -5,6 +5,7 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import SiteHeader from '@/components/SiteHeader';
+import SocialConnectPrivacySection from '@/components/legal/SocialConnectPrivacySection';
 import { getStoredLanguage } from '@/lib/language';
 import { LEGAL_LAST_UPDATED } from '@/lib/legalDates';
 
@@ -223,6 +224,8 @@ export default function PrivacyPage() {
             <h2 className="text-2xl font-bold text-slate-900 mb-4">{txt.section10_title}</h2>
             <p className="text-slate-700 leading-relaxed">{txt.section10_text}</p>
           </section>
+
+          <SocialConnectPrivacySection lang={lang} />
         </div>
 
         <div className="mt-12 pt-8 border-t border-slate-200">

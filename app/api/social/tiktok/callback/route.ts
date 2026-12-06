@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isAdminUser, supabaseService } from "@/lib/apiAuth";
 import {
-  consumeCreatorOAuthNonce,
   handleCreatorTikTokCallback,
   redirectCreatorByPurpose,
+  runCreatorPurposeOAuthCallback,
 } from "@/lib/social/creatorCallback";
 import { isCreatorOAuthPurpose, siteOrigin } from "@/lib/social/creatorOAuth";
 import {
@@ -95,15 +95,15 @@ export async function GET(request: NextRequest) {
 
   // --- Creator purposes ---
   if (isCreatorOAuthPurpose(parsed.purpose)) {
-    const nonceResult = await consumeCreatorOAuthNonce({
+    return runCreatorPurposeOAuthCallback({
+      code,
       parsed,
       table: "tiktok_oauth_used_nonces",
       onDbFailure: "refuse",
+      onNonceFailure: () =>
+        redirectByPurpose(parsed, { social: "error", reason: "failed" }),
+      handleCreator: handleCreatorTikTokCallback,
     });
-    if (nonceResult === "replay" || nonceResult === "store_unavailable") {
-      return redirectByPurpose(parsed, { social: "error", reason: "failed" });
-    }
-    return handleCreatorTikTokCallback({ code, parsed });
   }
 
   // --- Admin purpose (unchanged) ---

@@ -68,16 +68,17 @@ export async function GET(request: Request) {
     .from("social_connections")
     .select("platform, username, token_expires_at, last_synced_at, last_error, is_active")
     .eq("influencer_id", inf.id)
-    .in("platform", ["instagram", "tiktok"]);
+    .in("platform", ["instagram", "tiktok", "youtube"]);
 
   const byPlatform: Record<CreatorSocialPlatform, PlatformStatus> = {
     instagram: emptyStatus(),
     tiktok: emptyStatus(),
+    youtube: emptyStatus(),
   };
 
   for (const row of rows || []) {
     const p = String(row.platform || "").toLowerCase();
-    if (p === "instagram" || p === "tiktok") {
+    if (p === "instagram" || p === "tiktok" || p === "youtube") {
       byPlatform[p] = rowToStatus(row);
     }
   }

@@ -203,3 +203,97 @@ export function summarizeFollowerDemographics(
     topAge,
   };
 }
+
+/** Map YouTube Analytics ageGroup dimension (e.g. age18-24, age65-) → Influo age range. */
+export function mapYouTubeAgeGroup(raw: string | null | undefined): string | null {
+  const s = String(raw || "")
+    .trim()
+    .toLowerCase()
+    .replace(/^age/, "");
+  if (!s) return null;
+  if (s.endsWith("-") || s.endsWith("+")) {
+    const n = Number(s.replace(/[-+]$/, ""));
+    if (!Number.isInteger(n) || n < 13 || n > 80) return null;
+    const label = `${n}+`;
+    return isValidAgeRange(label) ? label : null;
+  }
+  const m = /^(\d{1,2})-(\d{1,2})$/.exec(s);
+  if (!m) return null;
+  const label = `${m[1]}-${m[2]}`;
+  return isValidAgeRange(label) ? label : null;
+}
+
+export type YouTubeAnalyticsPercentRow = {
+  dimensions: string[];
+  viewerPercentage: number;
+};
+
+/**
+ * Map YouTube Analytics ageGroup,gender rows (viewerPercentage) into Influo audience shape.
+ * Male/female only (genderUserSpecified / genderUnknown ignored). Returns null when incomplete.
+ */
+function viewerPercentageOrNaN(value: unknown): number {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  return Number.NaN;
+}
+
+function accumulateYouTubeAgeGenderRow(
+  row: YouTubeAnalyticsPercentRow,
+  totals: { male: number; female: number; ageTotals: Map<string, number> }
+): void {
+  const pct = viewerPercentageOrNaN(row.viewerPercentage);
+  if (!Number.isFinite(pct) || pct < 0) return;
+  const dims = Array.isArray(row.dimensions) ? row.dimensions : [];
+  // Expect [ageGroup, gender] from dimensions=ageGroup,gender
+  const age = mapYouTubeAgeGroup(String(dims[0] ?? ""));
+  const g = normalizeGenderKey(String(dims[1] ?? ""));
+  if (g === "male") totals.male += pct;
+  else if (g === "female") totals.female += pct;
+  if (age && (g === "male" || g === "female")) {
+    totals.ageTotals.set(age, (totals.ageTotals.get(age) || 0) + pct);
+  }
+}
+
+function topAgeFromTotals(ageTotals: Map<string, number>): string | null {
+  let bestAge: string | null = null;
+  let bestPct = -1;
+  for (const [age, pct] of ageTotals) {
+    if (pct > bestPct) {
+      bestPct = pct;
+      bestAge = age;
+    }
+  }
+  if (!bestAge || !isValidAgeRange(bestAge)) return null;
+  return bestAge;
+}
+
+function clampMalePercent(male: number, genderTotal: number): number {
+  let malePercent = Math.round((male / genderTotal) * 100);
+  if (malePercent < 0) malePercent = 0;
+  if (malePercent > 100) malePercent = 100;
+  return malePercent;
+}
+
+export function summarizeYouTubeAudienceDemographics(
+  ageGenderRows: YouTubeAnalyticsPercentRow[] | null | undefined
+): AudienceDemographicsSummary | null {
+  if (!Array.isArray(ageGenderRows) || ageGenderRows.length === 0) return null;
+
+  const totals = { male: 0, female: 0, ageTotals: new Map<string, number>() };
+  for (const row of ageGenderRows) {
+    accumulateYouTubeAgeGenderRow(row, totals);
+  }
+
+  const genderTotal = totals.male + totals.female;
+  if (genderTotal <= 0) return null;
+
+  const bestAge = topAgeFromTotals(totals.ageTotals);
+  if (!bestAge) return null;
+
+  const malePercent = clampMalePercent(totals.male, genderTotal);
+  return {
+    malePercent,
+    femalePercent: 100 - malePercent,
+    topAge: bestAge,
+  };
+}

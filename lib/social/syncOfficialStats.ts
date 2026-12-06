@@ -1,5 +1,5 @@
 /**
- * Sync official Instagram/TikTok API stats into influencers.accounts.
+ * Sync official Instagram/TikTok/YouTube API stats into influencers.accounts.
  * Never calls Gemini. Never logs tokens.
  */
 
@@ -9,7 +9,10 @@ import { enqueueTopPostsAndRunWorker } from "@/lib/enqueueCreatorMediaJobs";
 import { insertFollowerSnapshot, totalFollowersFromAccounts } from "@/lib/parseFollowers";
 import { revalidatePublicProfileById } from "@/lib/revalidatePublicProfile";
 import { normalizeAccountUsername } from "@/lib/normalizeAccountUsername";
-import type { CreatorSocialPlatform } from "@/lib/social/creatorOAuth";
+import {
+  creatorPlatformLabel,
+  type CreatorSocialPlatform,
+} from "@/lib/social/creatorOAuth";
 import {
   getValidCreatorAccessToken,
   type CreatorConnectionTokenRow,
@@ -17,9 +20,14 @@ import {
 import {
   fetchInstagramOfficialStats,
   fetchTikTokOfficialStats,
+  fetchYouTubeOfficialStats,
   type OfficialStatsResult,
 } from "@/lib/social/officialStats";
 import type { TopPost } from "@/lib/topPosts";
+
+function platformDisplayLabel(platform: CreatorSocialPlatform): string {
+  return creatorPlatformLabel(platform);
+}
 
 const PENALTY_FIELDS: PenaltyPercentField[] = [
   "fake_follower_percent",
@@ -120,7 +128,7 @@ function applyOfficialToAccount(
   const next: AccountEntry = {
     ...existing,
     ...scrapeFlags,
-    platform: existing?.platform || (platform === "instagram" ? "Instagram" : "TikTok"),
+    platform: existing?.platform || platformDisplayLabel(platform),
     username,
     followers: flagged.followers,
     engagement_rate: flagged.engagement_rate,
@@ -163,6 +171,84 @@ async function updateConnectionSyncMeta(
   if (error) {
     console.error("[syncOfficialStats] connection meta update failed", error.message);
   }
+}
+
+async function fetchOfficialStatsForPlatform(
+  platform: CreatorSocialPlatform,
+  raw: ConnectionRow,
+  accessToken: string
+): Promise<
+  | { ok: true; stats: OfficialStatsResult }
+  | { ok: false; error: string }
+  | { ok: false; skip: true; reason: string }
+> {
+  if (platform === "instagram") {
+    const igUserId = String(raw.ig_user_id || "").trim();
+    if (!igUserId) return { ok: false, skip: true, reason: "missing_ig_user_id" };
+    return fetchInstagramOfficialStats({
+      igUserId,
+      accessToken,
+      configId: raw.config_id,
+    });
+  }
+  if (platform === "youtube") {
+    return fetchYouTubeOfficialStats({
+      accessToken,
+      username: raw.username,
+    });
+  }
+  return fetchTikTokOfficialStats({
+    accessToken,
+    username: raw.username,
+  });
+}
+
+type ConnectionSyncOutcome =
+  | { kind: "unsupported"; platform: string }
+  | { kind: "skipped"; platform: CreatorSocialPlatform; reason: string }
+  | { kind: "error"; platform: CreatorSocialPlatform; error: string }
+  | {
+      kind: "synced";
+      platform: CreatorSocialPlatform;
+      stats: OfficialStatsResult;
+    };
+
+async function syncOneOfficialConnection(
+  supabaseAdmin: SupabaseClient,
+  raw: ConnectionRow,
+  syncedAt: string
+): Promise<ConnectionSyncOutcome> {
+  const platform = String(raw.platform || "")
+    .trim()
+    .toLowerCase() as CreatorSocialPlatform;
+  if (platform !== "instagram" && platform !== "tiktok" && platform !== "youtube") {
+    return { kind: "unsupported", platform: String(raw.platform) };
+  }
+
+  const token = await getValidCreatorAccessToken(raw);
+  if (!token.ok) {
+    return { kind: "skipped", platform, reason: token.reason || "needs_reauth" };
+  }
+
+  const fetchResult = await fetchOfficialStatsForPlatform(platform, raw, token.accessToken);
+  if (!fetchResult.ok) {
+    if ("skip" in fetchResult) {
+      await updateConnectionSyncMeta(supabaseAdmin, raw.id, {
+        last_error: fetchResult.reason,
+      });
+      return { kind: "skipped", platform, reason: fetchResult.reason };
+    }
+    await updateConnectionSyncMeta(supabaseAdmin, raw.id, {
+      last_error: fetchResult.error.slice(0, 200),
+    });
+    return { kind: "error", platform, error: fetchResult.error };
+  }
+
+  await updateConnectionSyncMeta(supabaseAdmin, raw.id, {
+    last_synced_at: syncedAt,
+    last_error: null,
+  });
+  return { kind: "synced", platform, stats: fetchResult.stats };
 }
 
 export type SyncOfficialStatsResult = {
@@ -245,56 +331,28 @@ export async function syncCreatorOfficialStats(
   } | null = null;
   const syncedAt = new Date().toISOString();
 
-  for (const raw of connections as ConnectionRow[]) {
-    const platform = String(raw.platform || "")
-      .trim()
-      .toLowerCase() as CreatorSocialPlatform;
-    if (platform !== "instagram" && platform !== "tiktok") {
-      result.skipped.push({ platform: String(raw.platform), reason: "unsupported_platform" });
+  const outcomes = await Promise.all(
+    (connections as ConnectionRow[]).map((raw) =>
+      syncOneOfficialConnection(supabaseAdmin, raw, syncedAt)
+    )
+  );
+
+  // Apply in connection order so audience patch / account writes stay deterministic.
+  for (const outcome of outcomes) {
+    if (outcome.kind === "unsupported") {
+      result.skipped.push({ platform: outcome.platform, reason: "unsupported_platform" });
+      continue;
+    }
+    if (outcome.kind === "skipped") {
+      result.skipped.push({ platform: outcome.platform, reason: outcome.reason });
+      continue;
+    }
+    if (outcome.kind === "error") {
+      result.errors.push(`${outcome.platform}: ${outcome.error}`);
       continue;
     }
 
-    const token = await getValidCreatorAccessToken(raw);
-    if (!token.ok) {
-      result.skipped.push({ platform, reason: token.reason || "needs_reauth" });
-      // getValidCreatorAccessToken already records reauth_required when applicable.
-      continue;
-    }
-
-    let fetchResult:
-      | { ok: true; stats: OfficialStatsResult }
-      | { ok: false; error: string };
-
-    if (platform === "instagram") {
-      const igUserId = String(raw.ig_user_id || "").trim();
-      if (!igUserId) {
-        result.skipped.push({ platform, reason: "missing_ig_user_id" });
-        await updateConnectionSyncMeta(supabaseAdmin, raw.id, {
-          last_error: "missing_ig_user_id",
-        });
-        continue;
-      }
-      fetchResult = await fetchInstagramOfficialStats({
-        igUserId,
-        accessToken: token.accessToken,
-        configId: raw.config_id,
-      });
-    } else {
-      fetchResult = await fetchTikTokOfficialStats({
-        accessToken: token.accessToken,
-        username: raw.username,
-      });
-    }
-
-    if (!fetchResult.ok) {
-      result.errors.push(`${platform}: ${fetchResult.error}`);
-      await updateConnectionSyncMeta(supabaseAdmin, raw.id, {
-        last_error: fetchResult.error.slice(0, 200),
-      });
-      continue;
-    }
-
-    const stats = fetchResult.stats;
+    const { platform, stats } = outcome;
     const idx = accounts.findIndex((a) => platformsMatch(a.platform, platform));
     const existing = idx >= 0 ? accounts[idx] : undefined;
     const next = applyOfficialToAccount(existing, platform, stats, syncedAt);
@@ -303,7 +361,7 @@ export async function syncCreatorOfficialStats(
     anyAccountWrite = true;
     result.synced.push(platform);
 
-    if (platform === "instagram" && stats.audience) {
+    if ((platform === "instagram" || platform === "youtube") && stats.audience) {
       audiencePatch = {
         audience_male_percent: stats.audience.malePercent,
         audience_female_percent: stats.audience.femalePercent,
@@ -314,11 +372,6 @@ export async function syncCreatorOfficialStats(
         audiencePatch.analytics_verified_at = syncedAt;
       }
     }
-
-    await updateConnectionSyncMeta(supabaseAdmin, raw.id, {
-      last_synced_at: syncedAt,
-      last_error: null,
-    });
   }
 
   if (!anyAccountWrite) {

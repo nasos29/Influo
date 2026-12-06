@@ -1,7 +1,7 @@
 // components/DashboardContent.tsx
 "use client";
 
-import { useState, useEffect, useRef, useMemo } from 'react';
+import { useState, useEffect, useRef, useMemo, type ReactNode } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabaseClient';
@@ -83,7 +83,10 @@ import { proposalRequiresUgcDraft } from '@/lib/collaborationUgc';
 import MissingPostLinkNotice from '@/components/MissingPostLinkNotice';
 import CollabReviewPromptPanel, { type PendingCollabReview } from '@/components/CollabReviewPromptPanel';
 import { normalizeAccountUsername } from '@/lib/normalizeAccountUsername';
-import type { CreatorSocialPlatform } from '@/lib/social/creatorOAuth';
+import {
+    creatorPlatformLabel,
+    type CreatorSocialPlatform,
+} from '@/lib/social/creatorOAuth';
 import {
     accountIsOauthConnected,
     buildCreatorConnectReturnTo,
@@ -104,6 +107,8 @@ import {
     resolveConnectReminder,
 } from '@/lib/social/dashboardConnectReminder';
 import { isInstagramConnectEnabled } from '@/lib/social/instagramConnectEnabled';
+import { isYouTubeConnectEnabled } from '@/lib/social/youtubeConnectEnabled';
+import { YouTubeConnectConsent } from '@/components/social/YouTubeConnectButton';
 import CreatorPlatformPrices from '@/components/CreatorPlatformPrices';
 import LocationTypeahead from '@/components/LocationTypeahead';
 import {
@@ -257,6 +262,133 @@ function emptyCreatorPlatformStatus(): CreatorPlatformStatus {
         needsReauth: false,
         lastSyncedAt: null,
     };
+}
+
+function emptyCreatorSocialStatusMap(): CreatorSocialStatusMap {
+    return {
+        instagram: emptyCreatorPlatformStatus(),
+        tiktok: emptyCreatorPlatformStatus(),
+        youtube: emptyCreatorPlatformStatus(),
+    };
+}
+
+function mergeCreatorSocialStatusMap(
+    platforms: Partial<Record<CreatorSocialPlatform, Partial<CreatorPlatformStatus>>> | null | undefined
+): CreatorSocialStatusMap {
+    const base = emptyCreatorSocialStatusMap();
+    if (!platforms) return base;
+    for (const key of ['instagram', 'tiktok', 'youtube'] as const) {
+        const patch = platforms[key];
+        if (patch) base[key] = { ...base[key], ...patch };
+    }
+    return base;
+}
+
+function disconnectedPlatformMessage(
+    platform: CreatorSocialPlatform,
+    L: (el: string, en: string) => string
+): string {
+    if (platform === 'instagram') return L('Αποσυνδέθηκε το Instagram.', 'Instagram disconnected.');
+    if (platform === 'youtube') return L('Αποσυνδέθηκε το YouTube.', 'YouTube disconnected.');
+    return L('Αποσυνδέθηκε το TikTok.', 'TikTok disconnected.');
+}
+
+function connectPlatformButtonLabel(
+    platform: CreatorSocialPlatform,
+    L: (el: string, en: string) => string
+): string {
+    if (platform === 'instagram') return L('Σύνδεση με Instagram', 'Connect Instagram');
+    if (platform === 'youtube') return L('Σύνδεση με YouTube', 'Connect YouTube');
+    return L('Σύνδεση με TikTok', 'Connect TikTok');
+}
+
+function disconnectConfirmTitle(
+    platform: CreatorSocialPlatform | null,
+    L: (el: string, en: string) => string
+): string {
+    if (platform === 'tiktok') return L('Αποσύνδεση TikTok;', 'Disconnect TikTok?');
+    if (platform === 'youtube') return L('Αποσύνδεση YouTube;', 'Disconnect YouTube?');
+    return L('Αποσύνδεση Instagram;', 'Disconnect Instagram?');
+}
+
+const CREATOR_DASHBOARD_UI = {
+    welcome: { el: 'Καλώς ήρθες,', en: 'Welcome,' },
+    subtitle: { el: 'Διαχείριση προφίλ και ρυθμίσεων', en: 'Manage your profile and settings' },
+    backHome: { el: 'Επιστροφή στην Αρχική', en: 'Back to Home' },
+    status: { el: 'Κατάσταση', en: 'Status' },
+    minRate: { el: 'Ελάχ. τιμή', en: 'Min Rate' },
+    engagement: { el: 'Απήχηση', en: 'Engagement' },
+    approved: { el: 'Εγκεκριμένο', en: 'Approved' },
+    pending: { el: 'Σε Εκκρεμότητα', en: 'Pending' },
+    pendingHint: {
+        el: 'Η εκκρεμότητα σημαίνει ότι δεν μπορείς ακόμη να δεις ή να κάνεις αίτηση σε καμπάνιες. Οι υπόλοιπες ενότητες μένουν διαθέσιμες. Η ομάδα ελέγχει το προφίλ, συνήθως εντός 1–2 εργάσιμων ημερών.',
+        en: 'Pending means you cannot yet view or apply to campaigns. The other sections stay available. The team usually reviews within 1–2 business days.',
+    },
+    logout: { el: 'Αποσύνδεση', en: 'Log out' },
+    deleteAccount: { el: 'Διαγραφή Λογαριασμού', en: 'Delete Account' },
+    deleteAccountTitle: { el: 'Διαγραφή λογαριασμού', en: 'Delete account' },
+    deleteAccountBody1: {
+        el: 'Είστε σίγουροι/η ότι θέλετε να διαγράψετε οριστικά τον λογαριασμό σας;',
+        en: 'Are you sure you want to permanently delete your account?',
+    },
+    deleteAccountBody2: {
+        el: 'Θα διαγραφούν όλα τα στοιχεία του προφίλ σας, οι συνομιλίες, οι προτάσεις συνεργασίας, οι αιτήσεις σε καμπάνιες και η πρόσβασή σας στην Influo. Η ενέργεια δεν μπορεί να αναιρεθεί.',
+        en: 'Your profile, conversations, collaboration proposals, campaign applications, and Influo access will be removed. This action cannot be undone.',
+    },
+    deleteCancel: { el: 'Όχι, ακύρωση', en: 'No, cancel' },
+    deleteConfirm: { el: 'Ναι, διαγραφή', en: 'Yes, delete' },
+    deleting: { el: 'Διαγραφή…', en: 'Deleting…' },
+    dangerHint: {
+        el: 'Η διαγραφή λογαριασμού είναι οριστική και αφαιρεί το προφίλ σας, τις συνομιλίες και όλα τα σχετικά δεδομένα από την πλατφόρμα.',
+        en: 'Account deletion is permanent and removes your profile, conversations, and related data from the platform.',
+    },
+    channelAnalytics: { el: 'Αναλυτικά Καναλιού', en: 'Channel Analytics' },
+    dangerZone: { el: 'Επικίνδυνη ζώνη', en: 'Danger zone' },
+    tabProfile: { el: 'Προφίλ', en: 'Profile' },
+    tabTools: { el: 'Εργαλεία', en: 'Tools' },
+    tabCampaigns: { el: 'Καμπάνιες', en: 'Campaigns' },
+    tabOffers: { el: 'Προσφορές', en: 'Offers' },
+    tabMessages: { el: 'Μηνύματα', en: 'Messages' },
+    tabStats: { el: 'Στατιστικά', en: 'Analytics' },
+    tabAnnouncements: { el: 'Ανακοινώσεις', en: 'Announcements' },
+    campaignsTitle: { el: 'Καμπάνιες · αιτήσεις ενδιαφέροντος', en: 'Campaigns · expressions of interest' },
+    offersTitle: { el: 'Προσφορές από επιχειρήσεις', en: 'Offers from brands' },
+    offersEmpty: { el: 'Δεν υπάρχουν προσφορές ακόμα.', en: 'No offers yet.' },
+    announcementsTitle: { el: 'Ανακοινώσεις', en: 'Announcements' },
+    announcementsLoading: { el: 'Φόρτωση...', en: 'Loading...' },
+    announcementsError: { el: 'Οι ανακοινώσεις δεν φορτώθηκαν.', en: 'Announcements could not be loaded.' },
+    announcementsTimeout: { el: 'Η φόρτωση άργησε. Δοκίμασε ξανά.', en: 'This took too long. Try again.' },
+    retry: { el: 'Δοκίμασε ξανά', en: 'Try again' },
+    announcementsEmpty: { el: 'Δεν υπάρχουν ανακοινώσεις.', en: 'No announcements.' },
+    unreadTitle: { el: 'Μη διαβασμένο', en: 'Unread' },
+    markRead: { el: 'Σήμανση ως διαβασμένο', en: 'Mark as read' },
+    readAt: { el: 'Διαβάστηκε', en: 'Read' },
+    hideFromList: { el: 'Απόκρυψη από τη λίστα', en: 'Hide from list' },
+    deleteLabel: { el: 'Διαγραφή', en: 'Delete' },
+    profileOverview: { el: 'Επισκόπηση Προφίλ', en: 'Profile Overview' },
+    editProfile: { el: 'Επεξεργασία Προφίλ', en: 'Edit Profile' },
+    availabilityTitle: { el: 'Κατάσταση διαθεσιμότητας', en: 'Availability status' },
+    availabilityHint: {
+        el: 'Εμφανίζεται στην κάρτα «Κατάσταση» του δημόσιου προφίλ σου.',
+        en: 'Shown on the "Status" card of your public profile.',
+    },
+    available: { el: 'Διαθέσιμος', en: 'Available' },
+    unavailable: { el: 'Μη διαθέσιμος προσωρινά', en: 'Temporarily unavailable' },
+    availableHint: { el: 'Ανοιχτός σε νέες συνεργασίες', en: 'Open to new collaborations' },
+    unavailableHint: { el: 'Παύση νέων συνεργασιών προς το παρόν', en: 'Pausing new collaborations for now' },
+    saving: { el: 'Αποθήκευση…', en: 'Saving…' },
+    socialChannels: { el: 'Κοινωνικά δίκτυα', en: 'Social accounts' },
+    docTitle: { el: 'Πίνακας δημιουργού | Influo', en: 'Creator Dashboard | Influo' },
+} as const;
+
+type CreatorDashboardUi = { [K in keyof typeof CREATOR_DASHBOARD_UI]: string };
+
+function creatorDashboardUi(lang: 'el' | 'en'): CreatorDashboardUi {
+    const out: Partial<Record<keyof typeof CREATOR_DASHBOARD_UI, string>> = {};
+    for (const key of Object.keys(CREATOR_DASHBOARD_UI) as Array<keyof typeof CREATOR_DASHBOARD_UI>) {
+        out[key] = CREATOR_DASHBOARD_UI[key][lang];
+    }
+    return out as CreatorDashboardUi;
 }
 
 const EditModal = ({
@@ -460,10 +592,7 @@ const EditModal = ({
         }
     };
 
-    const [socialStatus, setSocialStatus] = useState<CreatorSocialStatusMap>({
-        instagram: emptyCreatorPlatformStatus(),
-        tiktok: emptyCreatorPlatformStatus(),
-    });
+    const [socialStatus, setSocialStatus] = useState<CreatorSocialStatusMap>(emptyCreatorSocialStatusMap);
     const [socialStatusLoading, setSocialStatusLoading] = useState(true);
     const [socialActionPlatform, setSocialActionPlatform] = useState<CreatorSocialPlatform | null>(null);
     const [confirmDisconnectPlatform, setConfirmDisconnectPlatform] = useState<CreatorSocialPlatform | null>(null);
@@ -481,16 +610,7 @@ const EditModal = ({
             const res = await sessionFetch('/api/social/creator/status', { cache: 'no-store' });
             const data = await res.json().catch(() => ({}));
             if (!res.ok || !data?.platforms) return;
-            setSocialStatus({
-                instagram: {
-                    ...emptyCreatorPlatformStatus(),
-                    ...(data.platforms.instagram || {}),
-                },
-                tiktok: {
-                    ...emptyCreatorPlatformStatus(),
-                    ...(data.platforms.tiktok || {}),
-                },
-            });
+            setSocialStatus(mergeCreatorSocialStatusMap(data.platforms));
         } catch {
             // Keep last known status; connect buttons still work.
         } finally {
@@ -504,6 +624,7 @@ const EditModal = ({
 
     const startCreatorConnect = async (platform: CreatorSocialPlatform) => {
         if (platform === 'instagram' && !isInstagramConnectEnabled()) return;
+        if (platform === 'youtube' && !isYouTubeConnectEnabled()) return;
         setSocialActionPlatform(platform);
         try {
             const returnTo = buildCreatorConnectReturnTo({
@@ -562,12 +683,7 @@ const EditModal = ({
             );
             await refreshSocialStatus();
             if (onProfileReload) await onProfileReload();
-            notify(
-                platform === 'instagram'
-                    ? L('Αποσυνδέθηκε το Instagram.', 'Instagram disconnected.')
-                    : L('Αποσυνδέθηκε το TikTok.', 'TikTok disconnected.'),
-                'success'
-            );
+            notify(disconnectedPlatformMessage(platform, L), 'success');
         } catch {
             notify(
                 L('Η αποσύνδεση απέτυχε. Δοκίμασε ξανά.', 'Disconnect failed. Try again.'),
@@ -1191,11 +1307,7 @@ const EditModal = ({
         />
         <ConfirmDialog
             open={confirmDisconnectPlatform != null}
-            title={
-                confirmDisconnectPlatform === 'tiktok'
-                    ? L('Αποσύνδεση TikTok;', 'Disconnect TikTok?')
-                    : L('Αποσύνδεση Instagram;', 'Disconnect Instagram?')
-            }
+            title={disconnectConfirmTitle(confirmDisconnectPlatform, L)}
             body={L(
                 'Θα σταματήσει η αυτόματη ενημέρωση στατιστικών από την πλατφόρμα. Μπορείς να συνδέσεις ξανά αργότερα.',
                 'Automatic stats updates from the platform will stop. You can connect again later.'
@@ -1408,21 +1520,89 @@ const EditModal = ({
                             </div>
                         ) : null}
                         <div className="mb-3 space-y-2">
-                            {(['instagram', 'tiktok'] as const)
-                              .filter((platform) =>
-                                platform === 'tiktok' ||
-                                isInstagramConnectEnabled() ||
-                                socialStatus[platform].connected
-                              )
+                            {(['instagram', 'tiktok', 'youtube'] as const)
+                              .filter((platform) => {
+                                if (platform === 'tiktok') return true;
+                                if (platform === 'instagram') {
+                                  return isInstagramConnectEnabled() || socialStatus[platform].connected;
+                                }
+                                return isYouTubeConnectEnabled() || socialStatus[platform].connected;
+                              })
                               .map((platform) => {
                                 const status = socialStatus[platform];
-                                const igOauthOff =
-                                  platform === 'instagram' && !isInstagramConnectEnabled();
-                                const label = platform === 'instagram' ? 'Instagram' : 'TikTok';
+                                const oauthOff =
+                                  (platform === 'instagram' && !isInstagramConnectEnabled()) ||
+                                  (platform === 'youtube' && !isYouTubeConnectEnabled());
+                                const label = creatorPlatformLabel(platform);
                                 const busy = socialActionPlatform === platform;
                                 const username = status.username
                                     ? `@${String(status.username).replace(/^@+/, '')}`
                                     : '';
+                                const connectLabel = connectPlatformButtonLabel(platform, L);
+                                const actionDisabled = busy || socialActionPlatform != null;
+
+                                let statusLine: ReactNode;
+                                if (socialStatusLoading) {
+                                    statusLine = (
+                                        <p className="text-xs text-slate-500">{L('Φόρτωση…', 'Loading…')}</p>
+                                    );
+                                } else if (status.connected && status.needsReauth) {
+                                    statusLine = (
+                                        <p className="text-xs font-medium text-amber-700">
+                                            {L('Η σύνδεση έληξε', 'Connection expired')}
+                                            {username ? ` · ${username}` : ''}
+                                        </p>
+                                    );
+                                } else if (status.connected) {
+                                    statusLine = (
+                                        <p className="text-xs font-medium text-emerald-700">
+                                            {L(`✓ Συνδεδεμένο ως ${username || '—'}`, `✓ Connected as ${username || '—'}`)}
+                                        </p>
+                                    );
+                                } else {
+                                    statusLine = (
+                                        <p className="text-xs text-slate-500">
+                                            {L('Δεν έχει συνδεθεί', 'Not connected')}
+                                        </p>
+                                    );
+                                }
+
+                                let actionButton: ReactNode = null;
+                                if (!status.connected && !oauthOff) {
+                                    actionButton = (
+                                        <button
+                                            type="button"
+                                            disabled={actionDisabled}
+                                            onClick={() => void startCreatorConnect(platform)}
+                                            className="inline-flex min-h-11 items-center justify-center rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+                                        >
+                                            {connectLabel}
+                                        </button>
+                                    );
+                                } else if (status.needsReauth && !oauthOff) {
+                                    actionButton = (
+                                        <button
+                                            type="button"
+                                            disabled={actionDisabled}
+                                            onClick={() => void startCreatorConnect(platform)}
+                                            className="inline-flex min-h-11 items-center justify-center rounded-lg bg-amber-600 px-3 py-2 text-sm font-semibold text-white hover:bg-amber-700 disabled:opacity-60"
+                                        >
+                                            {L('Σύνδεσε ξανά', 'Reconnect')}
+                                        </button>
+                                    );
+                                } else if (status.connected) {
+                                    actionButton = (
+                                        <button
+                                            type="button"
+                                            disabled={actionDisabled}
+                                            onClick={() => setConfirmDisconnectPlatform(platform)}
+                                            className="inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+                                        >
+                                            {L('Αποσύνδεση', 'Disconnect')}
+                                        </button>
+                                    );
+                                }
+
                                 return (
                                     <div
                                         key={platform}
@@ -1430,58 +1610,13 @@ const EditModal = ({
                                     >
                                         <div className="min-w-0">
                                             <p className="text-sm font-semibold text-slate-900">{label}</p>
-                                            {socialStatusLoading ? (
-                                                <p className="text-xs text-slate-500">{L('Φόρτωση…', 'Loading…')}</p>
-                                            ) : status.connected && status.needsReauth ? (
-                                                <p className="text-xs font-medium text-amber-700">
-                                                    {L('Η σύνδεση έληξε', 'Connection expired')}
-                                                    {username ? ` · ${username}` : ''}
-                                                </p>
-                                            ) : status.connected ? (
-                                                <p className="text-xs font-medium text-emerald-700">
-                                                    {L(`✓ Συνδεδεμένο ως ${username || '—'}`, `✓ Connected as ${username || '—'}`)}
-                                                </p>
-                                            ) : (
-                                                <p className="text-xs text-slate-500">
-                                                    {L('Δεν έχει συνδεθεί', 'Not connected')}
-                                                </p>
-                                            )}
+                                            {statusLine}
                                         </div>
-                                        <div className="flex flex-wrap gap-2">
-                                            {!status.connected && !igOauthOff ? (
-                                                <button
-                                                    type="button"
-                                                    disabled={busy || socialActionPlatform != null}
-                                                    onClick={() => void startCreatorConnect(platform)}
-                                                    className="inline-flex min-h-11 items-center justify-center rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
-                                                >
-                                                    {platform === 'instagram'
-                                                        ? L('Σύνδεση με Instagram', 'Connect Instagram')
-                                                        : L('Σύνδεση με TikTok', 'Connect TikTok')}
-                                                </button>
-                                            ) : status.needsReauth && !igOauthOff ? (
-                                                <button
-                                                    type="button"
-                                                    disabled={busy || socialActionPlatform != null}
-                                                    onClick={() => void startCreatorConnect(platform)}
-                                                    className="inline-flex min-h-11 items-center justify-center rounded-lg bg-amber-600 px-3 py-2 text-sm font-semibold text-white hover:bg-amber-700 disabled:opacity-60"
-                                                >
-                                                    {L('Σύνδεσε ξανά', 'Reconnect')}
-                                                </button>
-                                            ) : (
-                                                <button
-                                                    type="button"
-                                                    disabled={busy || socialActionPlatform != null}
-                                                    onClick={() => setConfirmDisconnectPlatform(platform)}
-                                                    className="inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
-                                                >
-                                                    {L('Αποσύνδεση', 'Disconnect')}
-                                                </button>
-                                            )}
-                                        </div>
+                                        <div className="flex flex-wrap gap-2">{actionButton}</div>
                                     </div>
                                 );
                             })}
+                            <YouTubeConnectConsent lang={lang} />
                             <p className="text-xs text-slate-500 leading-relaxed">
                                 {L(
                                     'Με τη σύνδεση τα στατιστικά σου ενημερώνονται απευθείας από την πλατφόρμα και εμφανίζεται η ένδειξη «Επαληθευμένα στατιστικά».',
@@ -1878,10 +2013,7 @@ export default function DashboardContent({ profile: initialProfile }: { profile:
     const [editFocus, setEditFocus] = useState<'skills' | 'photo' | 'bio' | 'audience' | null>(null);
     const [socialConnectError, setSocialConnectError] = useState<Extract<CreatorSocialReturn, { social: 'error' }> | null>(null);
     const socialReturnHandled = useRef(false);
-    const [dashSocialStatus, setDashSocialStatus] = useState<CreatorSocialStatusMap>({
-        instagram: emptyCreatorPlatformStatus(),
-        tiktok: emptyCreatorPlatformStatus(),
-    });
+    const [dashSocialStatus, setDashSocialStatus] = useState<CreatorSocialStatusMap>(emptyCreatorSocialStatusMap);
     const [connectReminderHidden, setConnectReminderHidden] = useState(true);
     const [availabilitySaving, setAvailabilitySaving] = useState(false);
     const [availabilityError, setAvailabilityError] = useState<string | null>(null);
@@ -1899,121 +2031,7 @@ export default function DashboardContent({ profile: initialProfile }: { profile:
     const [cancelDealSaving, setCancelDealSaving] = useState(false);
     const cancelFocusDone = useRef(false);
     const [lang, setLang] = useState<'el' | 'en'>(() => getStoredLanguage());
-    const ui = lang === 'en'
-      ? {
-          welcome: 'Welcome,',
-          subtitle: 'Manage your profile and settings',
-          backHome: 'Back to Home',
-          status: 'Status',
-          minRate: 'Min Rate',
-          engagement: 'Engagement',
-          approved: 'Approved',
-          pending: 'Pending',
-          pendingHint:
-            'Pending means you cannot yet view or apply to campaigns. The other sections stay available. The team usually reviews within 1–2 business days.',
-          logout: 'Log out',
-          deleteAccount: 'Delete Account',
-          deleteAccountTitle: 'Delete account',
-          deleteAccountBody1: 'Are you sure you want to permanently delete your account?',
-          deleteAccountBody2:
-            'Your profile, conversations, collaboration proposals, campaign applications, and Influo access will be removed. This action cannot be undone.',
-          deleteCancel: 'No, cancel',
-          deleteConfirm: 'Yes, delete',
-          deleting: 'Deleting…',
-          dangerHint:
-            'Account deletion is permanent and removes your profile, conversations, and related data from the platform.',
-          channelAnalytics: 'Channel Analytics',
-          dangerZone: 'Danger zone',
-          tabProfile: 'Profile',
-          tabTools: 'Tools',
-          tabCampaigns: 'Campaigns',
-          tabOffers: 'Offers',
-          tabMessages: 'Messages',
-          tabStats: 'Analytics',
-          tabAnnouncements: 'Announcements',
-          campaignsTitle: 'Campaigns · expressions of interest',
-          offersTitle: 'Offers from brands',
-          offersEmpty: 'No offers yet.',
-          announcementsTitle: 'Announcements',
-          announcementsLoading: 'Loading...',
-          announcementsError: 'Announcements could not be loaded.',
-          announcementsTimeout: 'This took too long. Try again.',
-          retry: 'Try again',
-          announcementsEmpty: 'No announcements.',
-          unreadTitle: 'Unread',
-          markRead: 'Mark as read',
-          readAt: 'Read',
-          hideFromList: 'Hide from list',
-          deleteLabel: 'Delete',
-          profileOverview: 'Profile Overview',
-          editProfile: 'Edit Profile',
-          availabilityTitle: 'Availability status',
-          availabilityHint: 'Shown on the "Status" card of your public profile.',
-          available: 'Available',
-          unavailable: 'Temporarily unavailable',
-          availableHint: 'Open to new collaborations',
-          unavailableHint: 'Pausing new collaborations for now',
-          saving: 'Saving…',
-          socialChannels: 'Social accounts',
-          docTitle: 'Creator Dashboard | Influo',
-        }
-      : {
-          welcome: 'Καλώς ήρθες,',
-          subtitle: 'Διαχείριση προφίλ και ρυθμίσεων',
-          backHome: 'Επιστροφή στην Αρχική',
-          status: 'Κατάσταση',
-          minRate: 'Ελάχ. τιμή',
-          engagement: 'Απήχηση',
-          approved: 'Εγκεκριμένο',
-          pending: 'Σε Εκκρεμότητα',
-          pendingHint:
-            'Η εκκρεμότητα σημαίνει ότι δεν μπορείς ακόμη να δεις ή να κάνεις αίτηση σε καμπάνιες. Οι υπόλοιπες ενότητες μένουν διαθέσιμες. Η ομάδα ελέγχει το προφίλ, συνήθως εντός 1–2 εργάσιμων ημερών.',
-          logout: 'Αποσύνδεση',
-          deleteAccount: 'Διαγραφή Λογαριασμού',
-          deleteAccountTitle: 'Διαγραφή λογαριασμού',
-          deleteAccountBody1: 'Είστε σίγουροι/η ότι θέλετε να διαγράψετε οριστικά τον λογαριασμό σας;',
-          deleteAccountBody2:
-            'Θα διαγραφούν όλα τα στοιχεία του προφίλ σας, οι συνομιλίες, οι προτάσεις συνεργασίας, οι αιτήσεις σε καμπάνιες και η πρόσβασή σας στην Influo. Η ενέργεια δεν μπορεί να αναιρεθεί.',
-          deleteCancel: 'Όχι, ακύρωση',
-          deleteConfirm: 'Ναι, διαγραφή',
-          deleting: 'Διαγραφή…',
-          dangerHint:
-            'Η διαγραφή λογαριασμού είναι οριστική και αφαιρεί το προφίλ σας, τις συνομιλίες και όλα τα σχετικά δεδομένα από την πλατφόρμα.',
-          channelAnalytics: 'Αναλυτικά Καναλιού',
-          dangerZone: 'Επικίνδυνη ζώνη',
-          tabProfile: 'Προφίλ',
-          tabTools: 'Εργαλεία',
-          tabCampaigns: 'Καμπάνιες',
-          tabOffers: 'Προσφορές',
-          tabMessages: 'Μηνύματα',
-          tabStats: 'Στατιστικά',
-          tabAnnouncements: 'Ανακοινώσεις',
-          campaignsTitle: 'Καμπάνιες · αιτήσεις ενδιαφέροντος',
-          offersTitle: 'Προσφορές από επιχειρήσεις',
-          offersEmpty: 'Δεν υπάρχουν προσφορές ακόμα.',
-          announcementsTitle: 'Ανακοινώσεις',
-          announcementsLoading: 'Φόρτωση...',
-          announcementsError: 'Οι ανακοινώσεις δεν φορτώθηκαν.',
-          announcementsTimeout: 'Η φόρτωση άργησε. Δοκίμασε ξανά.',
-          retry: 'Δοκίμασε ξανά',
-          announcementsEmpty: 'Δεν υπάρχουν ανακοινώσεις.',
-          unreadTitle: 'Μη διαβασμένο',
-          markRead: 'Σήμανση ως διαβασμένο',
-          readAt: 'Διαβάστηκε',
-          hideFromList: 'Απόκρυψη από τη λίστα',
-          deleteLabel: 'Διαγραφή',
-          profileOverview: 'Επισκόπηση Προφίλ',
-          editProfile: 'Επεξεργασία Προφίλ',
-          availabilityTitle: 'Κατάσταση διαθεσιμότητας',
-          availabilityHint: 'Εμφανίζεται στην κάρτα «Κατάσταση» του δημόσιου προφίλ σου.',
-          available: 'Διαθέσιμος',
-          unavailable: 'Μη διαθέσιμος προσωρινά',
-          availableHint: 'Ανοιχτός σε νέες συνεργασίες',
-          unavailableHint: 'Παύση νέων συνεργασιών προς το παρόν',
-          saving: 'Αποθήκευση…',
-          socialChannels: 'Κοινωνικά δίκτυα',
-          docTitle: 'Πίνακας δημιουργού | Influo',
-        };
+    const ui = creatorDashboardUi(lang);
 
     const T = (el: string, en: string) => (lang === 'en' ? en : el);
 
@@ -2116,16 +2134,7 @@ export default function DashboardContent({ profile: initialProfile }: { profile:
                 const res = await sessionFetch('/api/social/creator/status', { cache: 'no-store' });
                 const data = await res.json().catch(() => ({}));
                 if (cancelled || !res.ok || !data?.platforms) return;
-                setDashSocialStatus({
-                    instagram: {
-                        ...emptyCreatorPlatformStatus(),
-                        ...(data.platforms.instagram || {}),
-                    },
-                    tiktok: {
-                        ...emptyCreatorPlatformStatus(),
-                        ...(data.platforms.tiktok || {}),
-                    },
-                });
+                setDashSocialStatus(mergeCreatorSocialStatusMap(data.platforms));
             } catch {
                 // Reminder stays hidden when status cannot load.
             }
@@ -2824,6 +2833,7 @@ export default function DashboardContent({ profile: initialProfile }: { profile:
                   accounts: profile.accounts || [],
                   status: dashSocialStatus,
                   instagramConnectEnabled: isInstagramConnectEnabled(),
+                  youtubeConnectEnabled: isYouTubeConnectEnabled(),
               });
 
     const announcementsErrorText = announcementsError === 'timeout' ? ui.announcementsTimeout : ui.announcementsError;

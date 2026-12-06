@@ -6,7 +6,11 @@ import {
 } from "@/lib/social/creatorConnection";
 import type { CreatorSocialPlatform } from "@/lib/social/creatorOAuth";
 import { decryptSecret } from "@/lib/social/tokenCrypto";
-import { redactSecrets, revokeTikTokAccessToken } from "@/lib/social/tiktokUnified";
+import { redactSecrets as redactTtSecrets, revokeTikTokAccessToken } from "@/lib/social/tiktokUnified";
+import {
+  redactSecrets as redactYtSecrets,
+  revokeYouTubeToken,
+} from "@/lib/social/youtubeUnified";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -15,8 +19,11 @@ type DisconnectRow = {
   id: string;
   platform: string;
   encrypted_access_token: string | null;
+  encrypted_refresh_token?: string | null;
   is_active: boolean | null;
 };
+
+const REVOKEABLE_PLATFORMS = ["instagram", "tiktok", "youtube"] as const;
 
 async function parsePlatformBody(request: Request): Promise<CreatorSocialPlatform | null> {
   let body: { platform?: string } = {};
@@ -26,36 +33,51 @@ async function parsePlatformBody(request: Request): Promise<CreatorSocialPlatfor
     body = {};
   }
   const platformRaw = String(body.platform || "").trim().toLowerCase();
-  if (platformRaw !== "instagram" && platformRaw !== "tiktok") return null;
-  return platformRaw;
+  if (!(REVOKEABLE_PLATFORMS as readonly string[]).includes(platformRaw)) {
+    return null;
+  }
+  return platformRaw as CreatorSocialPlatform;
 }
 
-async function tryRevokeTikTok(encryptedAccessToken: string | null | undefined): Promise<{
+async function tryRevokeProviderToken(opts: {
+  platform: "tiktok" | "youtube";
+  encryptedAccessToken?: string | null;
+  encryptedRefreshToken?: string | null;
+}): Promise<{
   revokeAttempted: boolean;
   revokeOk: boolean | null;
 }> {
-  if (!encryptedAccessToken) {
+  const preferRefresh = opts.platform === "youtube";
+  const enc = preferRefresh
+    ? opts.encryptedRefreshToken || opts.encryptedAccessToken
+    : opts.encryptedAccessToken;
+  if (!enc) {
     return { revokeAttempted: false, revokeOk: null };
   }
+
+  const redact = opts.platform === "youtube" ? redactYtSecrets : redactTtSecrets;
   try {
-    const access = decryptSecret(encryptedAccessToken);
-    const revoked = await revokeTikTokAccessToken(access);
+    const token = decryptSecret(enc);
+    const revoked =
+      opts.platform === "youtube"
+        ? await revokeYouTubeToken(token)
+        : await revokeTikTokAccessToken(token);
     if (!revoked.ok) {
-      console.warn("[creator-oauth] tiktok revoke failed (continuing)", {
-        error: redactSecrets(revoked.error),
+      console.warn(`[creator-oauth] ${opts.platform} revoke failed (continuing)`, {
+        error: redact(revoked.error),
       });
     }
     return { revokeAttempted: true, revokeOk: revoked.ok };
   } catch (e) {
     const message = e instanceof Error ? e.message : "revoke_failed";
-    console.warn("[creator-oauth] tiktok revoke skipped", redactSecrets(message));
+    console.warn(`[creator-oauth] ${opts.platform} revoke skipped`, redact(message));
     return { revokeAttempted: true, revokeOk: false };
   }
 }
 
 /**
- * POST { platform: "instagram" | "tiktok" }
- * Deactivates the connection (keeps row), best-effort TikTok revoke, clears oauth_connected.
+ * POST { platform: "instagram" | "tiktok" | "youtube" }
+ * Deactivates the connection (keeps row), best-effort provider revoke, clears oauth_connected.
  */
 export async function POST(request: Request) {
   const user = await userFromBearer(request);
@@ -79,13 +101,16 @@ export async function POST(request: Request) {
 
   const { data: row, error } = await supabaseService()
     .from("social_connections")
-    .select("id, platform, encrypted_access_token, is_active")
+    .select("id, platform, encrypted_access_token, encrypted_refresh_token, is_active")
     .eq("influencer_id", inf.id)
     .eq("platform", platform)
     .maybeSingle();
 
   if (error) {
-    console.error("[creator-oauth] disconnect load failed", redactSecrets(error.message || ""));
+    console.error(
+      "[creator-oauth] disconnect load failed",
+      redactTtSecrets(error.message || "")
+    );
     return NextResponse.json({ error: "disconnect_load_failed" }, { status: 500 });
   }
 
@@ -101,8 +126,12 @@ export async function POST(request: Request) {
   const typedRow = row as DisconnectRow;
   let revokeAttempted = false;
   let revokeOk: boolean | null = null;
-  if (platform === "tiktok") {
-    const revoke = await tryRevokeTikTok(typedRow.encrypted_access_token);
+  if (platform === "tiktok" || platform === "youtube") {
+    const revoke = await tryRevokeProviderToken({
+      platform,
+      encryptedAccessToken: typedRow.encrypted_access_token,
+      encryptedRefreshToken: typedRow.encrypted_refresh_token,
+    });
     revokeAttempted = revoke.revokeAttempted;
     revokeOk = revoke.revokeOk;
   }

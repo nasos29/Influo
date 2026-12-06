@@ -111,5 +111,6 @@ test("account oauth helpers", () => {
   assert.equal(accountIsOauthConnected({}), false);
   assert.equal(platformKeyFromAccountLabel("Instagram"), "instagram");
   assert.equal(platformKeyFromAccountLabel("TikTok"), "tiktok");
-  assert.equal(platformKeyFromAccountLabel("YouTube"), null);
+  assert.equal(platformKeyFromAccountLabel("YouTube"), "youtube");
+  assert.equal(platformKeyFromAccountLabel("Facebook"), null);
 });
