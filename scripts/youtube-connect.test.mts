@@ -3,6 +3,7 @@
  * demographics, flag gating, cron/scrape-skip, platform labels, already_linked.
  */
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import test from "node:test";
 
 process.env.YOUTUBE_OAUTH_CLIENT_ID = "yt-client-id-test";
@@ -443,4 +444,17 @@ test("tester key compare: empty expected never matches; valid key matches", () =
   assert.equal(youtubeTesterCookieMatches(token, "other"), false);
   assert.equal(youtubeTesterCookieMatches("", "secret"), false);
   assert.equal(youtubeTesterCookieToken(""), "");
+});
+
+test("YouTube callback does not reject testers when the public flag is off", () => {
+  // Regression: start allows testers while NEXT_PUBLIC_SOCIAL_YT_CONNECT_ENABLED is off,
+  // but handleCreatorYouTubeCallback used to call isYouTubeConnectEnabled() and redirect
+  // to youtube_connect_disabled after Google consent.
+  const src = fs.readFileSync(new URL("../lib/social/creatorCallback.ts", import.meta.url), "utf8");
+  const start = src.indexOf("export async function handleCreatorYouTubeCallback");
+  const end = src.indexOf("export async function handleCreatorOnlyOAuthCallbackGet");
+  assert.ok(start >= 0 && end > start, "could not locate handleCreatorYouTubeCallback");
+  const fn = src.slice(start, end);
+  assert.equal(/isYouTubeConnectEnabled\s*\(/.test(fn), false);
+  assert.equal(/redirectCreator\([\s\S]*youtube_connect_disabled/.test(fn), false);
 });
