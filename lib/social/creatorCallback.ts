@@ -54,7 +54,6 @@ import {
   redactSecrets as redactTtSecrets,
   tokenExpiryIsoFromSeconds,
 } from "@/lib/social/tiktokUnified";
-import { isYouTubeConnectEnabled } from "@/lib/social/youtubeConnectEnabled";
 import {
   exchangeYouTubeCodeForToken,
   fetchYouTubeMyChannel,
@@ -710,9 +709,9 @@ export async function handleCreatorYouTubeCallback(opts: {
   const { code, parsed } = opts;
   const returnTo = creatorReturnToFromState(parsed);
   const platform = "youtube" as const;
-  if (!isYouTubeConnectEnabled()) {
-    return redirectCreator(returnTo, platform, "error", "youtube_connect_disabled");
-  }
+  // Do not gate on the public flag here. Start already applied the
+  // tester/admin/allowlist/public check and issued this signed state.
+  // A public-flag-only reject here sent testers to the disabled error after Google consent.
   const isSignup = parsed.purpose === CREATOR_SIGNUP_PURPOSE;
   const influencerId = isSignup ? null : parsed.influencerId;
 
