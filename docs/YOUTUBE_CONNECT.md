@@ -1,6 +1,6 @@
 # YouTube official connect (Google OAuth)
 
-Creator YouTube connect mirrors Instagram/TikTok official connect. UI and the start route are gated by `NEXT_PUBLIC_SOCIAL_YT_CONNECT_ENABLED` (default **off**).
+Creator YouTube connect mirrors Instagram/TikTok official connect. The public UI and start route stay off unless `NEXT_PUBLIC_SOCIAL_YT_CONNECT_ENABLED` is on (rebuild required). While the flag is off, admins, emails in `YOUTUBE_CONNECT_TESTER_EMAILS`, or a visitor with the `yt_test` query param / `influo_yt_tester` cookie (derived from `YOUTUBE_CONNECT_TESTER_KEY`) can still connect. The public sees no button. Start still returns 404 for everyone else.
 
 ## Environment variables (names only)
 
@@ -9,7 +9,9 @@ Creator YouTube connect mirrors Instagram/TikTok official connect. UI and the st
 | `YOUTUBE_OAUTH_CLIENT_ID` | Google OAuth web client ID |
 | `YOUTUBE_OAUTH_CLIENT_SECRET` | Google OAuth client secret (server-only) |
 | `YOUTUBE_OAUTH_REDIRECT_URI` | Must be `https://www.influo.gr/api/social/youtube/callback` in production |
-| `NEXT_PUBLIC_SOCIAL_YT_CONNECT_ENABLED` | `true` / `1` / `yes` to show connect UI and allow start; otherwise start returns 404 |
+| `NEXT_PUBLIC_SOCIAL_YT_CONNECT_ENABLED` | `true` / `1` / `yes` to open YouTube connect for everyone (rebuild required); default off |
+| `YOUTUBE_CONNECT_TESTER_EMAILS` | Server-only comma-separated allowlist of tester account emails |
+| `YOUTUBE_CONNECT_TESTER_KEY` | Server-only secret; `?yt_test=<key>` unlocks the button for that browser (httpOnly cookie) |
 | `SOCIAL_TOKEN_ENCRYPTION_KEY` | Existing AES key for encrypting tokens (shared with IG/TT) |
 | `SOCIAL_OAUTH_STATE_SECRET` | Existing HMAC secret for signed OAuth state (falls back to encryption key) |
 
@@ -65,7 +67,8 @@ COMMENT ON TABLE public.youtube_oauth_used_nonces IS
 
 ## Routes
 
-- `POST /api/social/youtube/creator/start` — `{ mode: "connect" | "signup", returnTo? }` → `{ authorizeUrl }`
+- `GET /api/social/youtube/creator/eligibility` — `{ enabled }` for this visitor (admin / allowlist / tester key or cookie / public flag)
+- `POST /api/social/youtube/creator/start` — `{ mode: "connect" | "signup", returnTo? }` → `{ authorizeUrl }` (404 `youtube_connect_disabled` unless allowed)
 - `GET /api/social/youtube/callback` — creator connect + signup only (nonce replay protection)
 - Existing `POST /api/social/creator/disconnect` with `platform: "youtube"` best-effort revokes the Google token
 - Existing status / pending claim / avatar routes accept `youtube`

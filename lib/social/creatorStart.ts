@@ -22,7 +22,7 @@ import {
 } from "@/lib/social/youtubeUnified";
 import { signOAuthState } from "@/lib/social/tokenCrypto";
 import { isInstagramConnectEnabled } from "@/lib/social/instagramConnectEnabled";
-import { isYouTubeConnectEnabled } from "@/lib/social/youtubeConnectEnabled";
+import { isYouTubeConnectAllowedForRequest } from "@/lib/social/youtubeConnectRequest";
 
 const CONFIG_MISSING_RE: Record<CreatorSocialPlatform, RegExp> = {
   instagram: /META_APP_SECRET|INSTAGRAM_LOGIN_APP|SOCIAL_TOKEN|SOCIAL_OAUTH/i,
@@ -56,11 +56,15 @@ async function parseStartBody(request: Request): Promise<{ mode?: string; return
   }
 }
 
-function platformConnectDisabledResponse(platform: CreatorSocialPlatform): NextResponse | null {
+async function platformConnectDisabledResponse(
+  request: Request,
+  platform: CreatorSocialPlatform,
+  user: Awaited<ReturnType<typeof userFromBearer>>
+): Promise<NextResponse | null> {
   if (platform === "instagram" && !isInstagramConnectEnabled()) {
     return NextResponse.json({ error: "instagram_connect_disabled" }, { status: 403 });
   }
-  if (platform === "youtube" && !isYouTubeConnectEnabled()) {
+  if (platform === "youtube" && !(await isYouTubeConnectAllowedForRequest(request, user))) {
     return NextResponse.json({ error: "youtube_connect_disabled" }, { status: 404 });
   }
   return null;
@@ -97,11 +101,11 @@ export async function handleCreatorStart(
 ): Promise<NextResponse> {
   const logPrefix = LOG_PREFIX[platform];
   try {
-    const disabled = platformConnectDisabledResponse(platform);
-    if (disabled) return disabled;
-
     const body = await parseStartBody(request);
     const user = await userFromBearer(request);
+    const disabled = await platformConnectDisabledResponse(request, platform, user);
+    if (disabled) return disabled;
+
     const hasInfluencerRow = user ? await loadInfluencerExists(user.id) : false;
 
     const gate = evaluateCreatorStartAccess({

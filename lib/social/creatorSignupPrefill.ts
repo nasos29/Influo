@@ -83,7 +83,7 @@ export function buildCreatorSignupReturnTo(opts?: {
         : "/"
       : "/";
   const params = new URLSearchParams(String(opts?.search || "").replace(/^\?/, ""));
-  for (const key of ["social", "platform", "reason"]) {
+  for (const key of ["social", "platform", "reason", "yt_test"]) {
     params.delete(key);
   }
   params.set(CREATOR_SIGNUP_QUERY, CREATOR_SIGNUP_INFLUENCER_VALUE);
@@ -92,7 +92,7 @@ export function buildCreatorSignupReturnTo(opts?: {
 
 export function stripCreatorSignupSocialQueryParams(search: string | null | undefined): string {
   const params = new URLSearchParams(String(search || "").replace(/^\?/, ""));
-  for (const key of ["social", "platform", "reason"]) {
+  for (const key of ["social", "platform", "reason", "yt_test"]) {
     params.delete(key);
   }
   const qs = params.toString();

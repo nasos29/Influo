@@ -74,7 +74,7 @@ import {
   type SignupAccountDraft,
 } from "@/lib/social/creatorSignupPrefill";
 import { isInstagramConnectEnabled } from "@/lib/social/instagramConnectEnabled";
-import { isYouTubeConnectEnabled } from "@/lib/social/youtubeConnectEnabled";
+import { fetchYouTubeConnectEligibility } from "@/components/social/youtubeConnectEligibility";
 import {
   YouTubeConnectButton,
   YouTubeConnectConsent,
@@ -308,9 +308,9 @@ export default function InfluencerSignupForm({
   } | null>(null);
   const [socialActionPlatform, setSocialActionPlatform] = useState<CreatorSocialPlatform | null>(null);
   const socialBootstrapDone = useRef(false);
+  const [ytConnectEnabled, setYtConnectEnabled] = useState(false);
 
   const igConnectEnabled = isInstagramConnectEnabled();
-  const ytConnectEnabled = isYouTubeConnectEnabled();
   const connectedSocialPlatforms = connectedPlatformsFromPending(pendingPrefill);
   const insightsAudienceMode = signupInsightsAudienceMode(pendingPrefill, {
     accounts,
@@ -382,7 +382,7 @@ export default function InfluencerSignupForm({
 
   const startCreatorSignupOauth = async (platform: CreatorSocialPlatform) => {
     if (platform === "instagram" && !isInstagramConnectEnabled()) return;
-    if (platform === "youtube" && !isYouTubeConnectEnabled()) return;
+    if (platform === "youtube" && !ytConnectEnabled) return;
     setSocialActionPlatform(platform);
     setMessage("");
     try {
@@ -506,6 +506,9 @@ export default function InfluencerSignupForm({
         // ignore corrupt draft
       }
 
+      const ytAllowed = await fetchYouTubeConnectEligibility();
+      setYtConnectEnabled(ytAllowed);
+
       let pending: {
         instagram?: CreatorSocialPrefill | null;
         tiktok?: CreatorSocialPrefill | null;
@@ -539,7 +542,7 @@ export default function InfluencerSignupForm({
           pending,
           {
             instagramConnectEnabled: isInstagramConnectEnabled(),
-            youtubeConnectEnabled: isYouTubeConnectEnabled(),
+            youtubeConnectEnabled: ytAllowed,
           }
         );
         setPendingPrefill(pending);
@@ -1402,6 +1405,7 @@ export default function InfluencerSignupForm({
                         {socialActionPlatform === "tiktok" ? txt.socialStarting : txt.socialSignupTt}
                       </button>
                       <YouTubeConnectButton
+                        enabled={ytConnectEnabled}
                         disabled={socialActionPlatform != null}
                         onClick={() => void startCreatorSignupOauth("youtube")}
                         label={
@@ -1413,6 +1417,7 @@ export default function InfluencerSignupForm({
                     </div>
                     <p className="text-xs leading-relaxed text-slate-600 sm:text-sm">{txt.socialSignupNote}</p>
                     <YouTubeConnectConsent
+                      enabled={ytConnectEnabled}
                       lang={lang}
                       className="text-xs leading-relaxed text-slate-500"
                     />
@@ -1453,6 +1458,7 @@ export default function InfluencerSignupForm({
                     </div>
                     {otherPlatformsToConnect.includes("youtube") ? (
                       <YouTubeConnectConsent
+                        enabled={ytConnectEnabled}
                         lang={lang}
                         className="mt-2 text-xs leading-relaxed text-emerald-900/80"
                       />

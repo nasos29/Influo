@@ -364,3 +364,83 @@ test("accessTokenNeedsRefresh uses 5-minute skew; redactSecrets strips tokens", 
   assert.ok(!redacted.includes("shh"));
   assert.match(redacted, /REDACTED/);
 });
+
+const {
+  evaluateYouTubeConnectAccess,
+  parseYouTubeTesterEmails,
+  emailIsYouTubeTester,
+  YOUTUBE_TESTER_QUERY_PARAM,
+} = await import("../lib/social/youtubeConnectEnabled.ts");
+const {
+  providedTesterKeyMatches,
+  youtubeTesterCookieToken,
+  youtubeTesterCookieMatches,
+} = await import("../lib/social/youtubeConnectAccess.ts");
+
+test("parseYouTubeTesterEmails splits and lowercases", () => {
+  assert.deepEqual(parseYouTubeTesterEmails(""), []);
+  assert.deepEqual(parseYouTubeTesterEmails("  "), []);
+  assert.deepEqual(parseYouTubeTesterEmails("A@X.com, b@y.com;C@Z.com"), [
+    "a@x.com",
+    "b@y.com",
+    "c@z.com",
+  ]);
+  assert.deepEqual(parseYouTubeTesterEmails("not-an-email, ok@ok.com"), ["ok@ok.com"]);
+});
+
+test("emailIsYouTubeTester matches allowlist only", () => {
+  const list = parseYouTubeTesterEmails("tester@example.com");
+  assert.equal(emailIsYouTubeTester("tester@example.com", list), true);
+  assert.equal(emailIsYouTubeTester("TESTER@example.com", list), true);
+  assert.equal(emailIsYouTubeTester("other@example.com", list), false);
+  assert.equal(emailIsYouTubeTester("", list), false);
+  assert.equal(emailIsYouTubeTester(null, list), false);
+});
+
+test("evaluateYouTubeConnectAccess: public wins; testers when flag off; public disabled", () => {
+  assert.deepEqual(
+    evaluateYouTubeConnectAccess({ publicEnabled: true, isAdmin: false }),
+    { allowed: true, reason: "public" }
+  );
+  assert.deepEqual(
+    evaluateYouTubeConnectAccess({ publicEnabled: false, isAdmin: true }),
+    { allowed: true, reason: "admin" }
+  );
+  assert.deepEqual(
+    evaluateYouTubeConnectAccess({
+      publicEnabled: false,
+      email: "t@example.com",
+      allowlist: ["t@example.com"],
+    }),
+    { allowed: true, reason: "allowlist" }
+  );
+  assert.deepEqual(
+    evaluateYouTubeConnectAccess({ publicEnabled: false, keyMatches: true }),
+    { allowed: true, reason: "tester_key" }
+  );
+  assert.deepEqual(
+    evaluateYouTubeConnectAccess({ publicEnabled: false, cookieValid: true }),
+    { allowed: true, reason: "tester_key" }
+  );
+  assert.deepEqual(
+    evaluateYouTubeConnectAccess({ publicEnabled: false }),
+    { allowed: false, reason: "disabled" }
+  );
+  // flag still defaults off
+  assert.equal(isYouTubeConnectEnabled(undefined), false);
+  assert.equal(YOUTUBE_TESTER_QUERY_PARAM, "yt_test");
+});
+
+test("tester key compare: empty expected never matches; valid key matches", () => {
+  assert.equal(providedTesterKeyMatches("secret", ""), false);
+  assert.equal(providedTesterKeyMatches("", "secret"), false);
+  assert.equal(providedTesterKeyMatches(null, "secret"), false);
+  assert.equal(providedTesterKeyMatches("secret", "secret"), true);
+  assert.equal(providedTesterKeyMatches("wrong", "secret"), false);
+  const token = youtubeTesterCookieToken("secret");
+  assert.ok(token.length === 64);
+  assert.equal(youtubeTesterCookieMatches(token, "secret"), true);
+  assert.equal(youtubeTesterCookieMatches(token, "other"), false);
+  assert.equal(youtubeTesterCookieMatches("", "secret"), false);
+  assert.equal(youtubeTesterCookieToken(""), "");
+});
