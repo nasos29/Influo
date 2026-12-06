@@ -6,6 +6,10 @@ import {
   isMissingAccountEmailOnApproveEnabled,
 } from '@/lib/socialAccountMissing';
 import { runLenientInsightsCheck, type InsightsScrapedAccount } from '@/lib/lenientInsightsCheck';
+import {
+  instagramOauthAudienceInsightsResult,
+  shouldTrustInstagramOauthAudience,
+} from '@/lib/social/approveNewSocialVerified';
 import { parseFollowerString } from '@/lib/parseFollowers';
 import { adminInboxAddress } from '@/lib/adminMessageSummary';
 import { shouldSetWrongUsernameHold } from '@/lib/wrongUsernameHold';
@@ -111,7 +115,7 @@ export async function runApproveNewPreview(
   const { data: inf, error } = await supabaseAdmin
     .from('influencers')
     .select(
-      'id, display_name, contact_email, bio, bio_en, category, gender, location, audience_male_percent, audience_female_percent, min_rate, service_packages, rate_card, skills, certifications, languages, insights_urls, approved, approved_at'
+      'id, display_name, contact_email, bio, bio_en, category, gender, location, audience_male_percent, audience_female_percent, audience_top_age, min_rate, service_packages, rate_card, skills, certifications, languages, insights_urls, approved, approved_at'
     )
     .eq('id', influencerId)
     .maybeSingle();
@@ -163,10 +167,25 @@ export async function runApproveNewPreview(
     ai_evaluation = { error: e instanceof Error ? e.message : String(e) };
   }
 
-  const insights_check = await runLenientInsightsCheck({
-    insights_urls: inf.insights_urls,
-    scrapedAccounts: accounts,
+  const { data: igConn } = await supabaseAdmin
+    .from('social_connections')
+    .select('id')
+    .eq('influencer_id', influencerId)
+    .eq('platform', 'instagram')
+    .eq('is_active', true)
+    .maybeSingle();
+  const trustOauthAudience = shouldTrustInstagramOauthAudience({
+    hasActiveInstagramConnection: !!igConn?.id,
+    audience_male_percent: inf.audience_male_percent,
+    audience_female_percent: inf.audience_female_percent,
+    audience_top_age: inf.audience_top_age,
   });
+  const insights_check = trustOauthAudience
+    ? instagramOauthAudienceInsightsResult()
+    : await runLenientInsightsCheck({
+        insights_urls: inf.insights_urls,
+        scrapedAccounts: accounts,
+      });
 
   const gate = wouldApproveNewFromScrapedAccounts(accounts);
   const would_approve = gate.would_approve && !inf.approved && !(inf as { approved_at?: string }).approved_at;

@@ -79,6 +79,27 @@ test("preview path does not write to influencers", async () => {
     },
     from(table: string) {
       if (table === "influencers") return chain;
+      if (table === "social_connections") {
+        return {
+          select() {
+            return {
+              eq() {
+                return {
+                  eq() {
+                    return {
+                      eq() {
+                        return {
+                          maybeSingle: async () => ({ data: null, error: null }),
+                        };
+                      },
+                    };
+                  },
+                };
+              },
+            };
+          },
+        };
+      }
       throw new Error(`unexpected write table ${table}`);
     },
   };

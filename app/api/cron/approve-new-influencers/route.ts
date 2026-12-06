@@ -29,6 +29,10 @@ import { isProtectedTestAccount } from '@/lib/protectedAccount';
 import { writeApproveNewInsightsAdminNote } from '@/lib/approveNewInsightsNotes';
 import { runApproveNewPreview } from '@/lib/approveNewDryRun';
 import { runLenientInsightsCheck } from '@/lib/lenientInsightsCheck';
+import {
+  instagramOauthAudienceInsightsResult,
+  shouldTrustInstagramOauthAudience,
+} from '@/lib/social/approveNewSocialVerified';
 import { getServerSupabaseUrl } from "@/lib/supabaseServerUrl";
 import { normalizeAccountUsername } from "@/lib/normalizeAccountUsername";
 import {
@@ -519,13 +523,28 @@ export async function POST(request: NextRequest) {
 
       const { data: insightsRow } = await supabaseAdmin
         .from('influencers')
-        .select('insights_urls')
+        .select('insights_urls, audience_male_percent, audience_female_percent, audience_top_age')
         .eq('id', influencerId)
         .maybeSingle();
-      const insightsCheck = await runLenientInsightsCheck({
-        insights_urls: insightsRow?.insights_urls,
-        scrapedAccounts: accounts,
+      const { data: igConn } = await supabaseAdmin
+        .from('social_connections')
+        .select('id')
+        .eq('influencer_id', influencerId)
+        .eq('platform', 'instagram')
+        .eq('is_active', true)
+        .maybeSingle();
+      const trustOauthAudience = shouldTrustInstagramOauthAudience({
+        hasActiveInstagramConnection: !!igConn?.id,
+        audience_male_percent: insightsRow?.audience_male_percent as number | null | undefined,
+        audience_female_percent: insightsRow?.audience_female_percent as number | null | undefined,
+        audience_top_age: insightsRow?.audience_top_age as string | null | undefined,
       });
+      const insightsCheck = trustOauthAudience
+        ? instagramOauthAudienceInsightsResult()
+        : await runLenientInsightsCheck({
+            insights_urls: insightsRow?.insights_urls,
+            scrapedAccounts: accounts,
+          });
       if (insightsCheck.note) {
         await writeApproveNewInsightsAdminNote(supabaseAdmin, influencerId, insightsCheck.note);
       }
