@@ -1,6 +1,7 @@
 "use client";
 
 import { useId } from "react";
+import { isSantaHatSeason } from "@/lib/santaHatSeason";
 import styles from "./influoLogo.module.css";
 
 /**
@@ -57,6 +58,39 @@ export default function InfluoLogo({
       >
         INFLUO
       </text>
+      {isSantaHatSeason() ? <SantaHatOnO /> : null}
     </svg>
+  );
+}
+
+/** Sits on the wordmark O. Kept inside the 104×36 viewBox so layout does not shift. */
+function SantaHatOnO() {
+  return (
+    <g aria-hidden="true" pointerEvents="none">
+      <g transform="translate(93.84 11.35) rotate(-26)">
+        <path
+          d="M-4.15-0.85 C-4.7-4.35 -3.15-7.15 0.35-7.7 C2.85-8.15 5.55-7.05 6.15-5.15 C6.45-4.2 5.7-3.55 4.75-3.75 C3.15-4.15 2.35-2.95 4.15-0.85 Z"
+          fill="#E31C23"
+        />
+        <rect
+          x="-5.15"
+          y="-1.1"
+          width="10.3"
+          height="2.25"
+          rx="1.12"
+          fill="#FFFFFF"
+          stroke="#C5CDD6"
+          strokeWidth="0.35"
+        />
+        <circle
+          cx="6.15"
+          cy="-5.2"
+          r="1.45"
+          fill="#FFFFFF"
+          stroke="#C5CDD6"
+          strokeWidth="0.35"
+        />
+      </g>
+    </g>
   );
 }
