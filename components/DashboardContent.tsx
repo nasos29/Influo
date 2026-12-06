@@ -83,6 +83,18 @@ import { proposalRequiresUgcDraft } from '@/lib/collaborationUgc';
 import MissingPostLinkNotice from '@/components/MissingPostLinkNotice';
 import CollabReviewPromptPanel, { type PendingCollabReview } from '@/components/CollabReviewPromptPanel';
 import { normalizeAccountUsername } from '@/lib/normalizeAccountUsername';
+import type { CreatorSocialPlatform } from '@/lib/social/creatorOAuth';
+import {
+    accountIsOauthConnected,
+    buildCreatorConnectReturnTo,
+    creatorConnectPathAfterSocialReturn,
+    creatorSocialErrorMessage,
+    creatorSocialSuccessMessage,
+    parseCreatorSocialReturn,
+    platformKeyFromAccountLabel,
+    shouldOpenCreatorPlatformsEdit,
+    type CreatorSocialReturn,
+} from '@/lib/social/creatorConnectUi';
 import CreatorPlatformPrices from '@/components/CreatorPlatformPrices';
 import LocationTypeahead from '@/components/LocationTypeahead';
 import {
@@ -155,6 +167,7 @@ interface Account {
   followers: string;
   engagement_rate?: string;
   avg_likes?: string;
+  oauth_connected?: boolean;
 }
 
 interface InfluencerData {
@@ -217,7 +230,55 @@ function accountEditableSig(list: Account[] | null | undefined): string {
     );
 }
 
-const EditModal = ({ user, onClose, onSave, lang = 'el', notify, initialSection = 'basics', focusSkills = false, focusPhoto = false, focusBio = false, focusAudience = false }: { user: InfluencerData, onClose: () => void, onSave: (updatedUser: InfluencerData) => void, lang?: 'el' | 'en', notify: (message: string, tone?: 'success' | 'error' | 'info') => void, initialSection?: EditSection, focusSkills?: boolean, focusPhoto?: boolean, focusBio?: boolean, focusAudience?: boolean }) => {
+type CreatorPlatformStatus = {
+    connected: boolean;
+    username: string | null;
+    tokenExpiresAt: string | null;
+    needsReauth: boolean;
+    lastSyncedAt: string | null;
+};
+
+type CreatorSocialStatusMap = Record<CreatorSocialPlatform, CreatorPlatformStatus>;
+
+function emptyCreatorPlatformStatus(): CreatorPlatformStatus {
+    return {
+        connected: false,
+        username: null,
+        tokenExpiresAt: null,
+        needsReauth: false,
+        lastSyncedAt: null,
+    };
+}
+
+const EditModal = ({
+    user,
+    onClose,
+    onSave,
+    lang = 'el',
+    notify,
+    initialSection = 'basics',
+    focusSkills = false,
+    focusPhoto = false,
+    focusBio = false,
+    focusAudience = false,
+    socialConnectError = null,
+    onDismissSocialConnectError,
+    onProfileReload,
+}: {
+    user: InfluencerData;
+    onClose: () => void;
+    onSave: (updatedUser: InfluencerData) => void;
+    lang?: 'el' | 'en';
+    notify: (message: string, tone?: 'success' | 'error' | 'info') => void;
+    initialSection?: EditSection;
+    focusSkills?: boolean;
+    focusPhoto?: boolean;
+    focusBio?: boolean;
+    focusAudience?: boolean;
+    socialConnectError?: Extract<CreatorSocialReturn, { social: 'error' }> | null;
+    onDismissSocialConnectError?: () => void;
+    onProfileReload?: () => Promise<void>;
+}) => {
     const L = (el: string, en: string) => (lang === 'en' ? en : el);
     const portfolioUpload = usePortfolioUploadContext();
     const [name, setName] = useState(user.display_name);
@@ -311,12 +372,11 @@ const EditModal = ({ user, onClose, onSave, lang = 'el', notify, initialSection 
         return value.replace(/,/g, '.');
     };
 
-    const handleAccountChange = (i: number, field: keyof Account, value: string) => {
-        // ER / avg likes are scrape-only — never editable from the profile form.
-        if (field === 'engagement_rate' || field === 'avg_likes') return;
+    const handleAccountChange = (i: number, field: 'platform' | 'username' | 'followers', value: string) => {
+        if (accountIsOauthConnected(accounts[i]) && (field === 'username' || field === 'platform')) return;
         const copy = [...accounts];
         if (field === 'followers') {
-            copy[i][field] = replaceCommaWithDot(value);
+            copy[i].followers = replaceCommaWithDot(value);
         } else {
             copy[i][field] = value;
         }
@@ -347,6 +407,7 @@ const EditModal = ({ user, onClose, onSave, lang = 'el', notify, initialSection 
                 username: acc.username,
                 followers: acc.followers,
             };
+            if (accountIsOauthConnected(acc)) merged.oauth_connected = true;
             if (!old) return merged as unknown as Account;
             const oldRec = old as unknown as Record<string, unknown>;
             for (const key of [
@@ -370,20 +431,146 @@ const EditModal = ({ user, onClose, onSave, lang = 'el', notify, initialSection 
                 'channel_id',
                 'channel_handle',
                 'top_posts',
+                'oauth_connected',
             ]) {
                 const val = oldRec[key];
                 if (val !== undefined && val !== null && val !== '') merged[key] = val;
             }
+            // oauth_connected is boolean — preserve true even though '' check would skip it.
+            if (oldRec.oauth_connected === true) merged.oauth_connected = true;
             return merged as unknown as Account;
         });
     };
 
     const removeAccount = (i: number) => {
+        if (accountIsOauthConnected(accounts[i])) return;
         if (accounts.length > 1) {
             const copy = [...accounts];
             copy.splice(i, 1);
             setAccounts(copy);
         }
+    };
+
+    const [socialStatus, setSocialStatus] = useState<CreatorSocialStatusMap>({
+        instagram: emptyCreatorPlatformStatus(),
+        tiktok: emptyCreatorPlatformStatus(),
+    });
+    const [socialStatusLoading, setSocialStatusLoading] = useState(true);
+    const [socialActionPlatform, setSocialActionPlatform] = useState<CreatorSocialPlatform | null>(null);
+    const [confirmDisconnectPlatform, setConfirmDisconnectPlatform] = useState<CreatorSocialPlatform | null>(null);
+    const [connectError, setConnectError] = useState<Extract<CreatorSocialReturn, { social: 'error' }> | null>(
+        socialConnectError
+    );
+
+    useEffect(() => {
+        setConnectError(socialConnectError);
+    }, [socialConnectError]);
+
+    const refreshSocialStatus = async () => {
+        setSocialStatusLoading(true);
+        try {
+            const res = await sessionFetch('/api/social/creator/status', { cache: 'no-store' });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data?.platforms) return;
+            setSocialStatus({
+                instagram: {
+                    ...emptyCreatorPlatformStatus(),
+                    ...(data.platforms.instagram || {}),
+                },
+                tiktok: {
+                    ...emptyCreatorPlatformStatus(),
+                    ...(data.platforms.tiktok || {}),
+                },
+            });
+        } catch {
+            // Keep last known status; connect buttons still work.
+        } finally {
+            setSocialStatusLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        void refreshSocialStatus();
+    }, []);
+
+    const startCreatorConnect = async (platform: CreatorSocialPlatform) => {
+        setSocialActionPlatform(platform);
+        try {
+            const returnTo = buildCreatorConnectReturnTo({
+                pathname: typeof window !== 'undefined' ? window.location.pathname : '/dashboard',
+                search: typeof window !== 'undefined' ? window.location.search : '',
+            });
+            const res = await sessionFetch(`/api/social/${platform}/creator/start`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ mode: 'connect', returnTo }),
+            });
+            const data = await res.json().catch(() => ({}));
+            const authorizeUrl = typeof data?.authorizeUrl === 'string' ? data.authorizeUrl : '';
+            if (!res.ok || !authorizeUrl) {
+                notify(
+                    L('Η σύνδεση δεν ξεκίνησε. Δοκίμασε ξανά σε λίγο.', 'Could not start connection. Try again shortly.'),
+                    'error'
+                );
+                return;
+            }
+            window.location.href = authorizeUrl;
+        } catch {
+            notify(
+                L('Η σύνδεση δεν ξεκίνησε. Δοκίμασε ξανά σε λίγο.', 'Could not start connection. Try again shortly.'),
+                'error'
+            );
+        } finally {
+            setSocialActionPlatform(null);
+        }
+    };
+
+    const disconnectCreatorPlatform = async (platform: CreatorSocialPlatform) => {
+        setConfirmDisconnectPlatform(null);
+        setSocialActionPlatform(platform);
+        try {
+            const res = await sessionFetch('/api/social/creator/disconnect', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ platform }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data?.ok) {
+                notify(
+                    L('Η αποσύνδεση απέτυχε. Δοκίμασε ξανά.', 'Disconnect failed. Try again.'),
+                    'error'
+                );
+                return;
+            }
+            setAccounts((prev) =>
+                prev.map((acc) => {
+                    if (platformKeyFromAccountLabel(acc.platform) !== platform) return acc;
+                    const next = { ...acc };
+                    delete next.oauth_connected;
+                    return next;
+                })
+            );
+            await refreshSocialStatus();
+            if (onProfileReload) await onProfileReload();
+            notify(
+                platform === 'instagram'
+                    ? L('Αποσυνδέθηκε το Instagram.', 'Instagram disconnected.')
+                    : L('Αποσυνδέθηκε το TikTok.', 'TikTok disconnected.'),
+                'success'
+            );
+        } catch {
+            notify(
+                L('Η αποσύνδεση απέτυχε. Δοκίμασε ξανά.', 'Disconnect failed. Try again.'),
+                'error'
+            );
+        } finally {
+            setSocialActionPlatform(null);
+        }
+    };
+
+    const dismissConnectError = () => {
+        setConnectError(null);
+        onDismissSocialConnectError?.();
     };
 
     const [videoLinkError, setVideoLinkError] = useState<string | null>(null);
@@ -992,6 +1179,24 @@ const EditModal = ({ user, onClose, onSave, lang = 'el', notify, initialSection 
             onConfirm={() => { setConfirmDiscard(false); onClose(); }}
             onCancel={() => setConfirmDiscard(false)}
         />
+        <ConfirmDialog
+            open={confirmDisconnectPlatform != null}
+            title={
+                confirmDisconnectPlatform === 'tiktok'
+                    ? L('Αποσύνδεση TikTok;', 'Disconnect TikTok?')
+                    : L('Αποσύνδεση Instagram;', 'Disconnect Instagram?')
+            }
+            body={L(
+                'Θα σταματήσει η αυτόματη ενημέρωση στατιστικών από την πλατφόρμα. Μπορείς να συνδέσεις ξανά αργότερα.',
+                'Automatic stats updates from the platform will stop. You can connect again later.'
+            )}
+            confirmLabel={L('Αποσύνδεση', 'Disconnect')}
+            cancelLabel={L('Ακύρωση', 'Cancel')}
+            onConfirm={() => {
+                if (confirmDisconnectPlatform) void disconnectCreatorPlatform(confirmDisconnectPlatform);
+            }}
+            onCancel={() => setConfirmDisconnectPlatform(null)}
+        />
         <div className="fixed inset-0 z-50 flex bg-black/50 sm:items-center sm:justify-center sm:p-4">
             <div className="flex h-full w-full flex-col bg-white shadow-xl sm:h-auto sm:max-h-[92vh] sm:max-w-4xl sm:rounded-2xl">
                 <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3 sm:px-6">
@@ -1168,19 +1373,149 @@ const EditModal = ({ user, onClose, onSave, lang = 'el', notify, initialSection 
                     <>
                     <div>
                         <h3 className="text-sm font-bold text-slate-900 mb-3 uppercase">{L("Κοινωνικά δίκτυα", "Social accounts")}</h3>
+                        {connectError ? (
+                            <div className="mb-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-3 text-sm text-amber-950">
+                                <p className="leading-relaxed">
+                                    {creatorSocialErrorMessage(connectError.reason, connectError.platform, lang)}
+                                </p>
+                                <div className="mt-3 flex flex-wrap gap-2">
+                                    <button
+                                        type="button"
+                                        disabled={socialActionPlatform != null}
+                                        onClick={() => void startCreatorConnect(connectError.platform)}
+                                        className="inline-flex min-h-11 items-center justify-center rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+                                    >
+                                        {L('Δοκίμασε ξανά', 'Try again')}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={dismissConnectError}
+                                        className="inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                                    >
+                                        {L('Συνέχισε χωρίς σύνδεση', 'Continue without connecting')}
+                                    </button>
+                                </div>
+                            </div>
+                        ) : null}
+                        <div className="mb-3 space-y-2">
+                            {(['instagram', 'tiktok'] as const).map((platform) => {
+                                const status = socialStatus[platform];
+                                const label = platform === 'instagram' ? 'Instagram' : 'TikTok';
+                                const busy = socialActionPlatform === platform;
+                                const username = status.username
+                                    ? `@${String(status.username).replace(/^@+/, '')}`
+                                    : '';
+                                return (
+                                    <div
+                                        key={platform}
+                                        className="flex flex-col gap-2 rounded-lg border border-slate-200 bg-slate-50/80 p-3 sm:flex-row sm:items-center sm:justify-between"
+                                    >
+                                        <div className="min-w-0">
+                                            <p className="text-sm font-semibold text-slate-900">{label}</p>
+                                            {socialStatusLoading ? (
+                                                <p className="text-xs text-slate-500">{L('Φόρτωση…', 'Loading…')}</p>
+                                            ) : status.connected && status.needsReauth ? (
+                                                <p className="text-xs font-medium text-amber-700">
+                                                    {L('Η σύνδεση έληξε', 'Connection expired')}
+                                                    {username ? ` · ${username}` : ''}
+                                                </p>
+                                            ) : status.connected ? (
+                                                <p className="text-xs font-medium text-emerald-700">
+                                                    {L(`✓ Συνδεδεμένο ως ${username || '—'}`, `✓ Connected as ${username || '—'}`)}
+                                                </p>
+                                            ) : (
+                                                <p className="text-xs text-slate-500">
+                                                    {L('Δεν έχει συνδεθεί', 'Not connected')}
+                                                </p>
+                                            )}
+                                        </div>
+                                        <div className="flex flex-wrap gap-2">
+                                            {!status.connected ? (
+                                                <button
+                                                    type="button"
+                                                    disabled={busy || socialActionPlatform != null}
+                                                    onClick={() => void startCreatorConnect(platform)}
+                                                    className="inline-flex min-h-11 items-center justify-center rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+                                                >
+                                                    {platform === 'instagram'
+                                                        ? L('Σύνδεση με Instagram', 'Connect Instagram')
+                                                        : L('Σύνδεση με TikTok', 'Connect TikTok')}
+                                                </button>
+                                            ) : status.needsReauth ? (
+                                                <button
+                                                    type="button"
+                                                    disabled={busy || socialActionPlatform != null}
+                                                    onClick={() => void startCreatorConnect(platform)}
+                                                    className="inline-flex min-h-11 items-center justify-center rounded-lg bg-amber-600 px-3 py-2 text-sm font-semibold text-white hover:bg-amber-700 disabled:opacity-60"
+                                                >
+                                                    {L('Σύνδεσε ξανά', 'Reconnect')}
+                                                </button>
+                                            ) : (
+                                                <button
+                                                    type="button"
+                                                    disabled={busy || socialActionPlatform != null}
+                                                    onClick={() => setConfirmDisconnectPlatform(platform)}
+                                                    className="inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+                                                >
+                                                    {L('Αποσύνδεση', 'Disconnect')}
+                                                </button>
+                                            )}
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                            <p className="text-xs text-slate-500 leading-relaxed">
+                                {L(
+                                    'Με τη σύνδεση τα στατιστικά σου ενημερώνονται απευθείας από την πλατφόρμα και εμφανίζεται η ένδειξη «Επαληθευμένα στατιστικά».',
+                                    'Connecting updates your stats directly from the platform and shows a “Verified stats” badge.'
+                                )}
+                            </p>
+                        </div>
                         <div className="space-y-2">
-                            {accounts.map((acc, i) => (
-                                <div key={i} className="flex gap-3 items-start p-3 border border-slate-200 rounded-lg">
-                                    <select value={acc.platform} onChange={e => handleAccountChange(i, 'platform', e.target.value)} className="px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-slate-900/10 text-slate-900">
+                            {accounts.map((acc, i) => {
+                                const oauthLocked = accountIsOauthConnected(acc);
+                                return (
+                                <div key={i} className="flex flex-wrap gap-3 items-start p-3 border border-slate-200 rounded-lg">
+                                    <select
+                                        value={acc.platform}
+                                        disabled={oauthLocked}
+                                        onChange={e => handleAccountChange(i, 'platform', e.target.value)}
+                                        className="px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-slate-900/10 text-slate-900 disabled:bg-slate-100 disabled:text-slate-600"
+                                    >
                                         {platforms.map(p => <option key={p}>{p}</option>)}
                                     </select>
-                                    <input type="text" placeholder={L("Όνομα χρήστη", "Username")} value={acc.username} onChange={e => handleAccountChange(i, 'username', e.target.value)} className="min-h-11 flex-1 px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-slate-900/10 text-slate-900" />
+                                    <div className="min-w-0 flex-1">
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <input
+                                                type="text"
+                                                placeholder={L("Όνομα χρήστη", "Username")}
+                                                value={acc.username}
+                                                readOnly={oauthLocked}
+                                                onChange={e => handleAccountChange(i, 'username', e.target.value)}
+                                                className={`min-h-11 min-w-[10rem] flex-1 px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-slate-900/10 text-slate-900 ${oauthLocked ? 'bg-slate-100 text-slate-700' : ''}`}
+                                            />
+                                            {oauthLocked ? (
+                                                <span className="inline-flex shrink-0 items-center rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 ring-1 ring-emerald-200">
+                                                    {L('Επαληθευμένο', 'Verified')}
+                                                </span>
+                                            ) : null}
+                                        </div>
+                                        {oauthLocked ? (
+                                            <p className="mt-1 text-[11px] text-slate-500">
+                                                {L(
+                                                    'Για αλλαγή ονόματος χρήστη, αποσύνδεσε πρώτα την πλατφόρμα.',
+                                                    'To change the username, disconnect the platform first.'
+                                                )}
+                                            </p>
+                                        ) : null}
+                                    </div>
                                     <input type="text" placeholder={L("Ακόλουθοι", "Followers")} value={acc.followers} onChange={e => handleAccountChange(i, 'followers', e.target.value)} className="min-h-11 w-32 px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-slate-900/10 text-slate-900" />
-                                    {accounts.length > 1 && (
+                                    {accounts.length > 1 && !oauthLocked && (
                                         <button type="button" onClick={() => removeAccount(i)} aria-label={L("Αφαίρεση", "Remove")} className="inline-flex min-h-11 min-w-11 items-center justify-center text-red-600 hover:bg-red-50 rounded-lg">✕</button>
                                     )}
                                 </div>
-                            ))}
+                                );
+                            })}
                             <button type="button" onClick={addAccount} className="text-sm text-blue-600 hover:text-blue-700 font-medium">{L("+ Προσθήκη Καναλιού", "+ Add Channel")}</button>
                         </div>
                     </div>
@@ -1523,6 +1858,8 @@ export default function DashboardContent({ profile: initialProfile }: { profile:
     const [showEditModal, setShowEditModal] = useState(false);
     const [editSection, setEditSection] = useState<EditSection>('basics');
     const [editFocus, setEditFocus] = useState<'skills' | 'photo' | 'bio' | 'audience' | null>(null);
+    const [socialConnectError, setSocialConnectError] = useState<Extract<CreatorSocialReturn, { social: 'error' }> | null>(null);
+    const socialReturnHandled = useRef(false);
     const [availabilitySaving, setAvailabilitySaving] = useState(false);
     const [availabilityError, setAvailabilityError] = useState<string | null>(null);
     const [activeTab, setActiveTab] = useState<CreatorTab>('overview');
@@ -1742,6 +2079,43 @@ export default function DashboardContent({ profile: initialProfile }: { profile:
             setActiveTab('overview');
         }
     }, [searchParams]);
+
+    // OAuth return: ?social=ok|error&platform=...&reason=... (+ optional edit=platforms)
+    useEffect(() => {
+        if (!searchParams || socialReturnHandled.current) return;
+        const socialReturn = parseCreatorSocialReturn(searchParams);
+        const openPlatforms = shouldOpenCreatorPlatformsEdit(searchParams);
+        if (!socialReturn && !openPlatforms) return;
+        socialReturnHandled.current = true;
+
+        const cleanPath = creatorConnectPathAfterSocialReturn({
+            pathname: typeof window !== 'undefined' ? window.location.pathname : '/dashboard',
+            search: typeof window !== 'undefined' ? window.location.search : searchParams.toString(),
+        });
+        router.replace(cleanPath, { scroll: false });
+
+        const toastLang = lang;
+        const run = async () => {
+            if (socialReturn?.social === 'ok') {
+                const loaded = await loadOwnInfluencer(supabase);
+                if (loaded.ok) {
+                    setProfile(loaded.profile as unknown as InfluencerData);
+                }
+                pushToast(creatorSocialSuccessMessage(socialReturn.platform, toastLang), 'success');
+                setSocialConnectError(null);
+            } else if (socialReturn?.social === 'error') {
+                setSocialConnectError(socialReturn);
+            }
+            if (socialReturn || openPlatforms) {
+                setEditSection('platforms');
+                setEditFocus(null);
+                setShowEditModal(true);
+            }
+        };
+        void run();
+        // One-shot via socialReturnHandled; avoid re-running when toast helpers change identity.
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- OAuth return query handled once
+    }, [searchParams, router, lang]);
 
     useEffect(() => {
         const nav = tabsNavRef.current;
@@ -3220,7 +3594,10 @@ export default function DashboardContent({ profile: initialProfile }: { profile:
             {showEditModal && (
                 <EditModal 
                     user={profile}
-                    onClose={() => setShowEditModal(false)}
+                    onClose={() => {
+                        setShowEditModal(false);
+                        setSocialConnectError(null);
+                    }}
                     onSave={handleProfileSave}
                     lang={lang}
                     notify={notify}
@@ -3229,6 +3606,14 @@ export default function DashboardContent({ profile: initialProfile }: { profile:
                     focusPhoto={editFocus === 'photo'}
                     focusBio={editFocus === 'bio'}
                     focusAudience={editFocus === 'audience'}
+                    socialConnectError={socialConnectError}
+                    onDismissSocialConnectError={() => setSocialConnectError(null)}
+                    onProfileReload={async () => {
+                        const loaded = await loadOwnInfluencer(supabase);
+                        if (loaded.ok) {
+                            setProfile(loaded.profile as unknown as InfluencerData);
+                        }
+                    }}
                 />
             )}
 
