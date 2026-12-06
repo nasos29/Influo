@@ -17,6 +17,7 @@ import {
 } from "@/lib/social/instagramUnified";
 import { buildTikTokAuthorizeUrl, redactSecrets as redactTtSecrets } from "@/lib/social/tiktokUnified";
 import { signOAuthState } from "@/lib/social/tokenCrypto";
+import { isInstagramConnectEnabled } from "@/lib/social/instagramConnectEnabled";
 
 const CONFIG_MISSING_RE: Record<CreatorSocialPlatform, RegExp> = {
   instagram: /META_APP_SECRET|INSTAGRAM_LOGIN_APP|SOCIAL_TOKEN|SOCIAL_OAUTH/i,
@@ -57,6 +58,9 @@ export async function handleCreatorStart(
 ): Promise<NextResponse> {
   const logPrefix = LOG_PREFIX[platform];
   try {
+    if (platform === "instagram" && !isInstagramConnectEnabled()) {
+      return NextResponse.json({ error: "instagram_connect_disabled" }, { status: 403 });
+    }
     const body = await parseStartBody(request);
 
     const user = await userFromBearer(request);

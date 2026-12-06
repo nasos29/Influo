@@ -194,6 +194,7 @@ test("reminder visibility: connect when listed without connection", () => {
       instagram: { connected: false, needsReauth: false },
       tiktok: { connected: false, needsReauth: false },
     },
+    instagramConnectEnabled: true,
   });
   assert.ok(reminder);
   assert.equal(reminder!.kind, "connect");
@@ -212,6 +213,7 @@ test("reminder visibility: reauth preferred over connect", () => {
       instagram: { connected: true, needsReauth: true },
       tiktok: { connected: false, needsReauth: false },
     },
+    instagramConnectEnabled: true,
   });
   assert.ok(reminder);
   assert.equal(reminder!.kind, "reauth");
@@ -224,6 +226,7 @@ test("reminder visibility: hidden when all connected healthy", () => {
     resolveConnectReminder({
       accounts: [{ platform: "Instagram", username: "me" }],
       status: { instagram: { connected: true, needsReauth: false } },
+      instagramConnectEnabled: true,
     }),
     null
   );

@@ -103,6 +103,7 @@ import {
     isConnectReminderDismissed,
     resolveConnectReminder,
 } from '@/lib/social/dashboardConnectReminder';
+import { isInstagramConnectEnabled } from '@/lib/social/instagramConnectEnabled';
 import CreatorPlatformPrices from '@/components/CreatorPlatformPrices';
 import LocationTypeahead from '@/components/LocationTypeahead';
 import {
@@ -502,6 +503,7 @@ const EditModal = ({
     }, []);
 
     const startCreatorConnect = async (platform: CreatorSocialPlatform) => {
+        if (platform === 'instagram' && !isInstagramConnectEnabled()) return;
         setSocialActionPlatform(platform);
         try {
             const returnTo = buildCreatorConnectReturnTo({
@@ -1406,8 +1408,16 @@ const EditModal = ({
                             </div>
                         ) : null}
                         <div className="mb-3 space-y-2">
-                            {(['instagram', 'tiktok'] as const).map((platform) => {
+                            {(['instagram', 'tiktok'] as const)
+                              .filter((platform) =>
+                                platform === 'tiktok' ||
+                                isInstagramConnectEnabled() ||
+                                socialStatus[platform].connected
+                              )
+                              .map((platform) => {
                                 const status = socialStatus[platform];
+                                const igOauthOff =
+                                  platform === 'instagram' && !isInstagramConnectEnabled();
                                 const label = platform === 'instagram' ? 'Instagram' : 'TikTok';
                                 const busy = socialActionPlatform === platform;
                                 const username = status.username
@@ -1438,7 +1448,7 @@ const EditModal = ({
                                             )}
                                         </div>
                                         <div className="flex flex-wrap gap-2">
-                                            {!status.connected ? (
+                                            {!status.connected && !igOauthOff ? (
                                                 <button
                                                     type="button"
                                                     disabled={busy || socialActionPlatform != null}
@@ -1449,7 +1459,7 @@ const EditModal = ({
                                                         ? L('Σύνδεση με Instagram', 'Connect Instagram')
                                                         : L('Σύνδεση με TikTok', 'Connect TikTok')}
                                                 </button>
-                                            ) : status.needsReauth ? (
+                                            ) : status.needsReauth && !igOauthOff ? (
                                                 <button
                                                     type="button"
                                                     disabled={busy || socialActionPlatform != null}
@@ -2813,6 +2823,7 @@ export default function DashboardContent({ profile: initialProfile }: { profile:
             : resolveConnectReminder({
                   accounts: profile.accounts || [],
                   status: dashSocialStatus,
+                  instagramConnectEnabled: isInstagramConnectEnabled(),
               });
 
     const announcementsErrorText = announcementsError === 'timeout' ? ui.announcementsTimeout : ui.announcementsError;

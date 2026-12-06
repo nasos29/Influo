@@ -109,13 +109,55 @@ export function connectedPlatformsFromPending(pending: {
 }
 
 export function otherConnectablePlatform(
-  connected: ReadonlyArray<CreatorSocialPlatform>
+  connected: ReadonlyArray<CreatorSocialPlatform>,
+  opts?: { instagramConnectEnabled?: boolean }
 ): CreatorSocialPlatform | null {
   const hasIg = connected.includes("instagram");
   const hasTt = connected.includes("tiktok");
   if (hasIg && !hasTt) return "tiktok";
-  if (hasTt && !hasIg) return "instagram";
+  if (hasTt && !hasIg) {
+    if (opts?.instagramConnectEnabled === false) return null;
+    return "instagram";
+  }
   return null;
+}
+
+export function emptyManualInstagramAccount(): SignupAccountDraft {
+  return {
+    platform: "Instagram",
+    username: "",
+    followers: "",
+    engagement_rate: "",
+    avg_likes: "",
+  };
+}
+
+export function hasInstagramAccountRow(
+  accounts: ReadonlyArray<SignupAccountDraft>
+): boolean {
+  return accounts.some((a) => platformsMatch(a.platform, "instagram"));
+}
+
+/**
+ * When Instagram OAuth is hidden, keep a manual Instagram row so a TikTok-connected
+ * signup can still fill username + the usual IG fields (YouTube stays via "+ Add platform").
+ */
+export function ensureManualInstagramAccount(
+  accounts: SignupAccountDraft[]
+): SignupAccountDraft[] {
+  if (hasInstagramAccountRow(accounts)) return accounts;
+  return [...accounts, emptyManualInstagramAccount()];
+}
+
+function hasManualInstagramUsername(
+  accounts: ReadonlyArray<SignupAccountDraft> | undefined
+): boolean {
+  return (accounts || []).some(
+    (a) =>
+      platformsMatch(a.platform, "instagram") &&
+      String(a.username || "").trim().length > 0 &&
+      a.oauth_connected !== true
+  );
 }
 
 /**
@@ -124,14 +166,22 @@ export function otherConnectablePlatform(
  * - Any OAuth without IG audience → screenshots optional, audience still required
  * - No OAuth → unchanged manual signup
  */
-export function signupInsightsAudienceMode(pending: {
-  instagram?: CreatorSocialPrefill | null;
-  tiktok?: CreatorSocialPrefill | null;
-}): SignupInsightsAudienceMode {
+export function signupInsightsAudienceMode(
+  pending: {
+    instagram?: CreatorSocialPrefill | null;
+    tiktok?: CreatorSocialPrefill | null;
+  },
+  opts?: { accounts?: ReadonlyArray<SignupAccountDraft> }
+): SignupInsightsAudienceMode {
   const ig = pending.instagram;
   const tt = pending.tiktok;
   if (ig?.username && hasAudienceSummary(ig.audience)) {
     return "instagram_audience_verified";
+  }
+  // Manual Instagram row (e.g. after TikTok OAuth) uses the same required
+  // screenshot / audience fields as a fully manual signup.
+  if (hasManualInstagramUsername(opts?.accounts)) {
+    return "manual";
   }
   if (ig?.username || tt?.username) {
     return "oauth_optional_screenshots";
@@ -242,7 +292,8 @@ export function applyAllCreatorSignupPrefills(
   pending: {
     instagram?: CreatorSocialPrefill | null;
     tiktok?: CreatorSocialPrefill | null;
-  }
+  },
+  opts?: { instagramConnectEnabled?: boolean }
 ): SignupPrefillFields {
   let next = current;
   if (pending.instagram?.username) {
@@ -250,6 +301,9 @@ export function applyAllCreatorSignupPrefills(
   }
   if (pending.tiktok?.username) {
     next = applyCreatorSignupPrefill(next, pending.tiktok);
+  }
+  if (opts?.instagramConnectEnabled === false) {
+    next = { ...next, accounts: ensureManualInstagramAccount(next.accounts) };
   }
   return next;
 }

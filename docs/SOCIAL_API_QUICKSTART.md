@@ -76,6 +76,9 @@ INSTAGRAM_APP_ID=your_facebook_app_id
 INSTAGRAM_APP_SECRET=your_facebook_app_secret
 INSTAGRAM_REDIRECT_URI=http://localhost:3000/api/social/instagram/callback
 
+# Creator Instagram OAuth (signup + profile connect). Default off until the Meta app can go live.
+# NEXT_PUBLIC_SOCIAL_IG_CONNECT_ENABLED=true
+
 # Instagram API with Instagram Login (optional; see docs/instagram-login-setup.md)
 # SOCIAL_IG_LOGIN_MODE=instagram
 # INSTAGRAM_LOGIN_APP_ID=
