@@ -104,6 +104,7 @@ import {
     resolveConnectReminder,
 } from '@/lib/social/dashboardConnectReminder';
 import { isInstagramConnectEnabled } from '@/lib/social/instagramConnectEnabled';
+import { isYouTubeConnectEnabled } from '@/lib/social/youtubeConnectEnabled';
 import CreatorPlatformPrices from '@/components/CreatorPlatformPrices';
 import LocationTypeahead from '@/components/LocationTypeahead';
 import {
@@ -463,6 +464,7 @@ const EditModal = ({
     const [socialStatus, setSocialStatus] = useState<CreatorSocialStatusMap>({
         instagram: emptyCreatorPlatformStatus(),
         tiktok: emptyCreatorPlatformStatus(),
+        youtube: emptyCreatorPlatformStatus(),
     });
     const [socialStatusLoading, setSocialStatusLoading] = useState(true);
     const [socialActionPlatform, setSocialActionPlatform] = useState<CreatorSocialPlatform | null>(null);
@@ -490,6 +492,10 @@ const EditModal = ({
                     ...emptyCreatorPlatformStatus(),
                     ...(data.platforms.tiktok || {}),
                 },
+                youtube: {
+                    ...emptyCreatorPlatformStatus(),
+                    ...(data.platforms.youtube || {}),
+                },
             });
         } catch {
             // Keep last known status; connect buttons still work.
@@ -504,6 +510,7 @@ const EditModal = ({
 
     const startCreatorConnect = async (platform: CreatorSocialPlatform) => {
         if (platform === 'instagram' && !isInstagramConnectEnabled()) return;
+        if (platform === 'youtube' && !isYouTubeConnectEnabled()) return;
         setSocialActionPlatform(platform);
         try {
             const returnTo = buildCreatorConnectReturnTo({
@@ -565,7 +572,9 @@ const EditModal = ({
             notify(
                 platform === 'instagram'
                     ? L('Αποσυνδέθηκε το Instagram.', 'Instagram disconnected.')
-                    : L('Αποσυνδέθηκε το TikTok.', 'TikTok disconnected.'),
+                    : platform === 'youtube'
+                      ? L('Αποσυνδέθηκε το YouTube.', 'YouTube disconnected.')
+                      : L('Αποσυνδέθηκε το TikTok.', 'TikTok disconnected.'),
                 'success'
             );
         } catch {
@@ -1408,21 +1417,35 @@ const EditModal = ({
                             </div>
                         ) : null}
                         <div className="mb-3 space-y-2">
-                            {(['instagram', 'tiktok'] as const)
-                              .filter((platform) =>
-                                platform === 'tiktok' ||
-                                isInstagramConnectEnabled() ||
-                                socialStatus[platform].connected
-                              )
+                            {(['instagram', 'tiktok', 'youtube'] as const)
+                              .filter((platform) => {
+                                if (platform === 'tiktok') return true;
+                                if (platform === 'instagram') {
+                                  return isInstagramConnectEnabled() || socialStatus[platform].connected;
+                                }
+                                return isYouTubeConnectEnabled() || socialStatus[platform].connected;
+                              })
                               .map((platform) => {
                                 const status = socialStatus[platform];
-                                const igOauthOff =
-                                  platform === 'instagram' && !isInstagramConnectEnabled();
-                                const label = platform === 'instagram' ? 'Instagram' : 'TikTok';
+                                const oauthOff =
+                                  (platform === 'instagram' && !isInstagramConnectEnabled()) ||
+                                  (platform === 'youtube' && !isYouTubeConnectEnabled());
+                                const label =
+                                  platform === 'instagram'
+                                    ? 'Instagram'
+                                    : platform === 'youtube'
+                                      ? 'YouTube'
+                                      : 'TikTok';
                                 const busy = socialActionPlatform === platform;
                                 const username = status.username
                                     ? `@${String(status.username).replace(/^@+/, '')}`
                                     : '';
+                                const connectLabel =
+                                  platform === 'instagram'
+                                    ? L('Σύνδεση με Instagram', 'Connect Instagram')
+                                    : platform === 'youtube'
+                                      ? L('Σύνδεση με YouTube', 'Connect YouTube')
+                                      : L('Σύνδεση με TikTok', 'Connect TikTok');
                                 return (
                                     <div
                                         key={platform}
@@ -1448,18 +1471,16 @@ const EditModal = ({
                                             )}
                                         </div>
                                         <div className="flex flex-wrap gap-2">
-                                            {!status.connected && !igOauthOff ? (
+                                            {!status.connected && !oauthOff ? (
                                                 <button
                                                     type="button"
                                                     disabled={busy || socialActionPlatform != null}
                                                     onClick={() => void startCreatorConnect(platform)}
                                                     className="inline-flex min-h-11 items-center justify-center rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
                                                 >
-                                                    {platform === 'instagram'
-                                                        ? L('Σύνδεση με Instagram', 'Connect Instagram')
-                                                        : L('Σύνδεση με TikTok', 'Connect TikTok')}
+                                                    {connectLabel}
                                                 </button>
-                                            ) : status.needsReauth && !igOauthOff ? (
+                                            ) : status.needsReauth && !oauthOff ? (
                                                 <button
                                                     type="button"
                                                     disabled={busy || socialActionPlatform != null}
@@ -1468,7 +1489,7 @@ const EditModal = ({
                                                 >
                                                     {L('Σύνδεσε ξανά', 'Reconnect')}
                                                 </button>
-                                            ) : (
+                                            ) : status.connected ? (
                                                 <button
                                                     type="button"
                                                     disabled={busy || socialActionPlatform != null}
@@ -1477,11 +1498,19 @@ const EditModal = ({
                                                 >
                                                     {L('Αποσύνδεση', 'Disconnect')}
                                                 </button>
-                                            )}
+                                            ) : null}
                                         </div>
                                     </div>
                                 );
                             })}
+                            {isYouTubeConnectEnabled() ? (
+                              <p className="text-xs text-slate-500 leading-relaxed">
+                                {L(
+                                  'Συνδέοντας το YouTube, συμφωνείς με την Πολιτική Απορρήτου μας και τους Όρους Παροχής Υπηρεσιών του YouTube (https://www.youtube.com/t/terms).',
+                                  'By connecting YouTube, you agree to our Privacy Policy and the YouTube Terms of Service (https://www.youtube.com/t/terms).'
+                                )}
+                              </p>
+                            ) : null}
                             <p className="text-xs text-slate-500 leading-relaxed">
                                 {L(
                                     'Με τη σύνδεση τα στατιστικά σου ενημερώνονται απευθείας από την πλατφόρμα και εμφανίζεται η ένδειξη «Επαληθευμένα στατιστικά».',
@@ -1881,6 +1910,7 @@ export default function DashboardContent({ profile: initialProfile }: { profile:
     const [dashSocialStatus, setDashSocialStatus] = useState<CreatorSocialStatusMap>({
         instagram: emptyCreatorPlatformStatus(),
         tiktok: emptyCreatorPlatformStatus(),
+        youtube: emptyCreatorPlatformStatus(),
     });
     const [connectReminderHidden, setConnectReminderHidden] = useState(true);
     const [availabilitySaving, setAvailabilitySaving] = useState(false);
@@ -2124,6 +2154,10 @@ export default function DashboardContent({ profile: initialProfile }: { profile:
                     tiktok: {
                         ...emptyCreatorPlatformStatus(),
                         ...(data.platforms.tiktok || {}),
+                    },
+                    youtube: {
+                        ...emptyCreatorPlatformStatus(),
+                        ...(data.platforms.youtube || {}),
                     },
                 });
             } catch {
@@ -2824,6 +2858,7 @@ export default function DashboardContent({ profile: initialProfile }: { profile:
                   accounts: profile.accounts || [],
                   status: dashSocialStatus,
                   instagramConnectEnabled: isInstagramConnectEnabled(),
+                  youtubeConnectEnabled: isYouTubeConnectEnabled(),
               });
 
     const announcementsErrorText = announcementsError === 'timeout' ? ui.announcementsTimeout : ui.announcementsError;

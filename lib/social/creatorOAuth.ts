@@ -1,5 +1,5 @@
 /**
- * Shared helpers for ordinary creator Instagram/TikTok OAuth (connect + signup).
+ * Shared helpers for ordinary creator Instagram/TikTok/YouTube OAuth (connect + signup).
  * Admin spike flows stay in instagramAdminConfig / tiktokAdminConfig.
  */
 
@@ -10,7 +10,7 @@ export const CREATOR_CONNECT_PURPOSE = "creator_connect" as const;
 export const CREATOR_SIGNUP_PURPOSE = "creator_signup" as const;
 
 export type CreatorOAuthMode = "connect" | "signup";
-export type CreatorSocialPlatform = "instagram" | "tiktok";
+export type CreatorSocialPlatform = "instagram" | "tiktok" | "youtube";
 export type CreatorSocialResult = "ok" | "error";
 export type CreatorSocialReason =
   | "denied"
@@ -113,7 +113,9 @@ export type InfluencerAccountEntry = {
 };
 
 function platformLabel(platform: CreatorSocialPlatform): string {
-  return platform === "instagram" ? "Instagram" : "TikTok";
+  if (platform === "instagram") return "Instagram";
+  if (platform === "tiktok") return "TikTok";
+  return "YouTube";
 }
 
 function platformsMatch(a: string | null | undefined, b: CreatorSocialPlatform): boolean {

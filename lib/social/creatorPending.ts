@@ -13,11 +13,13 @@ export const PENDING_COOKIE_SOFT_MAX_BYTES = 3800;
 
 export const PENDING_INSTAGRAM_COOKIE = "influo_social_pending_instagram";
 export const PENDING_TIKTOK_COOKIE = "influo_social_pending_tiktok";
+export const PENDING_YOUTUBE_COOKIE = "influo_social_pending_youtube";
 
 /** Ordered platform → cookie name pairs for pending signup flows. */
 export const PENDING_PLATFORM_COOKIES = [
   ["instagram", PENDING_INSTAGRAM_COOKIE],
   ["tiktok", PENDING_TIKTOK_COOKIE],
+  ["youtube", PENDING_YOUTUBE_COOKIE],
 ] as const satisfies ReadonlyArray<readonly [CreatorSocialPlatform, string]>;
 
 export type CreatorSocialPrefill = {
@@ -50,7 +52,9 @@ export type PendingSocialSecretPayload = {
 };
 
 export function pendingCookieName(platform: CreatorSocialPlatform): string {
-  return platform === "instagram" ? PENDING_INSTAGRAM_COOKIE : PENDING_TIKTOK_COOKIE;
+  if (platform === "instagram") return PENDING_INSTAGRAM_COOKIE;
+  if (platform === "youtube") return PENDING_YOUTUBE_COOKIE;
+  return PENDING_TIKTOK_COOKIE;
 }
 
 export function encryptPendingPayload(payload: PendingSocialSecretPayload): string {
@@ -62,7 +66,13 @@ export function decryptPendingPayload(raw: string): PendingSocialSecretPayload |
     const plain = decryptSecret(raw);
     const parsed = JSON.parse(plain) as PendingSocialSecretPayload;
     if (!parsed || parsed.v !== 1) return null;
-    if (parsed.platform !== "instagram" && parsed.platform !== "tiktok") return null;
+    if (
+      parsed.platform !== "instagram" &&
+      parsed.platform !== "tiktok" &&
+      parsed.platform !== "youtube"
+    ) {
+      return null;
+    }
     if (!parsed.accessToken || typeof parsed.accessToken !== "string") return null;
     if (!parsed.prefill || typeof parsed.prefill !== "object") return null;
     if (parsed.prefill.platform !== parsed.platform) return null;

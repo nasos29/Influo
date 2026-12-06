@@ -1,5 +1,5 @@
 /**
- * Sync official Instagram/TikTok API stats into influencers.accounts.
+ * Sync official Instagram/TikTok/YouTube API stats into influencers.accounts.
  * Never calls Gemini. Never logs tokens.
  */
 
@@ -17,9 +17,16 @@ import {
 import {
   fetchInstagramOfficialStats,
   fetchTikTokOfficialStats,
+  fetchYouTubeOfficialStats,
   type OfficialStatsResult,
 } from "@/lib/social/officialStats";
 import type { TopPost } from "@/lib/topPosts";
+
+function platformDisplayLabel(platform: CreatorSocialPlatform): string {
+  if (platform === "instagram") return "Instagram";
+  if (platform === "tiktok") return "TikTok";
+  return "YouTube";
+}
 
 const PENALTY_FIELDS: PenaltyPercentField[] = [
   "fake_follower_percent",
@@ -120,7 +127,7 @@ function applyOfficialToAccount(
   const next: AccountEntry = {
     ...existing,
     ...scrapeFlags,
-    platform: existing?.platform || (platform === "instagram" ? "Instagram" : "TikTok"),
+    platform: existing?.platform || platformDisplayLabel(platform),
     username,
     followers: flagged.followers,
     engagement_rate: flagged.engagement_rate,
@@ -249,7 +256,7 @@ export async function syncCreatorOfficialStats(
     const platform = String(raw.platform || "")
       .trim()
       .toLowerCase() as CreatorSocialPlatform;
-    if (platform !== "instagram" && platform !== "tiktok") {
+    if (platform !== "instagram" && platform !== "tiktok" && platform !== "youtube") {
       result.skipped.push({ platform: String(raw.platform), reason: "unsupported_platform" });
       continue;
     }
@@ -279,6 +286,11 @@ export async function syncCreatorOfficialStats(
         accessToken: token.accessToken,
         configId: raw.config_id,
       });
+    } else if (platform === "youtube") {
+      fetchResult = await fetchYouTubeOfficialStats({
+        accessToken: token.accessToken,
+        username: raw.username,
+      });
     } else {
       fetchResult = await fetchTikTokOfficialStats({
         accessToken: token.accessToken,
@@ -303,7 +315,7 @@ export async function syncCreatorOfficialStats(
     anyAccountWrite = true;
     result.synced.push(platform);
 
-    if (platform === "instagram" && stats.audience) {
+    if ((platform === "instagram" || platform === "youtube") && stats.audience) {
       audiencePatch = {
         audience_male_percent: stats.audience.malePercent,
         audience_female_percent: stats.audience.femalePercent,

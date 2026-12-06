@@ -1,6 +1,7 @@
 /**
  * Resolve a usable creator access token for later sync jobs.
  * TikTok: refresh-token rotation persisted atomically.
+ * YouTube: refresh when access token expires within 5 minutes; persist new access (+ refresh if rotated).
  * Instagram: attempt long-lived refresh when expiring within 7 days.
  */
 
@@ -19,6 +20,14 @@ import {
   refreshTikTokAccessToken,
   tokenExpiryIsoFromSeconds,
 } from "@/lib/social/tiktokUnified";
+import {
+  accessTokenNeedsRefresh as youtubeAccessTokenNeedsRefresh,
+  isCompleteYouTubeTokenSet,
+  mergeGrantedScopes as mergeYouTubeGrantedScopes,
+  redactSecrets as redactYtSecrets,
+  refreshYouTubeAccessToken,
+  tokenExpiryIsoFromSeconds as youtubeTokenExpiryIsoFromSeconds,
+} from "@/lib/social/youtubeUnified";
 import { decryptSecret, encryptSecret } from "@/lib/social/tokenCrypto";
 
 export const IG_REFRESH_WITHIN_MS = 7 * 24 * 60 * 60 * 1000;
@@ -201,6 +210,111 @@ async function refreshInstagramAccessTokenForRow(
   return exchangeForLongLivedToken(accessPlain);
 }
 
+async function persistYouTubeRefreshedTokens(
+  row: CreatorConnectionTokenRow,
+  refreshed: {
+    accessToken: string;
+    refreshToken: string;
+    expiresIn: number;
+    scope?: string | null;
+  }
+): Promise<CreatorAccessTokenResult> {
+  let encAccess: string;
+  let encRefresh: string;
+  try {
+    encAccess = encryptSecret(refreshed.accessToken);
+    encRefresh = encryptSecret(refreshed.refreshToken);
+  } catch (e) {
+    const message = e instanceof Error ? e.message : "encrypt_failed";
+    console.error("[creator-tokens] youtube encrypt after refresh failed", redactYtSecrets(message));
+    return reauthFailure(row, "youtube", "encrypt_failed_after_refresh");
+  }
+
+  const accessExpiresAt = youtubeTokenExpiryIsoFromSeconds(refreshed.expiresIn);
+  const previousScopes = Array.isArray(row.granted_scopes) ? row.granted_scopes : null;
+  const mergedScopes = mergeYouTubeGrantedScopes(previousScopes, refreshed.scope);
+
+  const updatePayload: Record<string, unknown> = {
+    encrypted_access_token: encAccess,
+    encrypted_refresh_token: encRefresh,
+    token_expires_at: accessExpiresAt,
+    last_error: null,
+    last_synced_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+  };
+  if (mergedScopes) updatePayload.granted_scopes = mergedScopes;
+
+  const { error: upErr } = await supabaseService()
+    .from("social_connections")
+    .update(updatePayload)
+    .eq("id", row.id)
+    .eq("platform", "youtube");
+
+  if (upErr) {
+    console.error("[creator-tokens] CRITICAL: youtube refresh but persist failed", upErr.message);
+    return reauthFailure(row, "youtube", "persist_failed_after_refresh");
+  }
+
+  return {
+    ok: true,
+    accessToken: refreshed.accessToken,
+    tokenExpiresAt: accessExpiresAt,
+    refreshed: true,
+  };
+}
+
+async function getValidYouTubeAccessToken(
+  row: CreatorConnectionTokenRow
+): Promise<CreatorAccessTokenResult> {
+  if (!row.encrypted_refresh_token) {
+    return reauthFailure(row, "youtube", "missing_refresh_token");
+  }
+
+  const accessPlain = decryptOrNull(
+    row.encrypted_access_token,
+    "[creator-tokens] youtube decrypt access failed"
+  );
+  if (accessPlain == null) {
+    return reauthFailure(row, "youtube", "decrypt_failed");
+  }
+
+  if (!youtubeAccessTokenNeedsRefresh(row.token_expires_at)) {
+    return {
+      ok: true,
+      accessToken: accessPlain,
+      tokenExpiresAt: row.token_expires_at ?? null,
+      refreshed: false,
+    };
+  }
+
+  const refreshPlain = decryptOrNull(
+    row.encrypted_refresh_token,
+    "[creator-tokens] youtube decrypt refresh failed"
+  );
+  if (refreshPlain == null) {
+    return reauthFailure(row, "youtube", "decrypt_failed");
+  }
+
+  const refreshed = await refreshYouTubeAccessToken(refreshPlain);
+  if (!refreshed.ok) {
+    console.error("[creator-tokens] youtube refresh failed", {
+      error: redactYtSecrets(refreshed.error),
+      code: refreshed.errorCode,
+    });
+    return reauthFailure(
+      row,
+      "youtube",
+      refreshed.requiresReauth ? "reauth_required" : "refresh_failed"
+    );
+  }
+
+  if (!isCompleteYouTubeTokenSet(refreshed.token)) {
+    return reauthFailure(row, "youtube", "incomplete_refresh_token");
+  }
+
+  return persistYouTubeRefreshedTokens(row, refreshed.token);
+}
+
 async function getValidInstagramAccessToken(
   row: CreatorConnectionTokenRow
 ): Promise<CreatorAccessTokenResult> {
@@ -320,6 +434,9 @@ export async function getValidCreatorAccessToken(
 
   if (platform === "tiktok") {
     return getValidTikTokAccessToken(connectionRow);
+  }
+  if (platform === "youtube") {
+    return getValidYouTubeAccessToken(connectionRow);
   }
   if (platform === "instagram") {
     return getValidInstagramAccessToken(connectionRow);

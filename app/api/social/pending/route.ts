@@ -19,6 +19,7 @@ export async function GET(request: Request) {
   const out: {
     instagram?: ReturnType<typeof publicPrefillFromPending>;
     tiktok?: ReturnType<typeof publicPrefillFromPending>;
+    youtube?: ReturnType<typeof publicPrefillFromPending>;
   } = {};
 
   for (const [platform, cookieName] of PENDING_PLATFORM_COOKIES) {

@@ -70,6 +70,26 @@ export default function PrivacyPage() {
       
       section10_title: "10. ΕΠΙΚΟΙΝΩΝΙΑ",
       section10_text: "Για ερωτήσεις σχετικά με την απορρήτου, επικοινωνήστε μαζί μας μέσω της σελίδας Επικοινωνία.",
+
+      section11_title: "11. ΣΥΝΔΕΣΗ ΛΟΓΑΡΙΑΣΜΩΝ ΚΟΙΝΩΝΙΚΩΝ ΔΙΚΤΥΩΝ / YOUTUBE API SERVICES",
+      section11_ig_tt:
+        "Όταν συνδέεις Instagram ή TikTok μέσω επίσημης σύνδεσης OAuth, λαμβάνουμε δημόσια στοιχεία προφίλ και στατιστικά (π.χ. username, followers, engagement) με σκοπό την εμφάνιση επαληθευμένων στατιστικών σε brands. Τα tokens αποθηκεύονται κρυπτογραφημένα· μπορείς να αποσυνδέσεις οποιαδήποτε στιγμή από την επεξεργασία προφίλ.",
+      section11_yt_what:
+        "Με τη σύνδεση YouTube (Google OAuth) αποκτούμε πρόσβαση μόνο με δικαιώματα ανάγνωσης (youtube.readonly και yt-analytics.readonly) σε δημόσια στοιχεία καναλιού, αριθμούς συνδρομητών/προβολών, στατιστικά βίντεο και συγκεντρωτικά δημογραφικά κοινού.",
+      section11_yt_why:
+        "Χρησιμοποιούμε αυτά τα δεδομένα για να εμφανίζουμε επαληθευμένα στατιστικά σε brands στην πλατφόρμα Influo.",
+      section11_yt_store:
+        "Αποθηκεύουμε κρυπτογραφημένα OAuth tokens, το channel id και συγκεντρωτικά στατιστικά. Δεν έχουμε πρόσβαση σε ιδιωτικά βίντεο, περιεχόμενο σχολίων ή δυνατότητα εγγραφής/τροποποίησης στο κανάλι σου.",
+      section11_yt_nosell:
+        "Δεν πουλάμε αυτά τα δεδομένα, δεν τα χρησιμοποιούμε για διαφημίσεις και δεν εκπαιδεύουμε μοντέλα τεχνητής νοημοσύνης με αυτά.",
+      section11_yt_retention:
+        "Διατηρούμε τη σύνδεση μέχρι να την αποσυνδέσεις ή να διαγράψεις τον λογαριασμό σου. Τα παράγωγα στατιστικά αφαιρούνται εντός 30 ημερών από την αποσύνδεση ή τη διαγραφή.",
+      section11_yt_revoke:
+        "Μπορείς να ανακαλέσεις την πρόσβαση από το κουμπί Αποσύνδεση στην επεξεργασία προφίλ, από τη σελίδα δικαιωμάτων Google (https://myaccount.google.com/permissions), ή επικοινωνώντας μαζί μας μέσω της σελίδας Επικοινωνία.",
+      section11_yt_google_policy:
+        "Influo's use and transfer to any other app of information received from Google APIs will adhere to the Google API Services User Data Policy, including the Limited Use requirements.",
+      section11_yt_terms:
+        "Οι YouTube API Services χρησιμοποιούνται σύμφωνα με τους YouTube Terms of Service (https://www.youtube.com/t/terms) και την Google Privacy Policy (https://policies.google.com/privacy). Η πολιτική Limited Use της Google: https://developers.google.com/terms/api-services-user-data-policy",
       
       back: "← Επιστροφή στην Αρχική",
     },
@@ -126,6 +146,26 @@ export default function PrivacyPage() {
       
       section10_title: "10. CONTACT",
       section10_text: "For questions regarding privacy, contact us through the Contact page.",
+
+      section11_title: "11. SOCIAL ACCOUNT CONNECT / YOUTUBE API SERVICES",
+      section11_ig_tt:
+        "When you connect Instagram or TikTok via official OAuth, we receive public profile details and stats (e.g. username, followers, engagement) to show verified stats to brands. Tokens are stored encrypted; you can disconnect anytime from profile edit.",
+      section11_yt_what:
+        "Connecting YouTube (Google OAuth) grants read-only access (youtube.readonly and yt-analytics.readonly) to public channel info, subscriber/view counts, video statistics, and aggregated audience analytics.",
+      section11_yt_why:
+        "We use this data to display verified stats to brands on the Influo platform.",
+      section11_yt_store:
+        "We store encrypted OAuth tokens, the channel id, and aggregated stats. We do not access private videos, comment content, or any write capabilities on your channel.",
+      section11_yt_nosell:
+        "We do not sell this data, use it for advertising, or train AI models on it.",
+      section11_yt_retention:
+        "We keep the connection until you disconnect or delete your account. Derived stats are removed within 30 days of disconnect or account deletion.",
+      section11_yt_revoke:
+        "You can revoke access via the Disconnect button in profile edit, Google’s permissions page (https://myaccount.google.com/permissions), or by contacting us through the Contact page.",
+      section11_yt_google_policy:
+        "Influo's use and transfer to any other app of information received from Google APIs will adhere to the Google API Services User Data Policy, including the Limited Use requirements.",
+      section11_yt_terms:
+        "YouTube API Services are used subject to the YouTube Terms of Service (https://www.youtube.com/t/terms) and the Google Privacy Policy (https://policies.google.com/privacy). Google Limited Use policy: https://developers.google.com/terms/api-services-user-data-policy",
       
       back: "← Back to Home",
     }
@@ -222,6 +262,19 @@ export default function PrivacyPage() {
           <section className="bg-white p-6 rounded-lg border border-slate-200 shadow-sm">
             <h2 className="text-2xl font-bold text-slate-900 mb-4">{txt.section10_title}</h2>
             <p className="text-slate-700 leading-relaxed">{txt.section10_text}</p>
+          </section>
+
+          <section className="bg-white p-6 rounded-lg border border-slate-200 shadow-sm">
+            <h2 className="text-2xl font-bold text-slate-900 mb-4">{txt.section11_title}</h2>
+            <p className="text-slate-700 leading-relaxed mb-3">{txt.section11_ig_tt}</p>
+            <p className="text-slate-700 leading-relaxed mb-3">{txt.section11_yt_what}</p>
+            <p className="text-slate-700 leading-relaxed mb-3">{txt.section11_yt_why}</p>
+            <p className="text-slate-700 leading-relaxed mb-3">{txt.section11_yt_store}</p>
+            <p className="text-slate-700 leading-relaxed mb-3">{txt.section11_yt_nosell}</p>
+            <p className="text-slate-700 leading-relaxed mb-3">{txt.section11_yt_retention}</p>
+            <p className="text-slate-700 leading-relaxed mb-3">{txt.section11_yt_revoke}</p>
+            <p className="text-slate-700 leading-relaxed mb-3 font-medium">{txt.section11_yt_google_policy}</p>
+            <p className="text-slate-700 leading-relaxed">{txt.section11_yt_terms}</p>
           </section>
         </div>
 

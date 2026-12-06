@@ -6,7 +6,11 @@ import {
 } from "@/lib/social/creatorConnection";
 import type { CreatorSocialPlatform } from "@/lib/social/creatorOAuth";
 import { decryptSecret } from "@/lib/social/tokenCrypto";
-import { redactSecrets, revokeTikTokAccessToken } from "@/lib/social/tiktokUnified";
+import { redactSecrets as redactTtSecrets, revokeTikTokAccessToken } from "@/lib/social/tiktokUnified";
+import {
+  redactSecrets as redactYtSecrets,
+  revokeYouTubeToken,
+} from "@/lib/social/youtubeUnified";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -15,6 +19,7 @@ type DisconnectRow = {
   id: string;
   platform: string;
   encrypted_access_token: string | null;
+  encrypted_refresh_token?: string | null;
   is_active: boolean | null;
 };
 
@@ -26,7 +31,13 @@ async function parsePlatformBody(request: Request): Promise<CreatorSocialPlatfor
     body = {};
   }
   const platformRaw = String(body.platform || "").trim().toLowerCase();
-  if (platformRaw !== "instagram" && platformRaw !== "tiktok") return null;
+  if (
+    platformRaw !== "instagram" &&
+    platformRaw !== "tiktok" &&
+    platformRaw !== "youtube"
+  ) {
+    return null;
+  }
   return platformRaw;
 }
 
@@ -42,20 +53,47 @@ async function tryRevokeTikTok(encryptedAccessToken: string | null | undefined):
     const revoked = await revokeTikTokAccessToken(access);
     if (!revoked.ok) {
       console.warn("[creator-oauth] tiktok revoke failed (continuing)", {
-        error: redactSecrets(revoked.error),
+        error: redactTtSecrets(revoked.error),
       });
     }
     return { revokeAttempted: true, revokeOk: revoked.ok };
   } catch (e) {
     const message = e instanceof Error ? e.message : "revoke_failed";
-    console.warn("[creator-oauth] tiktok revoke skipped", redactSecrets(message));
+    console.warn("[creator-oauth] tiktok revoke skipped", redactTtSecrets(message));
+    return { revokeAttempted: true, revokeOk: false };
+  }
+}
+
+async function tryRevokeYouTube(opts: {
+  encryptedRefreshToken?: string | null;
+  encryptedAccessToken?: string | null;
+}): Promise<{
+  revokeAttempted: boolean;
+  revokeOk: boolean | null;
+}> {
+  const enc = opts.encryptedRefreshToken || opts.encryptedAccessToken;
+  if (!enc) {
+    return { revokeAttempted: false, revokeOk: null };
+  }
+  try {
+    const token = decryptSecret(enc);
+    const revoked = await revokeYouTubeToken(token);
+    if (!revoked.ok) {
+      console.warn("[creator-oauth] youtube revoke failed (continuing)", {
+        error: redactYtSecrets(revoked.error),
+      });
+    }
+    return { revokeAttempted: true, revokeOk: revoked.ok };
+  } catch (e) {
+    const message = e instanceof Error ? e.message : "revoke_failed";
+    console.warn("[creator-oauth] youtube revoke skipped", redactYtSecrets(message));
     return { revokeAttempted: true, revokeOk: false };
   }
 }
 
 /**
- * POST { platform: "instagram" | "tiktok" }
- * Deactivates the connection (keeps row), best-effort TikTok revoke, clears oauth_connected.
+ * POST { platform: "instagram" | "tiktok" | "youtube" }
+ * Deactivates the connection (keeps row), best-effort provider revoke, clears oauth_connected.
  */
 export async function POST(request: Request) {
   const user = await userFromBearer(request);
@@ -79,13 +117,16 @@ export async function POST(request: Request) {
 
   const { data: row, error } = await supabaseService()
     .from("social_connections")
-    .select("id, platform, encrypted_access_token, is_active")
+    .select("id, platform, encrypted_access_token, encrypted_refresh_token, is_active")
     .eq("influencer_id", inf.id)
     .eq("platform", platform)
     .maybeSingle();
 
   if (error) {
-    console.error("[creator-oauth] disconnect load failed", redactSecrets(error.message || ""));
+    console.error(
+      "[creator-oauth] disconnect load failed",
+      redactTtSecrets(error.message || "")
+    );
     return NextResponse.json({ error: "disconnect_load_failed" }, { status: 500 });
   }
 
@@ -103,6 +144,13 @@ export async function POST(request: Request) {
   let revokeOk: boolean | null = null;
   if (platform === "tiktok") {
     const revoke = await tryRevokeTikTok(typedRow.encrypted_access_token);
+    revokeAttempted = revoke.revokeAttempted;
+    revokeOk = revoke.revokeOk;
+  } else if (platform === "youtube") {
+    const revoke = await tryRevokeYouTube({
+      encryptedRefreshToken: typedRow.encrypted_refresh_token,
+      encryptedAccessToken: typedRow.encrypted_access_token,
+    });
     revokeAttempted = revoke.revokeAttempted;
     revokeOk = revoke.revokeOk;
   }

@@ -65,7 +65,7 @@ import {
   buildCreatorSignupReturnTo,
   connectedPlatformsFromPending,
   CREATOR_SIGNUP_DRAFT_STORAGE_KEY,
-  otherConnectablePlatform,
+  otherConnectablePlatforms,
   parseCreatorSignupDraft,
   primaryConnectedUsername,
   serializeCreatorSignupDraft,
@@ -74,6 +74,7 @@ import {
   type SignupAccountDraft,
 } from "@/lib/social/creatorSignupPrefill";
 import { isInstagramConnectEnabled } from "@/lib/social/instagramConnectEnabled";
+import { isYouTubeConnectEnabled } from "@/lib/social/youtubeConnectEnabled";
 
 type Account = SignupAccountDraft;
 type Lang = "el" | "en";
@@ -177,13 +178,17 @@ const t = {
     closeUploading: "Περίμενε να ολοκληρωθεί το ανέβασμα…",
     socialSignupIg: "Εγγραφή με Instagram",
     socialSignupTt: "Εγγραφή με TikTok",
+    socialSignupYt: "Εγγραφή με YouTube",
     socialSignupNote:
       "Συμπληρώνουμε αυτόματα όνομα, φωτογραφία, bio και followers — και τα στατιστικά σου εμφανίζονται ως επαληθευμένα.",
+    socialSignupYtConsent:
+      "Συνδέοντας το YouTube, συμφωνείς με την Πολιτική Απορρήτου μας και τους Όρους Παροχής Υπηρεσιών του YouTube (https://www.youtube.com/t/terms).",
     socialSignupDivider: "ή συμπλήρωσε χειροκίνητα",
     socialConnectedBanner: "Συνδέθηκες ως @{username} — συμπλήρωσε μόνο τα υπόλοιπα.",
     socialDisconnect: "Αποσύνδεση",
     socialConnectAlsoIg: "Σύνδεσε και Instagram",
     socialConnectAlsoTt: "Σύνδεσε και TikTok",
+    socialConnectAlsoYt: "Σύνδεσε και YouTube",
     socialOauthConnected: "✓ Συνδεδεμένο",
     socialRetry: "Δοκίμασε ξανά",
     socialContinueManual: "Συνέχισε χωρίς σύνδεση",
@@ -276,13 +281,17 @@ const t = {
     closeUploading: "Wait for the upload to finish…",
     socialSignupIg: "Sign up with Instagram",
     socialSignupTt: "Sign up with TikTok",
+    socialSignupYt: "Sign up with YouTube",
     socialSignupNote:
       "We autofill your name, photo, bio and followers — and your stats show as verified.",
+    socialSignupYtConsent:
+      "By connecting YouTube, you agree to our Privacy Policy and the YouTube Terms of Service (https://www.youtube.com/t/terms).",
     socialSignupDivider: "or fill in manually",
     socialConnectedBanner: "Connected as @{username} — just complete the rest.",
     socialDisconnect: "Disconnect",
     socialConnectAlsoIg: "Also connect Instagram",
     socialConnectAlsoTt: "Also connect TikTok",
+    socialConnectAlsoYt: "Also connect YouTube",
     socialOauthConnected: "✓ Connected",
     socialRetry: "Try again",
     socialContinueManual: "Continue without connecting",
@@ -293,6 +302,15 @@ const t = {
     audienceFromInstagram: "Your audience demographics come directly from Instagram.",
   }
 };
+
+function alsoConnectLabel(
+  platform: CreatorSocialPlatform,
+  txt: (typeof t)["el"]
+): string {
+  if (platform === "instagram") return txt.socialConnectAlsoIg;
+  if (platform === "youtube") return txt.socialConnectAlsoYt;
+  return txt.socialConnectAlsoTt;
+}
 
 export default function InfluencerSignupForm({
   onByteTransferChange,
@@ -377,6 +395,7 @@ export default function InfluencerSignupForm({
   const [pendingPrefill, setPendingPrefill] = useState<{
     instagram?: CreatorSocialPrefill | null;
     tiktok?: CreatorSocialPrefill | null;
+    youtube?: CreatorSocialPrefill | null;
   }>({});
   const [socialConnectError, setSocialConnectError] = useState<{
     platform: CreatorSocialPlatform;
@@ -386,12 +405,14 @@ export default function InfluencerSignupForm({
   const socialBootstrapDone = useRef(false);
 
   const igConnectEnabled = isInstagramConnectEnabled();
+  const ytConnectEnabled = isYouTubeConnectEnabled();
   const connectedSocialPlatforms = connectedPlatformsFromPending(pendingPrefill);
   const insightsAudienceMode = signupInsightsAudienceMode(pendingPrefill, {
     accounts,
   });
-  const otherPlatformToConnect = otherConnectablePlatform(connectedSocialPlatforms, {
+  const otherPlatformsToConnect = otherConnectablePlatforms(connectedSocialPlatforms, {
     instagramConnectEnabled: igConnectEnabled,
+    youtubeConnectEnabled: ytConnectEnabled,
   });
   const primarySocial = primaryConnectedUsername(pendingPrefill);
   const showSocialSignupButtons =
@@ -456,6 +477,7 @@ export default function InfluencerSignupForm({
 
   const startCreatorSignupOauth = async (platform: CreatorSocialPlatform) => {
     if (platform === "instagram" && !isInstagramConnectEnabled()) return;
+    if (platform === "youtube" && !isYouTubeConnectEnabled()) return;
     setSocialActionPlatform(platform);
     setMessage("");
     try {
@@ -582,6 +604,7 @@ export default function InfluencerSignupForm({
       let pending: {
         instagram?: CreatorSocialPrefill | null;
         tiktok?: CreatorSocialPrefill | null;
+        youtube?: CreatorSocialPrefill | null;
       } = {};
       try {
         const res = await fetch("/api/social/pending", { credentials: "same-origin" });
@@ -590,13 +613,14 @@ export default function InfluencerSignupForm({
           pending = (data?.pending && typeof data.pending === "object" ? data.pending : {}) as {
             instagram?: CreatorSocialPrefill | null;
             tiktok?: CreatorSocialPrefill | null;
+            youtube?: CreatorSocialPrefill | null;
           };
         }
       } catch (err) {
         console.error("[Signup] pending prefill load failed", err);
       }
 
-      if (pending.instagram?.username || pending.tiktok?.username) {
+      if (pending.instagram?.username || pending.tiktok?.username || pending.youtube?.username) {
         const applied = applyAllCreatorSignupPrefills(
           {
             displayName: nextDisplayName,
@@ -608,7 +632,10 @@ export default function InfluencerSignupForm({
             accounts: nextAccounts,
           },
           pending,
-          { instagramConnectEnabled: isInstagramConnectEnabled() }
+          {
+            instagramConnectEnabled: isInstagramConnectEnabled(),
+            youtubeConnectEnabled: isYouTubeConnectEnabled(),
+          }
         );
         setPendingPrefill(pending);
         setDisplayName(applied.displayName);
@@ -627,7 +654,9 @@ export default function InfluencerSignupForm({
           ? "instagram"
           : pending.tiktok?.avatarUrl
             ? "tiktok"
-            : null;
+            : pending.youtube?.avatarUrl
+              ? "youtube"
+              : null;
         if (avatarPlatform) {
           await fetchPendingAvatarAsFile(avatarPlatform);
         }
@@ -1452,7 +1481,7 @@ export default function InfluencerSignupForm({
                 {showSocialSignupButtons ? (
                   <div className="space-y-3">
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-{igConnectEnabled ? (
+                      {igConnectEnabled ? (
                       <button
                         type="button"
                         disabled={socialActionPlatform != null}
@@ -1470,8 +1499,21 @@ export default function InfluencerSignupForm({
                       >
                         {socialActionPlatform === "tiktok" ? txt.socialStarting : txt.socialSignupTt}
                       </button>
+                      {ytConnectEnabled ? (
+                      <button
+                        type="button"
+                        disabled={socialActionPlatform != null}
+                        onClick={() => void startCreatorSignupOauth("youtube")}
+                        className="inline-flex min-h-12 items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-bold text-slate-900 shadow-sm hover:bg-slate-50 disabled:opacity-60 sm:col-span-2"
+                      >
+                        {socialActionPlatform === "youtube" ? txt.socialStarting : txt.socialSignupYt}
+                      </button>
+                      ) : null}
                     </div>
                     <p className="text-xs leading-relaxed text-slate-600 sm:text-sm">{txt.socialSignupNote}</p>
+                    {ytConnectEnabled ? (
+                      <p className="text-xs leading-relaxed text-slate-500">{txt.socialSignupYtConsent}</p>
+                    ) : null}
                     <div className="flex items-center gap-3 pt-1">
                       <span className="h-px flex-1 bg-slate-200" />
                       <span className="text-xs font-medium uppercase tracking-wide text-slate-500">
@@ -1488,18 +1530,17 @@ export default function InfluencerSignupForm({
                       {txt.socialConnectedBanner.replace("@{username}", `@${primarySocial.username}`)}
                     </p>
                     <div className="mt-2 flex flex-wrap items-center gap-3">
-                      {otherPlatformToConnect ? (
+                      {otherPlatformsToConnect.map((platform) => (
                         <button
+                          key={platform}
                           type="button"
                           disabled={socialActionPlatform != null}
-                          onClick={() => void startCreatorSignupOauth(otherPlatformToConnect)}
+                          onClick={() => void startCreatorSignupOauth(platform)}
                           className="inline-flex min-h-10 items-center justify-center rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
                         >
-                          {otherPlatformToConnect === "instagram"
-                            ? txt.socialConnectAlsoIg
-                            : txt.socialConnectAlsoTt}
+                          {alsoConnectLabel(platform, txt)}
                         </button>
-                      ) : null}
+                      ))}
                       <button
                         type="button"
                         onClick={() => void disconnectPendingSocial()}
@@ -1508,6 +1549,11 @@ export default function InfluencerSignupForm({
                         {txt.socialDisconnect}
                       </button>
                     </div>
+                    {ytConnectEnabled && otherPlatformsToConnect.includes("youtube") ? (
+                      <p className="mt-2 text-xs leading-relaxed text-emerald-900/80">
+                        {txt.socialSignupYtConsent}
+                      </p>
+                    ) : null}
                   </div>
                 ) : null}
                 
@@ -1632,17 +1678,20 @@ export default function InfluencerSignupForm({
                         <p className="text-xs text-gray-500 mb-3">{txt.socialsDesc}</p>
                     </div>
 
-                    {otherPlatformToConnect ? (
-                      <button
-                        type="button"
-                        disabled={socialActionPlatform != null}
-                        onClick={() => void startCreatorSignupOauth(otherPlatformToConnect)}
-                        className="inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-900 hover:bg-slate-50 disabled:opacity-60 sm:w-auto"
-                      >
-                        {otherPlatformToConnect === "instagram"
-                          ? txt.socialConnectAlsoIg
-                          : txt.socialConnectAlsoTt}
-                      </button>
+                    {otherPlatformsToConnect.length ? (
+                      <div className="flex flex-wrap gap-2">
+                        {otherPlatformsToConnect.map((platform) => (
+                          <button
+                            key={platform}
+                            type="button"
+                            disabled={socialActionPlatform != null}
+                            onClick={() => void startCreatorSignupOauth(platform)}
+                            className="inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-900 hover:bg-slate-50 disabled:opacity-60 sm:w-auto"
+                          >
+                            {alsoConnectLabel(platform, txt)}
+                          </button>
+                        ))}
+                      </div>
                     ) : null}
                     
                     {accounts.map((acc, i) => {

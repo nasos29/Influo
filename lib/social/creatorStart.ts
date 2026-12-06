@@ -1,5 +1,5 @@
 /**
- * Shared POST handler for ordinary creator Instagram/TikTok OAuth start.
+ * Shared POST handler for ordinary creator Instagram/TikTok/YouTube OAuth start.
  */
 
 import { NextResponse } from "next/server";
@@ -16,27 +16,36 @@ import {
   redactSecrets as redactIgSecrets,
 } from "@/lib/social/instagramUnified";
 import { buildTikTokAuthorizeUrl, redactSecrets as redactTtSecrets } from "@/lib/social/tiktokUnified";
+import {
+  buildYouTubeAuthorizeUrl,
+  redactSecrets as redactYtSecrets,
+} from "@/lib/social/youtubeUnified";
 import { signOAuthState } from "@/lib/social/tokenCrypto";
 import { isInstagramConnectEnabled } from "@/lib/social/instagramConnectEnabled";
+import { isYouTubeConnectEnabled } from "@/lib/social/youtubeConnectEnabled";
 
 const CONFIG_MISSING_RE: Record<CreatorSocialPlatform, RegExp> = {
   instagram: /META_APP_SECRET|INSTAGRAM_LOGIN_APP|SOCIAL_TOKEN|SOCIAL_OAUTH/i,
   tiktok: /TIKTOK_CLIENT_KEY|TIKTOK_CLIENT_SECRET|SOCIAL_TOKEN|SOCIAL_OAUTH/i,
+  youtube: /YOUTUBE_OAUTH_CLIENT|SOCIAL_TOKEN|SOCIAL_OAUTH/i,
 };
 
 const LOG_PREFIX: Record<CreatorSocialPlatform, string> = {
   instagram: "[ig-oauth]",
   tiktok: "[tt-oauth]",
+  youtube: "[yt-oauth]",
 };
 
 function redactForPlatform(platform: CreatorSocialPlatform, message: string): string {
-  return platform === "instagram" ? redactIgSecrets(message) : redactTtSecrets(message);
+  if (platform === "instagram") return redactIgSecrets(message);
+  if (platform === "youtube") return redactYtSecrets(message);
+  return redactTtSecrets(message);
 }
 
 function buildAuthorizeUrl(platform: CreatorSocialPlatform, state: string): string {
-  return platform === "instagram"
-    ? buildCreatorInstagramAuthorizeUrl(state)
-    : buildTikTokAuthorizeUrl(state);
+  if (platform === "instagram") return buildCreatorInstagramAuthorizeUrl(state);
+  if (platform === "youtube") return buildYouTubeAuthorizeUrl(state);
+  return buildTikTokAuthorizeUrl(state);
 }
 
 async function parseStartBody(request: Request): Promise<{ mode?: string; returnTo?: string }> {
@@ -48,7 +57,7 @@ async function parseStartBody(request: Request): Promise<{ mode?: string; return
 }
 
 /**
- * Ordinary creator OAuth start for Instagram or TikTok.
+ * Ordinary creator OAuth start for Instagram, TikTok, or YouTube.
  * Body: { mode: "connect" | "signup", returnTo?: string }
  * Returns { authorizeUrl }.
  */
@@ -60,6 +69,9 @@ export async function handleCreatorStart(
   try {
     if (platform === "instagram" && !isInstagramConnectEnabled()) {
       return NextResponse.json({ error: "instagram_connect_disabled" }, { status: 403 });
+    }
+    if (platform === "youtube" && !isYouTubeConnectEnabled()) {
+      return NextResponse.json({ error: "youtube_connect_disabled" }, { status: 404 });
     }
     const body = await parseStartBody(request);
 

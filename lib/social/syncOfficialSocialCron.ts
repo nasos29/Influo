@@ -76,7 +76,7 @@ export async function runOfficialSocialSync(
       "id, influencer_id, platform, encrypted_access_token, encrypted_refresh_token, token_expires_at, refresh_token_expires_at, granted_scopes, is_active, last_error, last_synced_at, username, ig_user_id, platform_user_id, config_id"
     )
     .eq("is_active", true)
-    .in("platform", ["instagram", "tiktok"]);
+    .in("platform", ["instagram", "tiktok", "youtube"]);
 
   if (error) {
     throw new Error(error.message);
@@ -108,7 +108,10 @@ export async function runOfficialSocialSync(
           .trim()
           .toLowerCase()
       )
-      .filter((p): p is "instagram" | "tiktok" => p === "instagram" || p === "tiktok");
+      .filter(
+        (p): p is "instagram" | "tiktok" | "youtube" =>
+          p === "instagram" || p === "tiktok" || p === "youtube"
+      );
 
     try {
       const result = await syncCreatorOfficialStats(supabaseAdmin, influencerId, {

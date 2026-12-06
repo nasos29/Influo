@@ -1,5 +1,5 @@
 /**
- * Pure helpers for creator Instagram/TikTok connect UI in profile edit.
+ * Pure helpers for creator Instagram/TikTok/YouTube connect UI in profile edit.
  * No network; never handles tokens.
  */
 
@@ -22,7 +22,7 @@ export function isCreatorConnectPlatform(
   const p = String(value || "")
     .trim()
     .toLowerCase();
-  return p === "instagram" || p === "tiktok";
+  return p === "instagram" || p === "tiktok" || p === "youtube";
 }
 
 /**
@@ -110,6 +110,9 @@ export function creatorSocialSuccessMessage(
   if (platform === "instagram") {
     return lang === "en" ? "Instagram connected." : "Το Instagram συνδέθηκε.";
   }
+  if (platform === "youtube") {
+    return lang === "en" ? "YouTube connected." : "Το YouTube συνδέθηκε.";
+  }
   return lang === "en" ? "TikTok connected." : "Το TikTok συνδέθηκε.";
 }
 
@@ -137,6 +140,11 @@ export function creatorSocialErrorMessage(
       ? "Instagram connect is temporarily unavailable. You can add your Instagram username manually."
       : "Η σύνδεση Instagram δεν είναι διαθέσιμη προς το παρόν. Μπορείς να προσθέσεις το Instagram username χειροκίνητα.";
   }
+  if (r === "youtube_connect_disabled") {
+    return lang === "en"
+      ? "YouTube connect is temporarily unavailable. You can add your YouTube username manually."
+      : "Η σύνδεση YouTube δεν είναι διαθέσιμη προς το παρόν. Μπορείς να προσθέσεις το YouTube username χειροκίνητα.";
+  }
   if (r === "denied") {
     return lang === "en" ? "You cancelled the connection." : "Ακύρωσες τη σύνδεση.";
   }
@@ -161,5 +169,6 @@ export function platformKeyFromAccountLabel(
     .toLowerCase();
   if (p === "instagram") return "instagram";
   if (p === "tiktok") return "tiktok";
+  if (p === "youtube") return "youtube";
   return null;
 }

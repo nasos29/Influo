@@ -75,7 +75,7 @@ export async function loadConnectionsByInfluencerIds(
       .from("social_connections")
       .select("influencer_id, platform, is_active, last_error")
       .in("influencer_id", chunk)
-      .in("platform", ["instagram", "tiktok"]);
+      .in("platform", ["instagram", "tiktok", "youtube"]);
     if (error) throw new Error(error.message);
     for (const row of data ?? []) {
       const id = String((row as { influencer_id?: string }).influencer_id || "");

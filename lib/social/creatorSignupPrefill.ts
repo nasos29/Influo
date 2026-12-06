@@ -48,7 +48,9 @@ export type SignupInsightsAudienceMode =
   | "instagram_audience_verified";
 
 function platformLabel(platform: CreatorSocialPlatform): string {
-  return platform === "instagram" ? "Instagram" : "TikTok";
+  if (platform === "instagram") return "Instagram";
+  if (platform === "tiktok") return "TikTok";
+  return "YouTube";
 }
 
 function platformsMatch(a: string | null | undefined, b: CreatorSocialPlatform): boolean {
@@ -98,28 +100,45 @@ export function stripCreatorSignupSocialQueryParams(search: string | null | unde
   return qs ? `?${qs}` : "";
 }
 
-export function connectedPlatformsFromPending(pending: {
+export type PendingPrefillMap = {
   instagram?: CreatorSocialPrefill | null;
   tiktok?: CreatorSocialPrefill | null;
-}): CreatorSocialPlatform[] {
+  youtube?: CreatorSocialPrefill | null;
+};
+
+export function connectedPlatformsFromPending(pending: PendingPrefillMap): CreatorSocialPlatform[] {
   const out: CreatorSocialPlatform[] = [];
   if (pending.instagram?.username) out.push("instagram");
   if (pending.tiktok?.username) out.push("tiktok");
+  if (pending.youtube?.username) out.push("youtube");
+  return out;
+}
+
+/**
+ * Platforms still available to connect during signup (flag-gated).
+ * Empty when nothing is connected yet (primary signup buttons handle that).
+ */
+export function otherConnectablePlatforms(
+  connected: ReadonlyArray<CreatorSocialPlatform>,
+  opts?: { instagramConnectEnabled?: boolean; youtubeConnectEnabled?: boolean }
+): CreatorSocialPlatform[] {
+  if (!connected.length) return [];
+  const out: CreatorSocialPlatform[] = [];
+  if (!connected.includes("tiktok")) out.push("tiktok");
+  if (!connected.includes("instagram") && opts?.instagramConnectEnabled !== false) {
+    out.push("instagram");
+  }
+  if (!connected.includes("youtube") && opts?.youtubeConnectEnabled === true) {
+    out.push("youtube");
+  }
   return out;
 }
 
 export function otherConnectablePlatform(
   connected: ReadonlyArray<CreatorSocialPlatform>,
-  opts?: { instagramConnectEnabled?: boolean }
+  opts?: { instagramConnectEnabled?: boolean; youtubeConnectEnabled?: boolean }
 ): CreatorSocialPlatform | null {
-  const hasIg = connected.includes("instagram");
-  const hasTt = connected.includes("tiktok");
-  if (hasIg && !hasTt) return "tiktok";
-  if (hasTt && !hasIg) {
-    if (opts?.instagramConnectEnabled === false) return null;
-    return "instagram";
-  }
-  return null;
+  return otherConnectablePlatforms(connected, opts)[0] ?? null;
 }
 
 export function emptyManualInstagramAccount(): SignupAccountDraft {
@@ -167,15 +186,16 @@ function hasManualInstagramUsername(
  * - No OAuth → unchanged manual signup
  */
 export function signupInsightsAudienceMode(
-  pending: {
-    instagram?: CreatorSocialPrefill | null;
-    tiktok?: CreatorSocialPrefill | null;
-  },
+  pending: PendingPrefillMap,
   opts?: { accounts?: ReadonlyArray<SignupAccountDraft> }
 ): SignupInsightsAudienceMode {
   const ig = pending.instagram;
   const tt = pending.tiktok;
+  const yt = pending.youtube;
   if (ig?.username && hasAudienceSummary(ig.audience)) {
+    return "instagram_audience_verified";
+  }
+  if (yt?.username && hasAudienceSummary(yt.audience)) {
     return "instagram_audience_verified";
   }
   // Manual Instagram row (e.g. after TikTok OAuth) uses the same required
@@ -183,7 +203,7 @@ export function signupInsightsAudienceMode(
   if (hasManualInstagramUsername(opts?.accounts)) {
     return "manual";
   }
-  if (ig?.username || tt?.username) {
+  if (ig?.username || tt?.username || yt?.username) {
     return "oauth_optional_screenshots";
   }
   return "manual";
@@ -270,7 +290,10 @@ export function applyCreatorSignupPrefill(
   if (bio && !String(current.bio || "").trim()) {
     next.bio = bio;
   }
-  if (prefill.platform === "instagram" && hasAudienceSummary(prefill.audience)) {
+  if (
+    (prefill.platform === "instagram" || prefill.platform === "youtube") &&
+    hasAudienceSummary(prefill.audience)
+  ) {
     const aud = prefill.audience!;
     if (!String(current.malePercent || "").trim()) {
       next.malePercent = String(Math.round(aud.malePercent));
@@ -289,11 +312,8 @@ export function applyCreatorSignupPrefill(
 /** Apply every pending platform; Instagram first so its audience wins when present. */
 export function applyAllCreatorSignupPrefills(
   current: SignupPrefillFields,
-  pending: {
-    instagram?: CreatorSocialPrefill | null;
-    tiktok?: CreatorSocialPrefill | null;
-  },
-  opts?: { instagramConnectEnabled?: boolean }
+  pending: PendingPrefillMap,
+  opts?: { instagramConnectEnabled?: boolean; youtubeConnectEnabled?: boolean }
 ): SignupPrefillFields {
   let next = current;
   if (pending.instagram?.username) {
@@ -301,6 +321,9 @@ export function applyAllCreatorSignupPrefills(
   }
   if (pending.tiktok?.username) {
     next = applyCreatorSignupPrefill(next, pending.tiktok);
+  }
+  if (pending.youtube?.username && opts?.youtubeConnectEnabled !== false) {
+    next = applyCreatorSignupPrefill(next, pending.youtube);
   }
   if (opts?.instagramConnectEnabled === false) {
     next = { ...next, accounts: ensureManualInstagramAccount(next.accounts) };
@@ -331,10 +354,10 @@ export function parseCreatorSignupDraft(raw: string | null | undefined): Creator
   }
 }
 
-export function primaryConnectedUsername(pending: {
-  instagram?: CreatorSocialPrefill | null;
-  tiktok?: CreatorSocialPrefill | null;
-}): { platform: CreatorSocialPlatform; username: string } | null {
+export function primaryConnectedUsername(pending: PendingPrefillMap): {
+  platform: CreatorSocialPlatform;
+  username: string;
+} | null {
   if (pending.instagram?.username) {
     return {
       platform: "instagram",
@@ -345,6 +368,12 @@ export function primaryConnectedUsername(pending: {
     return {
       platform: "tiktok",
       username: String(pending.tiktok.username).replace(/^@+/, ""),
+    };
+  }
+  if (pending.youtube?.username) {
+    return {
+      platform: "youtube",
+      username: String(pending.youtube.username).replace(/^@+/, ""),
     };
   }
   return null;
