@@ -73,6 +73,7 @@ import {
   stripCreatorSignupSocialQueryParams,
   type SignupAccountDraft,
 } from "@/lib/social/creatorSignupPrefill";
+import { isInstagramConnectEnabled } from "@/lib/social/instagramConnectEnabled";
 
 type Account = SignupAccountDraft;
 type Lang = "el" | "en";
@@ -384,9 +385,14 @@ export default function InfluencerSignupForm({
   const [socialActionPlatform, setSocialActionPlatform] = useState<CreatorSocialPlatform | null>(null);
   const socialBootstrapDone = useRef(false);
 
+  const igConnectEnabled = isInstagramConnectEnabled();
   const connectedSocialPlatforms = connectedPlatformsFromPending(pendingPrefill);
-  const insightsAudienceMode = signupInsightsAudienceMode(pendingPrefill);
-  const otherPlatformToConnect = otherConnectablePlatform(connectedSocialPlatforms);
+  const insightsAudienceMode = signupInsightsAudienceMode(pendingPrefill, {
+    accounts,
+  });
+  const otherPlatformToConnect = otherConnectablePlatform(connectedSocialPlatforms, {
+    instagramConnectEnabled: igConnectEnabled,
+  });
   const primarySocial = primaryConnectedUsername(pendingPrefill);
   const showSocialSignupButtons =
     connectedSocialPlatforms.length === 0 && !socialConnectError;
@@ -449,6 +455,7 @@ export default function InfluencerSignupForm({
   };
 
   const startCreatorSignupOauth = async (platform: CreatorSocialPlatform) => {
+    if (platform === "instagram" && !isInstagramConnectEnabled()) return;
     setSocialActionPlatform(platform);
     setMessage("");
     try {
@@ -600,7 +607,8 @@ export default function InfluencerSignupForm({
             audienceNoAccess: nextAudienceNoAccess,
             accounts: nextAccounts,
           },
-          pending
+          pending,
+          { instagramConnectEnabled: isInstagramConnectEnabled() }
         );
         setPendingPrefill(pending);
         setDisplayName(applied.displayName);
@@ -1444,6 +1452,7 @@ export default function InfluencerSignupForm({
                 {showSocialSignupButtons ? (
                   <div className="space-y-3">
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+{igConnectEnabled ? (
                       <button
                         type="button"
                         disabled={socialActionPlatform != null}
@@ -1452,6 +1461,7 @@ export default function InfluencerSignupForm({
                       >
                         {socialActionPlatform === "instagram" ? txt.socialStarting : txt.socialSignupIg}
                       </button>
+                      ) : null}
                       <button
                         type="button"
                         disabled={socialActionPlatform != null}

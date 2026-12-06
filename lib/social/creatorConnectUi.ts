@@ -132,6 +132,11 @@ export function creatorSocialErrorMessage(
       ? "This account is already connected to another Influo profile. If it is yours, contact us."
       : "Αυτός ο λογαριασμός είναι ήδη συνδεδεμένος με άλλο προφίλ στο Influo. Αν είναι δικός σου, επικοινώνησε μαζί μας.";
   }
+  if (r === "instagram_connect_disabled") {
+    return lang === "en"
+      ? "Instagram connect is temporarily unavailable. You can add your Instagram username manually."
+      : "Η σύνδεση Instagram δεν είναι διαθέσιμη προς το παρόν. Μπορείς να προσθέσεις το Instagram username χειροκίνητα.";
+  }
   if (r === "denied") {
     return lang === "en" ? "You cancelled the connection." : "Ακύρωσες τη σύνδεση.";
   }

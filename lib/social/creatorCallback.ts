@@ -26,6 +26,7 @@ import {
   type PendingSocialSecretPayload,
 } from "@/lib/social/creatorPending";
 import { summarizeFollowerDemographics } from "@/lib/social/demographicsSummary";
+import { isInstagramConnectEnabled } from "@/lib/social/instagramConnectEnabled";
 import {
   exchangeCodeForToken,
   exchangeInstagramLoginCodeForToken,
@@ -483,6 +484,10 @@ export async function handleCreatorInstagramCallback(opts: {
   code: string;
   parsed: OAuthStatePayload;
 }): Promise<NextResponse> {
+  if (!isInstagramConnectEnabled()) {
+    const returnTo = creatorReturnToFromState(opts.parsed);
+    return redirectCreator(returnTo, "instagram", "error", "instagram_connect_disabled");
+  }
   if (resolveIgLoginMode() === "instagram") {
     return handleCreatorInstagramLoginCallback(opts);
   }

@@ -5,6 +5,7 @@
 
 import type { CreatorSocialPlatform } from "@/lib/social/creatorOAuth";
 import { platformKeyFromAccountLabel } from "@/lib/social/creatorConnectUi";
+import { isInstagramConnectEnabled } from "@/lib/social/instagramConnectEnabled";
 
 export const CONNECT_REMINDER_DISMISS_DAYS = 14;
 export const CONNECT_REMINDER_DISMISS_MS = CONNECT_REMINDER_DISMISS_DAYS * 24 * 60 * 60 * 1000;
@@ -53,8 +54,14 @@ export function listedConnectablePlatforms(
 export function resolveConnectReminder(opts: {
   accounts: ReminderAccount[] | null | undefined;
   status: Partial<Record<CreatorSocialPlatform, ReminderConnectionStatus | null | undefined>>;
+  instagramConnectEnabled?: boolean;
 }): ConnectReminder | null {
-  const listed = listedConnectablePlatforms(opts.accounts);
+  let listed = listedConnectablePlatforms(opts.accounts);
+  const instagramConnectEnabled =
+    opts.instagramConnectEnabled ?? isInstagramConnectEnabled();
+  if (!instagramConnectEnabled) {
+    listed = listed.filter((p) => p !== "instagram");
+  }
   if (!listed.length) return null;
 
   const reauthPlatforms = listed.filter((p) => {
