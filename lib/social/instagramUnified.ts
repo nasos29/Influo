@@ -151,7 +151,7 @@ export async function fetchFollowerDemographics(
   return { ok: true, data: result.data.data ?? result.data };
 }
 
-async function graphGet<T>(
+export async function graphGet<T>(
   path: string,
   accessToken: string,
   params?: Record<string, string>

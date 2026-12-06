@@ -178,6 +178,7 @@ export default function SimilarInfluencers({
                   lang={lang}
                   location={row.location}
                   from_price={row.from_price}
+                  accounts={row.accounts}
                 />
               </Link>
             </div>

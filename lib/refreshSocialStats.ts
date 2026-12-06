@@ -31,6 +31,10 @@ import { insertFollowerSnapshot, totalFollowersFromAccounts } from '@/lib/parseF
 import { preferPreciseFollowers } from '@/lib/socialRefresh';
 import { enqueueTopPostsAndRunWorker } from '@/lib/enqueueCreatorMediaJobs';
 import { normalizeAccountUsername } from '@/lib/normalizeAccountUsername';
+import {
+  mergeScrapeKeepingOfficialFields,
+  shouldProtectOfficialFromScrape,
+} from '@/lib/social/officialStats';
 
 type AccountRow = {
   platform: string;
@@ -38,6 +42,7 @@ type AccountRow = {
   followers?: string;
   engagement_rate?: string;
   avg_likes?: string;
+  avg_comments?: string;
   posts_count?: number;
   avg_views?: number | null;
   er_suspicious?: boolean;
@@ -57,6 +62,9 @@ type AccountRow = {
   top_posts?: TopPost[];
   channel_id?: string;
   channel_handle?: string;
+  stats_source?: string;
+  stats_synced_at?: string;
+  oauth_connected?: boolean;
 };
 
 function isSocialMetrics(x: SocialMetrics | { error: string }): x is SocialMetrics {
@@ -87,6 +95,7 @@ export type SocialMetricOverride = {
   followers: string;
   engagement_rate: string;
   avg_likes: string;
+  avg_comments?: string;
   posts_count?: number;
   avg_views?: number | null;
   suspected_fake_penalty?: boolean;
@@ -192,7 +201,7 @@ export async function doRefreshSocialStats(
   for (const inf of influencers) {
     const accounts = (inf.accounts as AccountRow[] | null) || [];
     const errors: string[] = [];
-    let updatedAccounts = [...accounts];
+    const updatedAccounts = [...accounts];
     let anySuccess = false;
     /** First IG/TT account we successfully refreshed via Auditpr (server-side). Used to call /audit once per influencer. */
     let firstRefreshedForAudit: { platform: string; username: string } | null = null;
@@ -269,7 +278,7 @@ export async function doRefreshSocialStats(
         for (const key of PENALTY_FIELDS) {
           penaltyStored[key] = flagged[key] ?? null;
         }
-        updatedAccounts[i] = {
+        const scrapedRow: AccountRow = {
           ...acc,
           // Persist cleaned handle when a profile URL was stored; never invent from short links.
           username,
@@ -301,8 +310,49 @@ export async function doRefreshSocialStats(
             ? { channel_handle: flagged.channel_handle }
             : {}),
         };
-        if (fetchedViaAuditpr && !firstRefreshedForAudit) {
-          firstRefreshedForAudit = { platform: platformLower, username: username.replace(/^@+/, '').trim() };
+
+        const protectOfficial = shouldProtectOfficialFromScrape(acc);
+        if (protectOfficial) {
+          // Fresh official API stats: keep official metric fields; only fill blanks + scrape flags.
+          const merged = mergeScrapeKeepingOfficialFields(
+            { ...acc, username: acc.username || username },
+            scrapedRow as unknown as Record<string, unknown>
+          ) as AccountRow;
+          // Recompute ER flags from kept official ER + scrape penalty/hidden flags.
+          const reflagged = withErFlags(
+            {
+              followers: String(merged.followers ?? ''),
+              engagement_rate: String(merged.engagement_rate ?? ''),
+              avg_likes: String(merged.avg_likes ?? ''),
+              posts_count: merged.posts_count,
+              avg_views: merged.avg_views,
+              engagement_hidden: merged.engagement_hidden === true,
+              suspected_fake_penalty: merged.suspected_fake_penalty === true,
+              engagement_rate_raw: merged.engagement_rate_raw ?? undefined,
+              fake_follower_percent: merged.fake_follower_percent ?? undefined,
+              suspected_fake_percent: merged.suspected_fake_percent ?? undefined,
+              fake_followers_percent: merged.fake_followers_percent ?? undefined,
+              quality_penalty_percent: merged.quality_penalty_percent ?? undefined,
+              er_penalty_percent: merged.er_penalty_percent ?? undefined,
+              penalty_percent: merged.penalty_percent ?? undefined,
+              top_posts: merged.top_posts,
+            },
+            platformLower
+          );
+          updatedAccounts[i] = {
+            ...merged,
+            er_suspicious: reflagged.er_suspicious === true,
+            er_flag_reason: reflagged.er_flag_reason ?? null,
+          };
+          // Do not trigger Gemini solely because scrape flags were refreshed under protection.
+        } else {
+          updatedAccounts[i] = scrapedRow;
+          if (fetchedViaAuditpr && !firstRefreshedForAudit) {
+            firstRefreshedForAudit = {
+              platform: platformLower,
+              username: username.replace(/^@+/, '').trim(),
+            };
+          }
         }
       } else {
         const uDisplay = username.replace(/^@+/, '').trim();
@@ -355,7 +405,7 @@ export async function doRefreshSocialStats(
       continue;
     }
 
-    let updatePayload: {
+    const updatePayload: {
       accounts: AccountRow[];
       last_social_refresh_at?: string;
       auditpr_audit?: AuditprAudit;

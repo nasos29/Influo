@@ -180,6 +180,7 @@ export default function TopInfluencersSection({
                     availabilityStatus={inf.availability_status}
                     location={inf.location}
                     from_price={inf.from_price}
+                    accounts={accounts}
                   />
                 </Link>
               </div>
