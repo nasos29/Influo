@@ -650,13 +650,10 @@ export default function InfluencerSignupForm({
           setSocialConnectError(null);
         }
 
-        const avatarPlatform: CreatorSocialPlatform | null = pending.instagram?.avatarUrl
-          ? "instagram"
-          : pending.tiktok?.avatarUrl
-            ? "tiktok"
-            : pending.youtube?.avatarUrl
-              ? "youtube"
-              : null;
+        let avatarPlatform: CreatorSocialPlatform | null = null;
+        if (pending.instagram?.avatarUrl) avatarPlatform = "instagram";
+        else if (pending.tiktok?.avatarUrl) avatarPlatform = "tiktok";
+        else if (pending.youtube?.avatarUrl) avatarPlatform = "youtube";
         if (avatarPlatform) {
           await fetchPendingAvatarAsFile(avatarPlatform);
         }

@@ -65,6 +65,7 @@ import {
 } from "@/lib/social/youtubeUnified";
 import {
   processLocalOAuthNonceStore,
+  verifyOAuthState,
   type OAuthStatePayload,
 } from "@/lib/social/tokenCrypto";
 
@@ -508,6 +509,105 @@ export async function handleCreatorInstagramCallback(opts: {
   return handleCreatorFacebookIgCallback(opts);
 }
 
+type RefreshTokenConnectBundle = {
+  accessToken: string;
+  refreshToken: string;
+  tokenExpiresAt: string | null;
+  refreshTokenExpiresAt: string | null;
+  grantedScopes: string[] | null;
+  platformUserId: string;
+  username: string;
+  graphVersion: string;
+  prefill: CreatorSocialPrefill;
+};
+
+/** Shared signup-cookie / persist path for TikTok + YouTube (refresh-token platforms). */
+async function finishRefreshTokenCreatorConnect(opts: {
+  returnTo: string;
+  platform: Extract<CreatorSocialPlatform, "tiktok" | "youtube">;
+  isSignup: boolean;
+  influencerId: string | null;
+  bundle: RefreshTokenConnectBundle;
+}): Promise<NextResponse> {
+  const { returnTo, platform, isSignup, influencerId, bundle } = opts;
+  if (isSignup) {
+    return redirectSignupPendingCookie({
+      returnTo,
+      platform,
+      payload: {
+        v: 1,
+        platform,
+        accessToken: bundle.accessToken,
+        refreshToken: bundle.refreshToken,
+        tokenExpiresAt: bundle.tokenExpiresAt,
+        refreshTokenExpiresAt: bundle.refreshTokenExpiresAt,
+        grantedScopes: bundle.grantedScopes,
+        platformUserId: bundle.platformUserId,
+        graphVersion: bundle.graphVersion,
+        prefill: bundle.prefill,
+        createdAt: new Date().toISOString(),
+      },
+    });
+  }
+
+  return persistConnectAndRedirect({
+    returnTo,
+    platform,
+    influencerId,
+    upsert: {
+      influencerId: influencerId!,
+      platform,
+      accessToken: bundle.accessToken,
+      refreshToken: bundle.refreshToken,
+      tokenExpiresAt: bundle.tokenExpiresAt,
+      refreshTokenExpiresAt: bundle.refreshTokenExpiresAt,
+      grantedScopes: bundle.grantedScopes,
+      username: bundle.username,
+      platformUserId: bundle.platformUserId,
+      graphVersion: bundle.graphVersion,
+    },
+  });
+}
+
+type RefreshTokenBundleBuild =
+  | { kind: "ok"; bundle: RefreshTokenConnectBundle }
+  | { kind: "redirect"; response: NextResponse }
+  | { kind: "failed" };
+
+async function resolveRefreshTokenCreatorConnect(opts: {
+  returnTo: string;
+  platform: Extract<CreatorSocialPlatform, "tiktok" | "youtube">;
+  isSignup: boolean;
+  influencerId: string | null;
+  redact: (message: string) => string;
+  logPrefix: string;
+  buildBundle: () => Promise<RefreshTokenBundleBuild>;
+}): Promise<NextResponse> {
+  const { returnTo, platform, isSignup, influencerId, redact, logPrefix, buildBundle } = opts;
+  try {
+    const built = await buildBundle();
+    if (built.kind === "redirect") return built.response;
+    if (built.kind === "failed") {
+      return redirectCreator(returnTo, platform, "error", "failed");
+    }
+    if (!built.bundle.username) {
+      return redirectCreator(returnTo, platform, "error", "failed");
+    }
+
+    return finishRefreshTokenCreatorConnect({
+      returnTo,
+      platform,
+      isSignup,
+      influencerId,
+      bundle: built.bundle,
+    });
+  } catch (e) {
+    const message = e instanceof Error ? e.message : "callback_failed";
+    console.error(`${logPrefix} creator callback error`, redact(message));
+    return redirectCreator(returnTo, platform, "error", "failed");
+  }
+}
+
 function buildTikTokPrefill(opts: {
   profile: Awaited<ReturnType<typeof fetchTikTokUserInfo>>;
   username: string;
@@ -531,90 +631,60 @@ export async function handleCreatorTikTokCallback(opts: {
 }): Promise<NextResponse> {
   const { code, parsed } = opts;
   const returnTo = creatorReturnToFromState(parsed);
-  const platform: CreatorSocialPlatform = "tiktok";
+  const platform = "tiktok" as const;
   const isSignup = parsed.purpose === CREATOR_SIGNUP_PURPOSE;
   const influencerId = isSignup ? null : parsed.influencerId;
 
-  try {
-    const exchanged = await exchangeTikTokCodeForToken(code);
-    if (!exchanged.ok) {
-      console.error("[tt-oauth] creator token exchange failed", {
-        error: redactTtSecrets(exchanged.error),
-        code: exchanged.errorCode,
-      });
-      return redirectCreator(returnTo, platform, "error", "failed");
-    }
+  return resolveRefreshTokenCreatorConnect({
+    returnTo,
+    platform,
+    isSignup,
+    influencerId,
+    redact: redactTtSecrets,
+    logPrefix: "[tt-oauth]",
+    buildBundle: async () => {
+      const exchanged = await exchangeTikTokCodeForToken(code);
+      if (!exchanged.ok) {
+        console.error("[tt-oauth] creator token exchange failed", {
+          error: redactTtSecrets(exchanged.error),
+          code: exchanged.errorCode,
+        });
+        return { kind: "failed" };
+      }
 
-    const token = exchanged.token;
-    if (!isCompleteTikTokTokenSet(token) || !token.openId) {
-      return redirectCreator(returnTo, platform, "error", "failed");
-    }
+      const token = exchanged.token;
+      if (!isCompleteTikTokTokenSet(token) || !token.openId) return { kind: "failed" };
 
-    const already = await redirectIfAlreadyLinked({
-      returnTo,
-      platform,
-      influencerId,
-      platformUserId: token.openId,
-    });
-    if (already) return already;
-
-    const profile = await fetchTikTokUserInfo(token.accessToken);
-    const username =
-      (profile.ok && profile.user.username) ||
-      (profile.ok && profile.user.display_name) ||
-      "";
-    if (!username) {
-      return redirectCreator(returnTo, platform, "error", "failed");
-    }
-
-    const grantedScopes = parseGrantedScopes(token.scope);
-    const accessExpiresAt = tokenExpiryIsoFromSeconds(token.expiresIn);
-    const refreshExpiresAt = tokenExpiryIsoFromSeconds(token.refreshExpiresIn);
-    const scopesOrNull = grantedScopes.length ? grantedScopes : null;
-    const prefill = buildTikTokPrefill({ profile, username });
-
-    if (isSignup) {
-      return redirectSignupPendingCookie({
+      const already = await redirectIfAlreadyLinked({
         returnTo,
         platform,
-        payload: {
-          v: 1,
-          platform,
+        influencerId,
+        platformUserId: token.openId,
+      });
+      if (already) return { kind: "redirect", response: already };
+
+      const profile = await fetchTikTokUserInfo(token.accessToken);
+      const username =
+        (profile.ok && profile.user.username) ||
+        (profile.ok && profile.user.display_name) ||
+        "";
+      const grantedScopes = parseGrantedScopes(token.scope);
+      return {
+        kind: "ok",
+        bundle: {
           accessToken: token.accessToken,
           refreshToken: token.refreshToken,
-          tokenExpiresAt: accessExpiresAt,
-          refreshTokenExpiresAt: refreshExpiresAt,
-          grantedScopes: scopesOrNull,
+          tokenExpiresAt: tokenExpiryIsoFromSeconds(token.expiresIn),
+          refreshTokenExpiresAt: tokenExpiryIsoFromSeconds(token.refreshExpiresIn),
+          grantedScopes: grantedScopes.length ? grantedScopes : null,
           platformUserId: token.openId,
+          username,
           graphVersion: "v2",
-          prefill,
-          createdAt: new Date().toISOString(),
+          prefill: buildTikTokPrefill({ profile, username }),
         },
-      });
-    }
-
-    return persistConnectAndRedirect({
-      returnTo,
-      platform,
-      influencerId,
-      upsert: {
-        influencerId: influencerId!,
-        platform,
-        accessToken: token.accessToken,
-        refreshToken: token.refreshToken,
-        tokenExpiresAt: accessExpiresAt,
-        refreshTokenExpiresAt: refreshExpiresAt,
-        grantedScopes: scopesOrNull,
-        username,
-        platformUserId: token.openId,
-        graphVersion: "v2",
-      },
-    });
-  } catch (e) {
-    const message = e instanceof Error ? e.message : "callback_failed";
-    console.error("[tt-oauth] creator callback error", redactTtSecrets(message));
-    return redirectCreator(returnTo, platform, "error", "failed");
-  }
+      };
+    },
+  });
 }
 
 function buildYouTubePrefill(opts: {
@@ -639,97 +709,159 @@ export async function handleCreatorYouTubeCallback(opts: {
 }): Promise<NextResponse> {
   const { code, parsed } = opts;
   const returnTo = creatorReturnToFromState(parsed);
-  const platform: CreatorSocialPlatform = "youtube";
+  const platform = "youtube" as const;
   if (!isYouTubeConnectEnabled()) {
     return redirectCreator(returnTo, platform, "error", "youtube_connect_disabled");
   }
   const isSignup = parsed.purpose === CREATOR_SIGNUP_PURPOSE;
   const influencerId = isSignup ? null : parsed.influencerId;
 
-  try {
-    const exchanged = await exchangeYouTubeCodeForToken(code);
-    if (!exchanged.ok) {
-      console.error("[yt-oauth] creator token exchange failed", {
-        error: redactYtSecrets(exchanged.error),
-        code: exchanged.errorCode,
-      });
-      return redirectCreator(returnTo, platform, "error", "failed");
-    }
+  return resolveRefreshTokenCreatorConnect({
+    returnTo,
+    platform,
+    isSignup,
+    influencerId,
+    redact: redactYtSecrets,
+    logPrefix: "[yt-oauth]",
+    buildBundle: async () => {
+      const exchanged = await exchangeYouTubeCodeForToken(code);
+      if (!exchanged.ok) {
+        console.error("[yt-oauth] creator token exchange failed", {
+          error: redactYtSecrets(exchanged.error),
+          code: exchanged.errorCode,
+        });
+        return { kind: "failed" };
+      }
 
-    const token = exchanged.token;
-    if (!isCompleteYouTubeTokenSet(token)) {
-      return redirectCreator(returnTo, platform, "error", "failed");
-    }
+      const token = exchanged.token;
+      if (!isCompleteYouTubeTokenSet(token)) return { kind: "failed" };
 
-    const channelResult = await fetchYouTubeMyChannel(token.accessToken);
-    if (!channelResult.ok || !channelResult.channel.channelId) {
-      console.error("[yt-oauth] creator channel fetch failed", {
-        error: channelResult.ok ? "no_channel" : redactYtSecrets(channelResult.error),
-      });
-      return redirectCreator(returnTo, platform, "error", "failed");
-    }
+      const channelResult = await fetchYouTubeMyChannel(token.accessToken);
+      if (!channelResult.ok || !channelResult.channel.channelId) {
+        console.error("[yt-oauth] creator channel fetch failed", {
+          error: channelResult.ok ? "no_channel" : redactYtSecrets(channelResult.error),
+        });
+        return { kind: "failed" };
+      }
 
-    const channel = channelResult.channel;
-    const already = await redirectIfAlreadyLinked({
-      returnTo,
-      platform,
-      influencerId,
-      platformUserId: channel.channelId,
-    });
-    if (already) return already;
-
-    const username = channel.username;
-    if (!username) {
-      return redirectCreator(returnTo, platform, "error", "failed");
-    }
-
-    const grantedScopes = parseYouTubeGrantedScopes(token.scope);
-    const accessExpiresAt = youtubeTokenExpiryIsoFromSeconds(token.expiresIn);
-    const scopesOrNull = grantedScopes.length ? grantedScopes : null;
-    const prefill = buildYouTubePrefill({ channel: channelResult, username });
-
-    if (isSignup) {
-      return redirectSignupPendingCookie({
+      const channel = channelResult.channel;
+      const already = await redirectIfAlreadyLinked({
         returnTo,
         platform,
-        payload: {
-          v: 1,
-          platform,
+        influencerId,
+        platformUserId: channel.channelId,
+      });
+      if (already) return { kind: "redirect", response: already };
+
+      const username = channel.username;
+      const grantedScopes = parseYouTubeGrantedScopes(token.scope);
+      return {
+        kind: "ok",
+        bundle: {
           accessToken: token.accessToken,
           refreshToken: token.refreshToken,
-          tokenExpiresAt: accessExpiresAt,
+          tokenExpiresAt: youtubeTokenExpiryIsoFromSeconds(token.expiresIn),
           refreshTokenExpiresAt: null,
-          grantedScopes: scopesOrNull,
+          grantedScopes: grantedScopes.length ? grantedScopes : null,
           platformUserId: channel.channelId,
+          username,
           graphVersion: "v3",
-          prefill,
-          createdAt: new Date().toISOString(),
+          prefill: buildYouTubePrefill({ channel: channelResult, username }),
         },
-      });
-    }
+      };
+    },
+  });
+}
 
-    return persistConnectAndRedirect({
-      returnTo,
-      platform,
-      influencerId,
-      upsert: {
-        influencerId: influencerId!,
-        platform,
-        accessToken: token.accessToken,
-        refreshToken: token.refreshToken,
-        tokenExpiresAt: accessExpiresAt,
-        refreshTokenExpiresAt: null,
-        grantedScopes: scopesOrNull,
-        username,
-        platformUserId: channel.channelId,
-        graphVersion: "v3",
-      },
+/**
+ * Shared creator-purpose OAuth callback branch (state already verified as creator).
+ * Consumes nonce then runs the platform handler.
+ */
+export async function runCreatorPurposeOAuthCallback(opts: {
+  code: string;
+  parsed: OAuthStatePayload;
+  table:
+    | "instagram_oauth_used_nonces"
+    | "tiktok_oauth_used_nonces"
+    | "youtube_oauth_used_nonces";
+  onDbFailure: "continue" | "refuse";
+  /** When true, treat nonce DB "error" (local fallback) as failure. Default false (IG continues). */
+  failOnNonceError?: boolean;
+  onNonceFailure: () => NextResponse;
+  handleCreator: (args: { code: string; parsed: OAuthStatePayload }) => Promise<NextResponse>;
+}): Promise<NextResponse> {
+  const nonceResult = await consumeCreatorOAuthNonce({
+    parsed: opts.parsed,
+    table: opts.table,
+    onDbFailure: opts.onDbFailure,
+  });
+  const failed =
+    nonceResult === "replay" ||
+    nonceResult === "store_unavailable" ||
+    (opts.failOnNonceError === true && nonceResult === "error");
+  if (failed) return opts.onNonceFailure();
+  return opts.handleCreator({ code: opts.code, parsed: opts.parsed });
+}
+
+/**
+ * Creator-only OAuth callback GET (YouTube): error / missing params / state / nonce / handler.
+ * Keeps cookie names, query params, and redirects identical.
+ */
+export async function handleCreatorOnlyOAuthCallbackGet(opts: {
+  request: { nextUrl: { searchParams: URLSearchParams } };
+  platform: Extract<CreatorSocialPlatform, "youtube">;
+  table: "youtube_oauth_used_nonces";
+  redactSecrets: (text: string) => string;
+  logPrefix: string;
+  handleCreator: (args: { code: string; parsed: OAuthStatePayload }) => Promise<NextResponse>;
+}): Promise<NextResponse> {
+  const sp = opts.request.nextUrl.searchParams;
+  const err = sp.get("error");
+  const errDesc = sp.get("error_description");
+  const stateParam = sp.get("state");
+  const earlyParsed = stateParam ? verifyOAuthState(stateParam) : null;
+
+  const returnToFor = (parsed: OAuthStatePayload | null) => {
+    if (!parsed) return resolveCreatorReturnTo("connect", null);
+    const mode = parsed.purpose === CREATOR_SIGNUP_PURPOSE ? "signup" : "connect";
+    return resolveCreatorReturnTo(mode, parsed.returnTo);
+  };
+
+  if (err) {
+    console.warn(`${opts.logPrefix} callback denied`, {
+      error: err,
+      desc: errDesc ? opts.redactSecrets(errDesc).slice(0, 200) : undefined,
     });
-  } catch (e) {
-    const message = e instanceof Error ? e.message : "callback_failed";
-    console.error("[yt-oauth] creator callback error", redactYtSecrets(message));
-    return redirectCreator(returnTo, platform, "error", "failed");
+    const reason = err === "access_denied" ? "denied" : "failed";
+    return redirectCreator(returnToFor(earlyParsed), opts.platform, "error", reason);
   }
+
+  const code = sp.get("code");
+  const state = stateParam;
+  if (!code || !state) {
+    return redirectCreator(
+      returnToFor(earlyParsed),
+      opts.platform,
+      "error",
+      "missing_code_or_state"
+    );
+  }
+
+  const parsed = verifyOAuthState(state);
+  if (!parsed || !isCreatorOAuthPurpose(parsed.purpose)) {
+    console.warn(`${opts.logPrefix} invalid or expired state / non-creator purpose`);
+    return redirectCreator(returnToFor(parsed), opts.platform, "error", "invalid_state");
+  }
+
+  return runCreatorPurposeOAuthCallback({
+    code,
+    parsed,
+    table: opts.table,
+    onDbFailure: "refuse",
+    onNonceFailure: () =>
+      redirectCreator(returnToFor(parsed), opts.platform, "error", "failed"),
+    handleCreator: opts.handleCreator,
+  });
 }
 
 /** Shared nonce insert that tolerates empty influencerId for signup. */

@@ -112,10 +112,18 @@ export type InfluencerAccountEntry = {
   [key: string]: unknown;
 };
 
+const PLATFORM_LABELS: Record<CreatorSocialPlatform, string> = {
+  instagram: "Instagram",
+  tiktok: "TikTok",
+  youtube: "YouTube",
+};
+
+export function creatorPlatformLabel(platform: CreatorSocialPlatform): string {
+  return PLATFORM_LABELS[platform];
+}
+
 function platformLabel(platform: CreatorSocialPlatform): string {
-  if (platform === "instagram") return "Instagram";
-  if (platform === "tiktok") return "TikTok";
-  return "YouTube";
+  return creatorPlatformLabel(platform);
 }
 
 function platformsMatch(a: string | null | undefined, b: CreatorSocialPlatform): boolean {

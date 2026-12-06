@@ -124,7 +124,8 @@ export function parseYouTubeTokenResponse(
   const accessToken = typeof payload.access_token === "string" ? payload.access_token.trim() : "";
   const refreshToken =
     typeof payload.refresh_token === "string" ? payload.refresh_token.trim() : "";
-  const expiresIn = typeof payload.expires_in === "number" ? payload.expires_in : NaN;
+  const expiresIn =
+    typeof payload.expires_in === "number" ? payload.expires_in : Number.NaN;
 
   if (!accessToken) {
     return {
@@ -487,6 +488,76 @@ export async function fetchYouTubeUploadsPlaylistItems(
   return { ok: true, videoIds };
 }
 
+function mapYouTubeVideoItem(item: Record<string, unknown>): YouTubeVideoStats | null {
+  const id = asOptionalString(item.id);
+  if (!id) return null;
+  const snippet =
+    item.snippet && typeof item.snippet === "object"
+      ? (item.snippet as Record<string, unknown>)
+      : {};
+  const statistics =
+    item.statistics && typeof item.statistics === "object"
+      ? (item.statistics as Record<string, unknown>)
+      : {};
+  return {
+    id,
+    title: asOptionalString(snippet.title) ?? null,
+    publishedAt: asOptionalString(snippet.publishedAt) ?? null,
+    viewCount: asOptionalNumber(statistics.viewCount) ?? null,
+    likeCount: asOptionalNumber(statistics.likeCount) ?? null,
+    commentCount: asOptionalNumber(statistics.commentCount) ?? null,
+  };
+}
+
+async function fetchYouTubeVideosStatsChunk(
+  token: string,
+  chunk: string[]
+): Promise<{ ok: true; videos: YouTubeVideoStats[] } | YouTubeApiError> {
+  const url = new URL(`${YOUTUBE_DATA_API_BASE}/videos`);
+  url.searchParams.set("part", "snippet,statistics");
+  url.searchParams.set("id", chunk.join(","));
+
+  let res: Response;
+  try {
+    res = await fetch(url.toString(), {
+      method: "GET",
+      headers: { Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    });
+  } catch (e) {
+    const message = e instanceof Error ? e.message : "videos_list_failed";
+    return { ok: false, error: redactSecrets(message), httpStatus: 0 };
+  }
+
+  let body: {
+    items?: Array<Record<string, unknown>>;
+    error?: { message?: string; status?: string; code?: number };
+  } = {};
+  try {
+    body = (await res.json()) as typeof body;
+  } catch {
+    return { ok: false, error: `videos_http_${res.status}`, httpStatus: res.status };
+  }
+
+  if (!res.ok) {
+    return {
+      ok: false,
+      error: redactSecrets(body.error?.message || `videos_http_${res.status}`),
+      errorCode: body.error?.status || String(body.error?.code || res.status),
+      httpStatus: res.status,
+      rateLimited: res.status === 429,
+      requiresReauth: res.status === 401,
+    };
+  }
+
+  const videos: YouTubeVideoStats[] = [];
+  for (const item of body.items || []) {
+    const mapped = mapYouTubeVideoItem(item);
+    if (mapped) videos.push(mapped);
+  }
+  return { ok: true, videos };
+}
+
 export async function fetchYouTubeVideosStats(
   accessToken: string,
   videoIds: string[]
@@ -499,63 +570,9 @@ export async function fetchYouTubeVideosStats(
   const videos: YouTubeVideoStats[] = [];
   for (let i = 0; i < ids.length; i += VIDEOS_LIST_CHUNK) {
     const chunk = ids.slice(i, i + VIDEOS_LIST_CHUNK);
-    const url = new URL(`${YOUTUBE_DATA_API_BASE}/videos`);
-    url.searchParams.set("part", "snippet,statistics");
-    url.searchParams.set("id", chunk.join(","));
-
-    let res: Response;
-    try {
-      res = await fetch(url.toString(), {
-        method: "GET",
-        headers: { Authorization: `Bearer ${token}` },
-        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-      });
-    } catch (e) {
-      const message = e instanceof Error ? e.message : "videos_list_failed";
-      return { ok: false, error: redactSecrets(message), httpStatus: 0 };
-    }
-
-    let body: {
-      items?: Array<Record<string, unknown>>;
-      error?: { message?: string; status?: string; code?: number };
-    } = {};
-    try {
-      body = (await res.json()) as typeof body;
-    } catch {
-      return { ok: false, error: `videos_http_${res.status}`, httpStatus: res.status };
-    }
-
-    if (!res.ok) {
-      return {
-        ok: false,
-        error: redactSecrets(body.error?.message || `videos_http_${res.status}`),
-        errorCode: body.error?.status || String(body.error?.code || res.status),
-        httpStatus: res.status,
-        rateLimited: res.status === 429,
-        requiresReauth: res.status === 401,
-      };
-    }
-
-    for (const item of body.items || []) {
-      const id = asOptionalString(item.id);
-      if (!id) continue;
-      const snippet =
-        item.snippet && typeof item.snippet === "object"
-          ? (item.snippet as Record<string, unknown>)
-          : {};
-      const statistics =
-        item.statistics && typeof item.statistics === "object"
-          ? (item.statistics as Record<string, unknown>)
-          : {};
-      videos.push({
-        id,
-        title: asOptionalString(snippet.title) ?? null,
-        publishedAt: asOptionalString(snippet.publishedAt) ?? null,
-        viewCount: asOptionalNumber(statistics.viewCount) ?? null,
-        likeCount: asOptionalNumber(statistics.likeCount) ?? null,
-        commentCount: asOptionalNumber(statistics.commentCount) ?? null,
-      });
-    }
+    const result = await fetchYouTubeVideosStatsChunk(token, chunk);
+    if (!result.ok) return result;
+    videos.push(...result.videos);
   }
 
   return { ok: true, videos };
@@ -586,12 +603,9 @@ export function parseYouTubeAnalyticsRows(body: unknown): YouTubeAnalyticsRow[] 
   for (const row of Array.isArray(root.rows) ? root.rows : []) {
     if (!Array.isArray(row)) continue;
     const pctRaw = row[metricIdx];
-    const pct =
-      typeof pctRaw === "number"
-        ? pctRaw
-        : typeof pctRaw === "string"
-          ? Number(pctRaw)
-          : NaN;
+    let pct = Number.NaN;
+    if (typeof pctRaw === "number") pct = pctRaw;
+    else if (typeof pctRaw === "string") pct = Number(pctRaw);
     if (!Number.isFinite(pct) || pct < 0) continue;
     const dimensions = dimIndexes.map((d) => String(row[d.i] ?? ""));
     out.push({ dimensions, viewerPercentage: pct });
@@ -754,7 +768,7 @@ export function redactSecrets(text: string): string {
     .replace(/client_id=[^&\s"']+/gi, "client_id=REDACTED")
     .replace(/\bcode=[^&\s"']+/gi, "code=REDACTED")
     .replace(/ya29\.[A-Za-z0-9._-]+/g, "ya29.REDACTED")
-    .replace(/1\/\/[A-Za-z0-9_\-]+/g, "1//REDACTED");
+    .replace(/1\/\/[A-Za-z0-9_-]+/g, "1//REDACTED");
 }
 
 export function youtubeWatchUrl(videoId: string): string {

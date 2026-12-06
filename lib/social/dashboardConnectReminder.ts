@@ -3,7 +3,10 @@
  * Pure helpers — dismiss state lives in localStorage (14 days).
  */
 
-import type { CreatorSocialPlatform } from "@/lib/social/creatorOAuth";
+import {
+  creatorPlatformLabel,
+  type CreatorSocialPlatform,
+} from "@/lib/social/creatorOAuth";
 import { platformKeyFromAccountLabel } from "@/lib/social/creatorConnectUi";
 import { isInstagramConnectEnabled } from "@/lib/social/instagramConnectEnabled";
 import { isYouTubeConnectEnabled } from "@/lib/social/youtubeConnectEnabled";
@@ -30,12 +33,6 @@ export type ConnectReminder = {
 };
 
 type Lang = "el" | "en";
-
-function platformDisplayName(platform: CreatorSocialPlatform): string {
-  if (platform === "instagram") return "Instagram";
-  if (platform === "tiktok") return "TikTok";
-  return "YouTube";
-}
 
 /** Platforms on the profile that have a username (Instagram / TikTok / YouTube). */
 export function listedConnectablePlatforms(
@@ -105,23 +102,23 @@ export function isConnectReminderDismissed(
   return nowMs - ms < CONNECT_REMINDER_DISMISS_MS;
 }
 
+function joinPlatformNames(names: string[]): string {
+  if (names.length <= 1) return names[0] || "";
+  if (names.length === 2) return `${names[0]}/${names[1]}`;
+  const last = names.at(-1) || "";
+  return `${names.slice(0, -1).join("/")}/${last}`;
+}
+
 export function connectReminderMessage(reminder: ConnectReminder, lang: Lang): string {
   if (reminder.kind === "reauth") {
-    const label = platformDisplayName(reminder.platform);
+    const label = creatorPlatformLabel(reminder.platform);
     if (lang === "en") {
       return `Your ${label} connection expired — reconnect so your stats keep updating.`;
     }
     return `Η σύνδεση με το ${label} έληξε — σύνδεσε ξανά για να ενημερώνονται τα στατιστικά σου.`;
   }
 
-  const names = reminder.platforms.map(platformDisplayName);
-  const joined =
-    names.length === 1
-      ? names[0]!
-      : names.length === 2
-        ? `${names[0]}/${names[1]}`
-        : `${names.slice(0, -1).join("/")}/${names[names.length - 1]}`;
-
+  const joined = joinPlatformNames(reminder.platforms.map(creatorPlatformLabel));
   if (lang === "en") {
     return `Connect your ${joined} for “Verified stats” — brands trust them more.`;
   }

@@ -23,6 +23,8 @@ type DisconnectRow = {
   is_active: boolean | null;
 };
 
+const REVOKEABLE_PLATFORMS = ["instagram", "tiktok", "youtube"] as const;
+
 async function parsePlatformBody(request: Request): Promise<CreatorSocialPlatform | null> {
   let body: { platform?: string } = {};
   try {
@@ -31,62 +33,44 @@ async function parsePlatformBody(request: Request): Promise<CreatorSocialPlatfor
     body = {};
   }
   const platformRaw = String(body.platform || "").trim().toLowerCase();
-  if (
-    platformRaw !== "instagram" &&
-    platformRaw !== "tiktok" &&
-    platformRaw !== "youtube"
-  ) {
+  if (!(REVOKEABLE_PLATFORMS as readonly string[]).includes(platformRaw)) {
     return null;
   }
-  return platformRaw;
+  return platformRaw as CreatorSocialPlatform;
 }
 
-async function tryRevokeTikTok(encryptedAccessToken: string | null | undefined): Promise<{
-  revokeAttempted: boolean;
-  revokeOk: boolean | null;
-}> {
-  if (!encryptedAccessToken) {
-    return { revokeAttempted: false, revokeOk: null };
-  }
-  try {
-    const access = decryptSecret(encryptedAccessToken);
-    const revoked = await revokeTikTokAccessToken(access);
-    if (!revoked.ok) {
-      console.warn("[creator-oauth] tiktok revoke failed (continuing)", {
-        error: redactTtSecrets(revoked.error),
-      });
-    }
-    return { revokeAttempted: true, revokeOk: revoked.ok };
-  } catch (e) {
-    const message = e instanceof Error ? e.message : "revoke_failed";
-    console.warn("[creator-oauth] tiktok revoke skipped", redactTtSecrets(message));
-    return { revokeAttempted: true, revokeOk: false };
-  }
-}
-
-async function tryRevokeYouTube(opts: {
-  encryptedRefreshToken?: string | null;
+async function tryRevokeProviderToken(opts: {
+  platform: "tiktok" | "youtube";
   encryptedAccessToken?: string | null;
+  encryptedRefreshToken?: string | null;
 }): Promise<{
   revokeAttempted: boolean;
   revokeOk: boolean | null;
 }> {
-  const enc = opts.encryptedRefreshToken || opts.encryptedAccessToken;
+  const preferRefresh = opts.platform === "youtube";
+  const enc = preferRefresh
+    ? opts.encryptedRefreshToken || opts.encryptedAccessToken
+    : opts.encryptedAccessToken;
   if (!enc) {
     return { revokeAttempted: false, revokeOk: null };
   }
+
+  const redact = opts.platform === "youtube" ? redactYtSecrets : redactTtSecrets;
   try {
     const token = decryptSecret(enc);
-    const revoked = await revokeYouTubeToken(token);
+    const revoked =
+      opts.platform === "youtube"
+        ? await revokeYouTubeToken(token)
+        : await revokeTikTokAccessToken(token);
     if (!revoked.ok) {
-      console.warn("[creator-oauth] youtube revoke failed (continuing)", {
-        error: redactYtSecrets(revoked.error),
+      console.warn(`[creator-oauth] ${opts.platform} revoke failed (continuing)`, {
+        error: redact(revoked.error),
       });
     }
     return { revokeAttempted: true, revokeOk: revoked.ok };
   } catch (e) {
     const message = e instanceof Error ? e.message : "revoke_failed";
-    console.warn("[creator-oauth] youtube revoke skipped", redactYtSecrets(message));
+    console.warn(`[creator-oauth] ${opts.platform} revoke skipped`, redact(message));
     return { revokeAttempted: true, revokeOk: false };
   }
 }
@@ -142,14 +126,11 @@ export async function POST(request: Request) {
   const typedRow = row as DisconnectRow;
   let revokeAttempted = false;
   let revokeOk: boolean | null = null;
-  if (platform === "tiktok") {
-    const revoke = await tryRevokeTikTok(typedRow.encrypted_access_token);
-    revokeAttempted = revoke.revokeAttempted;
-    revokeOk = revoke.revokeOk;
-  } else if (platform === "youtube") {
-    const revoke = await tryRevokeYouTube({
-      encryptedRefreshToken: typedRow.encrypted_refresh_token,
+  if (platform === "tiktok" || platform === "youtube") {
+    const revoke = await tryRevokeProviderToken({
+      platform,
       encryptedAccessToken: typedRow.encrypted_access_token,
+      encryptedRefreshToken: typedRow.encrypted_refresh_token,
     });
     revokeAttempted = revoke.revokeAttempted;
     revokeOk = revoke.revokeOk;

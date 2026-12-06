@@ -112,6 +112,39 @@ export function pickOfficialTopPosts(posts: OfficialPostSample[]): TopPost[] {
  * Instagram ER = (median likes + median comments) / followers * 100.
  * avg_views = median views or null. avg_likes / avg_comments from medians.
  */
+function postMetricLists(posts: OfficialPostSample[]) {
+  return {
+    likes: posts.map((p) => p.likes).filter((n): n is number => n != null && n >= 0),
+    comments: posts.map((p) => p.comments).filter((n): n is number => n != null && n >= 0),
+    shares: posts.map((p) => p.shares).filter((n): n is number => n != null && n >= 0),
+    views: posts.map((p) => p.views).filter((n): n is number => n != null && n > 0),
+  };
+}
+
+function buildOfficialMetricsResult(opts: {
+  followers: number;
+  postsCount: number;
+  posts: OfficialPostSample[];
+  username?: string;
+  audience?: AudienceDemographicsSummary | null;
+  engagementRate: number | null;
+  medLikes: number | null;
+  medComments: number | null;
+  medViews: number | null;
+}): OfficialStatsResult {
+  return {
+    followers: formatFollowers(opts.followers),
+    engagement_rate: formatEngagementPercent(opts.engagementRate),
+    avg_likes: formatAvgCount(opts.medLikes),
+    avg_comments: formatAvgCount(opts.medComments),
+    posts_count: opts.postsCount,
+    avg_views: opts.medViews != null && opts.medViews > 0 ? Math.round(opts.medViews) : null,
+    top_posts: pickOfficialTopPosts(opts.posts),
+    username: opts.username,
+    audience: opts.audience ?? null,
+  };
+}
+
 export function computeInstagramOfficialMetrics(opts: {
   followers: number;
   postsCount: number;
@@ -119,12 +152,7 @@ export function computeInstagramOfficialMetrics(opts: {
   username?: string;
   audience?: AudienceDemographicsSummary | null;
 }): OfficialStatsResult {
-  const likes = opts.posts.map((p) => p.likes).filter((n): n is number => n != null && n >= 0);
-  const comments = opts.posts
-    .map((p) => p.comments)
-    .filter((n): n is number => n != null && n >= 0);
-  const views = opts.posts.map((p) => p.views).filter((n): n is number => n != null && n > 0);
-
+  const { likes, comments, views } = postMetricLists(opts.posts);
   const medLikes = medianNumber(likes);
   const medComments = medianNumber(comments);
   const medViews = medianNumber(views);
@@ -134,17 +162,13 @@ export function computeInstagramOfficialMetrics(opts: {
     er = (((medLikes ?? 0) + (medComments ?? 0)) / opts.followers) * 100;
   }
 
-  return {
-    followers: formatFollowers(opts.followers),
-    engagement_rate: formatEngagementPercent(er),
-    avg_likes: formatAvgCount(medLikes),
-    avg_comments: formatAvgCount(medComments),
-    posts_count: opts.postsCount,
-    avg_views: medViews != null && medViews > 0 ? Math.round(medViews) : null,
-    top_posts: pickOfficialTopPosts(opts.posts),
-    username: opts.username,
-    audience: opts.audience ?? null,
-  };
+  return buildOfficialMetricsResult({
+    ...opts,
+    engagementRate: er,
+    medLikes,
+    medComments,
+    medViews,
+  });
 }
 
 /**
@@ -157,15 +181,7 @@ export function computeTikTokOfficialMetrics(opts: {
   posts: OfficialPostSample[];
   username?: string;
 }): OfficialStatsResult {
-  const likes = opts.posts.map((p) => p.likes).filter((n): n is number => n != null && n >= 0);
-  const comments = opts.posts
-    .map((p) => p.comments)
-    .filter((n): n is number => n != null && n >= 0);
-  const shares = opts.posts
-    .map((p) => p.shares)
-    .filter((n): n is number => n != null && n >= 0);
-  const views = opts.posts.map((p) => p.views).filter((n): n is number => n != null && n > 0);
-
+  const { likes, comments, shares, views } = postMetricLists(opts.posts);
   const medLikes = medianNumber(likes);
   const medComments = medianNumber(comments);
   const medShares = medianNumber(shares);
@@ -179,17 +195,14 @@ export function computeTikTokOfficialMetrics(opts: {
       (((medLikes ?? 0) + (medComments ?? 0) + (medShares ?? 0)) / opts.followers) * 100;
   }
 
-  return {
-    followers: formatFollowers(opts.followers),
-    engagement_rate: formatEngagementPercent(er),
-    avg_likes: formatAvgCount(medLikes),
-    avg_comments: formatAvgCount(medComments),
-    posts_count: opts.postsCount,
-    avg_views: medViews != null && medViews > 0 ? Math.round(medViews) : null,
-    top_posts: pickOfficialTopPosts(opts.posts),
-    username: opts.username,
+  return buildOfficialMetricsResult({
+    ...opts,
     audience: null,
-  };
+    engagementRate: er,
+    medLikes,
+    medComments,
+    medViews,
+  });
 }
 
 /**
@@ -203,12 +216,7 @@ export function computeYouTubeOfficialMetrics(opts: {
   username?: string;
   audience?: AudienceDemographicsSummary | null;
 }): OfficialStatsResult {
-  const likes = opts.posts.map((p) => p.likes).filter((n): n is number => n != null && n >= 0);
-  const comments = opts.posts
-    .map((p) => p.comments)
-    .filter((n): n is number => n != null && n >= 0);
-  const views = opts.posts.map((p) => p.views).filter((n): n is number => n != null && n > 0);
-
+  const { likes, comments, views } = postMetricLists(opts.posts);
   const medLikes = medianNumber(likes);
   const medComments = medianNumber(comments);
   const medViews = medianNumber(views);
@@ -220,17 +228,13 @@ export function computeYouTubeOfficialMetrics(opts: {
     er = (((medLikes ?? 0) + (medComments ?? 0)) / opts.followers) * 100;
   }
 
-  return {
-    followers: formatFollowers(opts.followers),
-    engagement_rate: formatEngagementPercent(er),
-    avg_likes: formatAvgCount(medLikes),
-    avg_comments: formatAvgCount(medComments),
-    posts_count: opts.postsCount,
-    avg_views: medViews != null && medViews > 0 ? Math.round(medViews) : null,
-    top_posts: pickOfficialTopPosts(opts.posts),
-    username: opts.username,
-    audience: opts.audience ?? null,
-  };
+  return buildOfficialMetricsResult({
+    ...opts,
+    engagementRate: er,
+    medLikes,
+    medComments,
+    medViews,
+  });
 }
 
 function igMediaType(mediaType?: string, productType?: string): "video" | "image" | "carousel" {
@@ -478,6 +482,43 @@ function youTubeVideoToSample(video: YouTubeVideoStats): OfficialPostSample | nu
   };
 }
 
+async function loadYouTubeRecentPostSamples(
+  accessToken: string,
+  uploadsPlaylistId: string | null | undefined
+): Promise<OfficialPostSample[]> {
+  if (!uploadsPlaylistId) return [];
+  const listed = await fetchYouTubeUploadsPlaylistItems(
+    accessToken,
+    uploadsPlaylistId,
+    YT_VIDEO_RECENT_LIMIT
+  );
+  if (!listed.ok || !listed.videoIds.length) return [];
+
+  const videos = await fetchYouTubeVideosStats(accessToken, listed.videoIds);
+  if (!videos.ok) {
+    console.error("[official-stats] youtube videos fetch failed", videos.error);
+    return [];
+  }
+
+  const posts: OfficialPostSample[] = [];
+  for (const v of videos.videos) {
+    const sample = youTubeVideoToSample(v);
+    if (sample) posts.push(sample);
+  }
+  return posts;
+}
+
+async function loadYouTubeAudienceBestEffort(
+  accessToken: string
+): Promise<OfficialStatsResult["audience"]> {
+  try {
+    const analytics = await fetchYouTubeAudienceAnalytics(accessToken);
+    return summarizeYouTubeAudienceDemographics(analytics.ageGenderRows);
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchYouTubeOfficialStats(opts: {
   accessToken: string;
   username?: string | null;
@@ -502,35 +543,8 @@ export async function fetchYouTubeOfficialStats(opts: {
     (opts.username || "").replace(/^@+/, "").trim() ||
     undefined;
 
-  const posts: OfficialPostSample[] = [];
-  if (channel.uploadsPlaylistId) {
-    const listed = await fetchYouTubeUploadsPlaylistItems(
-      accessToken,
-      channel.uploadsPlaylistId,
-      YT_VIDEO_RECENT_LIMIT
-    );
-    if (listed.ok && listed.videoIds.length) {
-      const videos = await fetchYouTubeVideosStats(accessToken, listed.videoIds);
-      if (videos.ok) {
-        for (const v of videos.videos) {
-          const sample = youTubeVideoToSample(v);
-          if (sample) posts.push(sample);
-        }
-      } else if (posts.length === 0) {
-        // Soft-fail video metrics: keep channel-level stats.
-        console.error("[official-stats] youtube videos fetch failed", videos.error);
-      }
-    }
-  }
-
-  // Demographics are best-effort — never fail the whole sync.
-  let audience: OfficialStatsResult["audience"] = null;
-  try {
-    const analytics = await fetchYouTubeAudienceAnalytics(accessToken);
-    audience = summarizeYouTubeAudienceDemographics(analytics.ageGenderRows);
-  } catch {
-    audience = null;
-  }
+  const posts = await loadYouTubeRecentPostSamples(accessToken, channel.uploadsPlaylistId);
+  const audience = await loadYouTubeAudienceBestEffort(accessToken);
 
   return {
     ok: true,
@@ -566,33 +580,33 @@ export const VERIFIED_STATS_TOOLTIP = {
   en: "Stats come directly from Instagram/TikTok/YouTube via an official connection.",
 } as const;
 
+const PLATFORM_VERIFIED_TOOLTIP: Record<
+  "instagram" | "tiktok" | "youtube",
+  { el: string; en: string }
+> = {
+  instagram: {
+    en: "Stats come directly from Instagram via an official connection.",
+    el: "Τα στατιστικά έρχονται απευθείας από το Instagram μέσω επίσημης σύνδεσης.",
+  },
+  tiktok: {
+    en: "Stats come directly from TikTok via an official connection.",
+    el: "Τα στατιστικά έρχονται απευθείας από το TikTok μέσω επίσημης σύνδεσης.",
+  },
+  youtube: {
+    en: "Stats come directly from YouTube via an official connection.",
+    el: "Τα στατιστικά έρχονται απευθείας από το YouTube μέσω επίσημης σύνδεσης.",
+  },
+};
+
 export function platformVerifiedStatsTooltip(
   platform: string | null | undefined,
   lang: "el" | "en"
 ): string {
   const p = String(platform || "").toLowerCase();
-  if (lang === "en") {
-    if (p === "tiktok") {
-      return "Stats come directly from TikTok via an official connection.";
-    }
-    if (p === "instagram") {
-      return "Stats come directly from Instagram via an official connection.";
-    }
-    if (p === "youtube") {
-      return "Stats come directly from YouTube via an official connection.";
-    }
-    return VERIFIED_STATS_TOOLTIP.en;
+  if (p === "instagram" || p === "tiktok" || p === "youtube") {
+    return PLATFORM_VERIFIED_TOOLTIP[p][lang];
   }
-  if (p === "tiktok") {
-    return "Τα στατιστικά έρχονται απευθείας από το TikTok μέσω επίσημης σύνδεσης.";
-  }
-  if (p === "instagram") {
-    return "Τα στατιστικά έρχονται απευθείας από το Instagram μέσω επίσημης σύνδεσης.";
-  }
-  if (p === "youtube") {
-    return "Τα στατιστικά έρχονται απευθείας από το YouTube μέσω επίσημης σύνδεσης.";
-  }
-  return VERIFIED_STATS_TOOLTIP.el;
+  return VERIFIED_STATS_TOOLTIP[lang];
 }
 
 /** True when official fields should be protected from scrape overwrite. */

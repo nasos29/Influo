@@ -56,6 +56,36 @@ async function parseStartBody(request: Request): Promise<{ mode?: string; return
   }
 }
 
+function platformConnectDisabledResponse(platform: CreatorSocialPlatform): NextResponse | null {
+  if (platform === "instagram" && !isInstagramConnectEnabled()) {
+    return NextResponse.json({ error: "instagram_connect_disabled" }, { status: 403 });
+  }
+  if (platform === "youtube" && !isYouTubeConnectEnabled()) {
+    return NextResponse.json({ error: "youtube_connect_disabled" }, { status: 404 });
+  }
+  return null;
+}
+
+function gateErrorResponse(gate: {
+  status: number;
+  reason?: string;
+}): NextResponse {
+  if (gate.status === 401) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (gate.status === 404) {
+    return NextResponse.json({ error: "Influencer not found" }, { status: 404 });
+  }
+  return NextResponse.json({ error: gate.reason || "invalid_mode" }, { status: 400 });
+}
+
+async function loadInfluencerExists(userId: string): Promise<boolean> {
+  const { data } = await supabaseService()
+    .from("influencers")
+    .select("id")
+    .eq("id", userId)
+    .maybeSingle();
+  return !!data?.id;
+}
+
 /**
  * Ordinary creator OAuth start for Instagram, TikTok, or YouTube.
  * Body: { mode: "connect" | "signup", returnTo?: string }
@@ -67,24 +97,12 @@ export async function handleCreatorStart(
 ): Promise<NextResponse> {
   const logPrefix = LOG_PREFIX[platform];
   try {
-    if (platform === "instagram" && !isInstagramConnectEnabled()) {
-      return NextResponse.json({ error: "instagram_connect_disabled" }, { status: 403 });
-    }
-    if (platform === "youtube" && !isYouTubeConnectEnabled()) {
-      return NextResponse.json({ error: "youtube_connect_disabled" }, { status: 404 });
-    }
-    const body = await parseStartBody(request);
+    const disabled = platformConnectDisabledResponse(platform);
+    if (disabled) return disabled;
 
+    const body = await parseStartBody(request);
     const user = await userFromBearer(request);
-    let hasInfluencerRow = false;
-    if (user) {
-      const { data } = await supabaseService()
-        .from("influencers")
-        .select("id")
-        .eq("id", user.id)
-        .maybeSingle();
-      hasInfluencerRow = !!data?.id;
-    }
+    const hasInfluencerRow = user ? await loadInfluencerExists(user.id) : false;
 
     const gate = evaluateCreatorStartAccess({
       mode: body.mode,
@@ -92,10 +110,7 @@ export async function handleCreatorStart(
       hasInfluencerRow,
     });
     if (gate.status !== 200 || !gate.mode) {
-      const status = gate.status;
-      if (status === 401) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-      if (status === 404) return NextResponse.json({ error: "Influencer not found" }, { status: 404 });
-      return NextResponse.json({ error: gate.reason || "invalid_mode" }, { status: 400 });
+      return gateErrorResponse(gate);
     }
 
     const mode: CreatorOAuthMode = gate.mode;
@@ -109,9 +124,7 @@ export async function handleCreatorStart(
       purpose,
       returnTo,
     });
-    const authorizeUrl = buildAuthorizeUrl(platform, state);
-
-    return NextResponse.json({ authorizeUrl });
+    return NextResponse.json({ authorizeUrl: buildAuthorizeUrl(platform, state) });
   } catch (e) {
     const message = e instanceof Error ? e.message : "start_failed";
     console.error(`${logPrefix} creator start error`, redactForPlatform(platform, message));

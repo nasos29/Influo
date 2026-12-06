@@ -3,8 +3,13 @@
  */
 
 import type { CreatorSocialPrefill } from "@/lib/social/creatorPending";
-import type { CreatorSocialPlatform } from "@/lib/social/creatorOAuth";
+import {
+  creatorPlatformLabel,
+  type CreatorSocialPlatform,
+} from "@/lib/social/creatorOAuth";
 import { normalizeAccountUsername } from "@/lib/normalizeAccountUsername";
+
+const CREATOR_PLATFORMS: CreatorSocialPlatform[] = ["instagram", "tiktok", "youtube"];
 
 export const CREATOR_SIGNUP_QUERY = "signup";
 export const CREATOR_SIGNUP_INFLUENCER_VALUE = "influencer";
@@ -46,12 +51,6 @@ export type SignupInsightsAudienceMode =
   | "manual"
   | "oauth_optional_screenshots"
   | "instagram_audience_verified";
-
-function platformLabel(platform: CreatorSocialPlatform): string {
-  if (platform === "instagram") return "Instagram";
-  if (platform === "tiktok") return "TikTok";
-  return "YouTube";
-}
 
 function platformsMatch(a: string | null | undefined, b: CreatorSocialPlatform): boolean {
   return String(a || "")
@@ -107,11 +106,7 @@ export type PendingPrefillMap = {
 };
 
 export function connectedPlatformsFromPending(pending: PendingPrefillMap): CreatorSocialPlatform[] {
-  const out: CreatorSocialPlatform[] = [];
-  if (pending.instagram?.username) out.push("instagram");
-  if (pending.tiktok?.username) out.push("tiktok");
-  if (pending.youtube?.username) out.push("youtube");
-  return out;
+  return CREATOR_PLATFORMS.filter((p) => !!pending[p]?.username);
 }
 
 /**
@@ -222,7 +217,7 @@ export function mergeOauthAccountEntry(
   const list = accounts.map((a) => ({ ...a }));
   const idx = list.findIndex((a) => platformsMatch(a.platform, platform));
   const entry: SignupAccountDraft = {
-    platform: platformLabel(platform),
+    platform: creatorPlatformLabel(platform),
     username,
     followers,
     engagement_rate: "",
@@ -316,14 +311,11 @@ export function applyAllCreatorSignupPrefills(
   opts?: { instagramConnectEnabled?: boolean; youtubeConnectEnabled?: boolean }
 ): SignupPrefillFields {
   let next = current;
-  if (pending.instagram?.username) {
-    next = applyCreatorSignupPrefill(next, pending.instagram);
-  }
-  if (pending.tiktok?.username) {
-    next = applyCreatorSignupPrefill(next, pending.tiktok);
-  }
-  if (pending.youtube?.username && opts?.youtubeConnectEnabled !== false) {
-    next = applyCreatorSignupPrefill(next, pending.youtube);
+  for (const platform of CREATOR_PLATFORMS) {
+    const prefill = pending[platform];
+    if (!prefill?.username) continue;
+    if (platform === "youtube" && opts?.youtubeConnectEnabled === false) continue;
+    next = applyCreatorSignupPrefill(next, prefill);
   }
   if (opts?.instagramConnectEnabled === false) {
     next = { ...next, accounts: ensureManualInstagramAccount(next.accounts) };
@@ -358,23 +350,10 @@ export function primaryConnectedUsername(pending: PendingPrefillMap): {
   platform: CreatorSocialPlatform;
   username: string;
 } | null {
-  if (pending.instagram?.username) {
-    return {
-      platform: "instagram",
-      username: String(pending.instagram.username).replace(/^@+/, ""),
-    };
-  }
-  if (pending.tiktok?.username) {
-    return {
-      platform: "tiktok",
-      username: String(pending.tiktok.username).replace(/^@+/, ""),
-    };
-  }
-  if (pending.youtube?.username) {
-    return {
-      platform: "youtube",
-      username: String(pending.youtube.username).replace(/^@+/, ""),
-    };
+  for (const platform of CREATOR_PLATFORMS) {
+    const username = pending[platform]?.username;
+    if (!username) continue;
+    return { platform, username: String(username).replace(/^@+/, "") };
   }
   return null;
 }

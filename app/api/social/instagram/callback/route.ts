@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isAdminUser, supabaseService } from "@/lib/apiAuth";
 import {
-  consumeCreatorOAuthNonce,
   handleCreatorInstagramCallback,
   redirectCreatorByPurpose,
+  runCreatorPurposeOAuthCallback,
 } from "@/lib/social/creatorCallback";
 import { isCreatorOAuthPurpose, siteOrigin } from "@/lib/social/creatorOAuth";
 import {
@@ -92,16 +92,15 @@ export async function GET(request: NextRequest) {
 
   // --- Creator purposes ---
   if (isCreatorOAuthPurpose(parsed.purpose)) {
-    const nonceResult = await consumeCreatorOAuthNonce({
+    return runCreatorPurposeOAuthCallback({
+      code,
       parsed,
       table: "instagram_oauth_used_nonces",
       onDbFailure: "continue",
+      onNonceFailure: () =>
+        redirectByPurpose(parsed, { social: "error", reason: "failed" }),
+      handleCreator: handleCreatorInstagramCallback,
     });
-    if (nonceResult === "replay") {
-      return redirectByPurpose(parsed, { social: "error", reason: "failed" });
-    }
-    // error = DB failed but local ok — continue (same as admin IG path)
-    return handleCreatorInstagramCallback({ code, parsed });
   }
 
   // --- Admin purpose (unchanged) ---

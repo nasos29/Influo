@@ -51,10 +51,14 @@ export type PendingSocialSecretPayload = {
   createdAt: string;
 };
 
+const PENDING_COOKIE_BY_PLATFORM: Record<CreatorSocialPlatform, string> = {
+  instagram: PENDING_INSTAGRAM_COOKIE,
+  tiktok: PENDING_TIKTOK_COOKIE,
+  youtube: PENDING_YOUTUBE_COOKIE,
+};
+
 export function pendingCookieName(platform: CreatorSocialPlatform): string {
-  if (platform === "instagram") return PENDING_INSTAGRAM_COOKIE;
-  if (platform === "youtube") return PENDING_YOUTUBE_COOKIE;
-  return PENDING_TIKTOK_COOKIE;
+  return PENDING_COOKIE_BY_PLATFORM[platform];
 }
 
 export function encryptPendingPayload(payload: PendingSocialSecretPayload): string {
@@ -66,11 +70,7 @@ export function decryptPendingPayload(raw: string): PendingSocialSecretPayload |
     const plain = decryptSecret(raw);
     const parsed = JSON.parse(plain) as PendingSocialSecretPayload;
     if (!parsed || parsed.v !== 1) return null;
-    if (
-      parsed.platform !== "instagram" &&
-      parsed.platform !== "tiktok" &&
-      parsed.platform !== "youtube"
-    ) {
+    if (!(parsed.platform in PENDING_COOKIE_BY_PLATFORM)) {
       return null;
     }
     if (!parsed.accessToken || typeof parsed.accessToken !== "string") return null;

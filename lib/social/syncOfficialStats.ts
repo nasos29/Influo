@@ -9,7 +9,10 @@ import { enqueueTopPostsAndRunWorker } from "@/lib/enqueueCreatorMediaJobs";
 import { insertFollowerSnapshot, totalFollowersFromAccounts } from "@/lib/parseFollowers";
 import { revalidatePublicProfileById } from "@/lib/revalidatePublicProfile";
 import { normalizeAccountUsername } from "@/lib/normalizeAccountUsername";
-import type { CreatorSocialPlatform } from "@/lib/social/creatorOAuth";
+import {
+  creatorPlatformLabel,
+  type CreatorSocialPlatform,
+} from "@/lib/social/creatorOAuth";
 import {
   getValidCreatorAccessToken,
   type CreatorConnectionTokenRow,
@@ -23,9 +26,7 @@ import {
 import type { TopPost } from "@/lib/topPosts";
 
 function platformDisplayLabel(platform: CreatorSocialPlatform): string {
-  if (platform === "instagram") return "Instagram";
-  if (platform === "tiktok") return "TikTok";
-  return "YouTube";
+  return creatorPlatformLabel(platform);
 }
 
 const PENALTY_FIELDS: PenaltyPercentField[] = [
@@ -286,13 +287,10 @@ export async function syncCreatorOfficialStats(
         accessToken: token.accessToken,
         configId: raw.config_id,
       });
-    } else if (platform === "youtube") {
-      fetchResult = await fetchYouTubeOfficialStats({
-        accessToken: token.accessToken,
-        username: raw.username,
-      });
     } else {
-      fetchResult = await fetchTikTokOfficialStats({
+      const fetchOfficial =
+        platform === "youtube" ? fetchYouTubeOfficialStats : fetchTikTokOfficialStats;
+      fetchResult = await fetchOfficial({
         accessToken: token.accessToken,
         username: raw.username,
       });
