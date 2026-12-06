@@ -108,6 +108,7 @@ import {
 } from '@/lib/social/dashboardConnectReminder';
 import { isInstagramConnectEnabled } from '@/lib/social/instagramConnectEnabled';
 import { isYouTubeConnectEnabled } from '@/lib/social/youtubeConnectEnabled';
+import { YouTubeConnectConsent } from '@/components/social/YouTubeConnectButton';
 import CreatorPlatformPrices from '@/components/CreatorPlatformPrices';
 import LocationTypeahead from '@/components/LocationTypeahead';
 import {
@@ -308,6 +309,86 @@ function disconnectConfirmTitle(
     if (platform === 'tiktok') return L('Αποσύνδεση TikTok;', 'Disconnect TikTok?');
     if (platform === 'youtube') return L('Αποσύνδεση YouTube;', 'Disconnect YouTube?');
     return L('Αποσύνδεση Instagram;', 'Disconnect Instagram?');
+}
+
+const CREATOR_DASHBOARD_UI = {
+    welcome: { el: 'Καλώς ήρθες,', en: 'Welcome,' },
+    subtitle: { el: 'Διαχείριση προφίλ και ρυθμίσεων', en: 'Manage your profile and settings' },
+    backHome: { el: 'Επιστροφή στην Αρχική', en: 'Back to Home' },
+    status: { el: 'Κατάσταση', en: 'Status' },
+    minRate: { el: 'Ελάχ. τιμή', en: 'Min Rate' },
+    engagement: { el: 'Απήχηση', en: 'Engagement' },
+    approved: { el: 'Εγκεκριμένο', en: 'Approved' },
+    pending: { el: 'Σε Εκκρεμότητα', en: 'Pending' },
+    pendingHint: {
+        el: 'Η εκκρεμότητα σημαίνει ότι δεν μπορείς ακόμη να δεις ή να κάνεις αίτηση σε καμπάνιες. Οι υπόλοιπες ενότητες μένουν διαθέσιμες. Η ομάδα ελέγχει το προφίλ, συνήθως εντός 1–2 εργάσιμων ημερών.',
+        en: 'Pending means you cannot yet view or apply to campaigns. The other sections stay available. The team usually reviews within 1–2 business days.',
+    },
+    logout: { el: 'Αποσύνδεση', en: 'Log out' },
+    deleteAccount: { el: 'Διαγραφή Λογαριασμού', en: 'Delete Account' },
+    deleteAccountTitle: { el: 'Διαγραφή λογαριασμού', en: 'Delete account' },
+    deleteAccountBody1: {
+        el: 'Είστε σίγουροι/η ότι θέλετε να διαγράψετε οριστικά τον λογαριασμό σας;',
+        en: 'Are you sure you want to permanently delete your account?',
+    },
+    deleteAccountBody2: {
+        el: 'Θα διαγραφούν όλα τα στοιχεία του προφίλ σας, οι συνομιλίες, οι προτάσεις συνεργασίας, οι αιτήσεις σε καμπάνιες και η πρόσβασή σας στην Influo. Η ενέργεια δεν μπορεί να αναιρεθεί.',
+        en: 'Your profile, conversations, collaboration proposals, campaign applications, and Influo access will be removed. This action cannot be undone.',
+    },
+    deleteCancel: { el: 'Όχι, ακύρωση', en: 'No, cancel' },
+    deleteConfirm: { el: 'Ναι, διαγραφή', en: 'Yes, delete' },
+    deleting: { el: 'Διαγραφή…', en: 'Deleting…' },
+    dangerHint: {
+        el: 'Η διαγραφή λογαριασμού είναι οριστική και αφαιρεί το προφίλ σας, τις συνομιλίες και όλα τα σχετικά δεδομένα από την πλατφόρμα.',
+        en: 'Account deletion is permanent and removes your profile, conversations, and related data from the platform.',
+    },
+    channelAnalytics: { el: 'Αναλυτικά Καναλιού', en: 'Channel Analytics' },
+    dangerZone: { el: 'Επικίνδυνη ζώνη', en: 'Danger zone' },
+    tabProfile: { el: 'Προφίλ', en: 'Profile' },
+    tabTools: { el: 'Εργαλεία', en: 'Tools' },
+    tabCampaigns: { el: 'Καμπάνιες', en: 'Campaigns' },
+    tabOffers: { el: 'Προσφορές', en: 'Offers' },
+    tabMessages: { el: 'Μηνύματα', en: 'Messages' },
+    tabStats: { el: 'Στατιστικά', en: 'Analytics' },
+    tabAnnouncements: { el: 'Ανακοινώσεις', en: 'Announcements' },
+    campaignsTitle: { el: 'Καμπάνιες · αιτήσεις ενδιαφέροντος', en: 'Campaigns · expressions of interest' },
+    offersTitle: { el: 'Προσφορές από επιχειρήσεις', en: 'Offers from brands' },
+    offersEmpty: { el: 'Δεν υπάρχουν προσφορές ακόμα.', en: 'No offers yet.' },
+    announcementsTitle: { el: 'Ανακοινώσεις', en: 'Announcements' },
+    announcementsLoading: { el: 'Φόρτωση...', en: 'Loading...' },
+    announcementsError: { el: 'Οι ανακοινώσεις δεν φορτώθηκαν.', en: 'Announcements could not be loaded.' },
+    announcementsTimeout: { el: 'Η φόρτωση άργησε. Δοκίμασε ξανά.', en: 'This took too long. Try again.' },
+    retry: { el: 'Δοκίμασε ξανά', en: 'Try again' },
+    announcementsEmpty: { el: 'Δεν υπάρχουν ανακοινώσεις.', en: 'No announcements.' },
+    unreadTitle: { el: 'Μη διαβασμένο', en: 'Unread' },
+    markRead: { el: 'Σήμανση ως διαβασμένο', en: 'Mark as read' },
+    readAt: { el: 'Διαβάστηκε', en: 'Read' },
+    hideFromList: { el: 'Απόκρυψη από τη λίστα', en: 'Hide from list' },
+    deleteLabel: { el: 'Διαγραφή', en: 'Delete' },
+    profileOverview: { el: 'Επισκόπηση Προφίλ', en: 'Profile Overview' },
+    editProfile: { el: 'Επεξεργασία Προφίλ', en: 'Edit Profile' },
+    availabilityTitle: { el: 'Κατάσταση διαθεσιμότητας', en: 'Availability status' },
+    availabilityHint: {
+        el: 'Εμφανίζεται στην κάρτα «Κατάσταση» του δημόσιου προφίλ σου.',
+        en: 'Shown on the "Status" card of your public profile.',
+    },
+    available: { el: 'Διαθέσιμος', en: 'Available' },
+    unavailable: { el: 'Μη διαθέσιμος προσωρινά', en: 'Temporarily unavailable' },
+    availableHint: { el: 'Ανοιχτός σε νέες συνεργασίες', en: 'Open to new collaborations' },
+    unavailableHint: { el: 'Παύση νέων συνεργασιών προς το παρόν', en: 'Pausing new collaborations for now' },
+    saving: { el: 'Αποθήκευση…', en: 'Saving…' },
+    socialChannels: { el: 'Κοινωνικά δίκτυα', en: 'Social accounts' },
+    docTitle: { el: 'Πίνακας δημιουργού | Influo', en: 'Creator Dashboard | Influo' },
+} as const;
+
+type CreatorDashboardUi = { [K in keyof typeof CREATOR_DASHBOARD_UI]: string };
+
+function creatorDashboardUi(lang: 'el' | 'en'): CreatorDashboardUi {
+    const out: Partial<Record<keyof typeof CREATOR_DASHBOARD_UI, string>> = {};
+    for (const key of Object.keys(CREATOR_DASHBOARD_UI) as Array<keyof typeof CREATOR_DASHBOARD_UI>) {
+        out[key] = CREATOR_DASHBOARD_UI[key][lang];
+    }
+    return out as CreatorDashboardUi;
 }
 
 const EditModal = ({
@@ -1535,14 +1616,7 @@ const EditModal = ({
                                     </div>
                                 );
                             })}
-                            {isYouTubeConnectEnabled() ? (
-                              <p className="text-xs text-slate-500 leading-relaxed">
-                                {L(
-                                  'Συνδέοντας το YouTube, συμφωνείς με την Πολιτική Απορρήτου μας και τους Όρους Παροχής Υπηρεσιών του YouTube (https://www.youtube.com/t/terms).',
-                                  'By connecting YouTube, you agree to our Privacy Policy and the YouTube Terms of Service (https://www.youtube.com/t/terms).'
-                                )}
-                              </p>
-                            ) : null}
+                            <YouTubeConnectConsent lang={lang} />
                             <p className="text-xs text-slate-500 leading-relaxed">
                                 {L(
                                     'Με τη σύνδεση τα στατιστικά σου ενημερώνονται απευθείας από την πλατφόρμα και εμφανίζεται η ένδειξη «Επαληθευμένα στατιστικά».',
@@ -1957,121 +2031,7 @@ export default function DashboardContent({ profile: initialProfile }: { profile:
     const [cancelDealSaving, setCancelDealSaving] = useState(false);
     const cancelFocusDone = useRef(false);
     const [lang, setLang] = useState<'el' | 'en'>(() => getStoredLanguage());
-    const ui = lang === 'en'
-      ? {
-          welcome: 'Welcome,',
-          subtitle: 'Manage your profile and settings',
-          backHome: 'Back to Home',
-          status: 'Status',
-          minRate: 'Min Rate',
-          engagement: 'Engagement',
-          approved: 'Approved',
-          pending: 'Pending',
-          pendingHint:
-            'Pending means you cannot yet view or apply to campaigns. The other sections stay available. The team usually reviews within 1–2 business days.',
-          logout: 'Log out',
-          deleteAccount: 'Delete Account',
-          deleteAccountTitle: 'Delete account',
-          deleteAccountBody1: 'Are you sure you want to permanently delete your account?',
-          deleteAccountBody2:
-            'Your profile, conversations, collaboration proposals, campaign applications, and Influo access will be removed. This action cannot be undone.',
-          deleteCancel: 'No, cancel',
-          deleteConfirm: 'Yes, delete',
-          deleting: 'Deleting…',
-          dangerHint:
-            'Account deletion is permanent and removes your profile, conversations, and related data from the platform.',
-          channelAnalytics: 'Channel Analytics',
-          dangerZone: 'Danger zone',
-          tabProfile: 'Profile',
-          tabTools: 'Tools',
-          tabCampaigns: 'Campaigns',
-          tabOffers: 'Offers',
-          tabMessages: 'Messages',
-          tabStats: 'Analytics',
-          tabAnnouncements: 'Announcements',
-          campaignsTitle: 'Campaigns · expressions of interest',
-          offersTitle: 'Offers from brands',
-          offersEmpty: 'No offers yet.',
-          announcementsTitle: 'Announcements',
-          announcementsLoading: 'Loading...',
-          announcementsError: 'Announcements could not be loaded.',
-          announcementsTimeout: 'This took too long. Try again.',
-          retry: 'Try again',
-          announcementsEmpty: 'No announcements.',
-          unreadTitle: 'Unread',
-          markRead: 'Mark as read',
-          readAt: 'Read',
-          hideFromList: 'Hide from list',
-          deleteLabel: 'Delete',
-          profileOverview: 'Profile Overview',
-          editProfile: 'Edit Profile',
-          availabilityTitle: 'Availability status',
-          availabilityHint: 'Shown on the "Status" card of your public profile.',
-          available: 'Available',
-          unavailable: 'Temporarily unavailable',
-          availableHint: 'Open to new collaborations',
-          unavailableHint: 'Pausing new collaborations for now',
-          saving: 'Saving…',
-          socialChannels: 'Social accounts',
-          docTitle: 'Creator Dashboard | Influo',
-        }
-      : {
-          welcome: 'Καλώς ήρθες,',
-          subtitle: 'Διαχείριση προφίλ και ρυθμίσεων',
-          backHome: 'Επιστροφή στην Αρχική',
-          status: 'Κατάσταση',
-          minRate: 'Ελάχ. τιμή',
-          engagement: 'Απήχηση',
-          approved: 'Εγκεκριμένο',
-          pending: 'Σε Εκκρεμότητα',
-          pendingHint:
-            'Η εκκρεμότητα σημαίνει ότι δεν μπορείς ακόμη να δεις ή να κάνεις αίτηση σε καμπάνιες. Οι υπόλοιπες ενότητες μένουν διαθέσιμες. Η ομάδα ελέγχει το προφίλ, συνήθως εντός 1–2 εργάσιμων ημερών.',
-          logout: 'Αποσύνδεση',
-          deleteAccount: 'Διαγραφή Λογαριασμού',
-          deleteAccountTitle: 'Διαγραφή λογαριασμού',
-          deleteAccountBody1: 'Είστε σίγουροι/η ότι θέλετε να διαγράψετε οριστικά τον λογαριασμό σας;',
-          deleteAccountBody2:
-            'Θα διαγραφούν όλα τα στοιχεία του προφίλ σας, οι συνομιλίες, οι προτάσεις συνεργασίας, οι αιτήσεις σε καμπάνιες και η πρόσβασή σας στην Influo. Η ενέργεια δεν μπορεί να αναιρεθεί.',
-          deleteCancel: 'Όχι, ακύρωση',
-          deleteConfirm: 'Ναι, διαγραφή',
-          deleting: 'Διαγραφή…',
-          dangerHint:
-            'Η διαγραφή λογαριασμού είναι οριστική και αφαιρεί το προφίλ σας, τις συνομιλίες και όλα τα σχετικά δεδομένα από την πλατφόρμα.',
-          channelAnalytics: 'Αναλυτικά Καναλιού',
-          dangerZone: 'Επικίνδυνη ζώνη',
-          tabProfile: 'Προφίλ',
-          tabTools: 'Εργαλεία',
-          tabCampaigns: 'Καμπάνιες',
-          tabOffers: 'Προσφορές',
-          tabMessages: 'Μηνύματα',
-          tabStats: 'Στατιστικά',
-          tabAnnouncements: 'Ανακοινώσεις',
-          campaignsTitle: 'Καμπάνιες · αιτήσεις ενδιαφέροντος',
-          offersTitle: 'Προσφορές από επιχειρήσεις',
-          offersEmpty: 'Δεν υπάρχουν προσφορές ακόμα.',
-          announcementsTitle: 'Ανακοινώσεις',
-          announcementsLoading: 'Φόρτωση...',
-          announcementsError: 'Οι ανακοινώσεις δεν φορτώθηκαν.',
-          announcementsTimeout: 'Η φόρτωση άργησε. Δοκίμασε ξανά.',
-          retry: 'Δοκίμασε ξανά',
-          announcementsEmpty: 'Δεν υπάρχουν ανακοινώσεις.',
-          unreadTitle: 'Μη διαβασμένο',
-          markRead: 'Σήμανση ως διαβασμένο',
-          readAt: 'Διαβάστηκε',
-          hideFromList: 'Απόκρυψη από τη λίστα',
-          deleteLabel: 'Διαγραφή',
-          profileOverview: 'Επισκόπηση Προφίλ',
-          editProfile: 'Επεξεργασία Προφίλ',
-          availabilityTitle: 'Κατάσταση διαθεσιμότητας',
-          availabilityHint: 'Εμφανίζεται στην κάρτα «Κατάσταση» του δημόσιου προφίλ σου.',
-          available: 'Διαθέσιμος',
-          unavailable: 'Μη διαθέσιμος προσωρινά',
-          availableHint: 'Ανοιχτός σε νέες συνεργασίες',
-          unavailableHint: 'Παύση νέων συνεργασιών προς το παρόν',
-          saving: 'Αποθήκευση…',
-          socialChannels: 'Κοινωνικά δίκτυα',
-          docTitle: 'Πίνακας δημιουργού | Influo',
-        };
+    const ui = creatorDashboardUi(lang);
 
     const T = (el: string, en: string) => (lang === 'en' ? en : el);
 

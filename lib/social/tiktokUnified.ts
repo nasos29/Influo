@@ -9,6 +9,17 @@
  * - https://developers.tiktok.com/doc/tiktok-api-v2-video-list
  */
 
+import {
+  accessTokenNeedsRefresh,
+  fetchAuthorizedJson,
+  mergeGrantedScopes,
+  parseGrantedScopes,
+  postUrlEncoded,
+  postUrlEncodedJson,
+  redactOAuthSecrets,
+  tokenExpiryIsoFromSeconds,
+} from "./oauthTokenHelpers";
+
 export const TIKTOK_AUTH_BASE = "https://www.tiktok.com/v2/auth/authorize/";
 export const TIKTOK_API_BASE = "https://open.tiktokapis.com";
 export const TIKTOK_TOKEN_PATH = "/v2/oauth/token/";
@@ -54,7 +65,15 @@ export const TIKTOK_VIDEO_LIST_FIELDS = [
   "create_time",
 ] as const;
 
-const FETCH_TIMEOUT_MS = 20_000;
+export {
+  accessTokenNeedsRefresh,
+  mergeGrantedScopes,
+  parseGrantedScopes,
+  tokenExpiryIsoFromSeconds,
+};
+
+export const redactSecrets = redactOAuthSecrets;
+
 const VIDEO_MAX_COUNT = 20;
 const VIDEO_MAX_PAGES = 25;
 
@@ -199,35 +218,17 @@ function isReauthTokenError(code: string): boolean {
 async function postTokenForm(
   params: Record<string, string>
 ): Promise<{ ok: true; token: TikTokTokenResult } | TikTokTokenError> {
-  const url = `${TIKTOK_API_BASE}${TIKTOK_TOKEN_PATH}`;
-  let res: Response;
-  try {
-    res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams(params).toString(),
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    });
-  } catch (e) {
-    const message = e instanceof Error ? e.message : "token_request_failed";
-    return { ok: false, error: redactSecrets(message), httpStatus: 0 };
-  }
+  const fetched = await postUrlEncodedJson(`${TIKTOK_API_BASE}${TIKTOK_TOKEN_PATH}`, params);
+  if (!fetched.ok) return fetched;
 
-  let body: unknown = {};
-  try {
-    body = await res.json();
-  } catch {
-    return { ok: false, error: `token_http_${res.status}`, httpStatus: res.status };
-  }
-
-  const parsed = parseTikTokTokenResponse(body, res.status);
+  const parsed = parseTikTokTokenResponse(fetched.body, fetched.status);
   if (!parsed.ok) return parsed;
-  if (!res.ok) {
+  if (fetched.status < 200 || fetched.status >= 300) {
     return {
       ok: false,
-      error: `token_http_${res.status}`,
-      httpStatus: res.status,
-      requiresReauth: res.status === 401,
+      error: `token_http_${fetched.status}`,
+      httpStatus: fetched.status,
+      requiresReauth: fetched.status === 401,
     };
   }
   return parsed;
@@ -274,26 +275,22 @@ export async function revokeTikTokAccessToken(
   const trimmed = (accessToken || "").trim();
   if (!trimmed) return { ok: false, error: "missing_access_token", httpStatus: 400 };
 
-  const url = `${TIKTOK_API_BASE}${TIKTOK_REVOKE_PATH}`;
-  try {
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        client_key: tiktokClientKey(),
-        client_secret: tiktokClientSecret(),
-        token: trimmed,
-      }).toString(),
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    });
-    if (!res.ok) {
-      return { ok: false, error: `revoke_http_${res.status}`, httpStatus: res.status };
-    }
-    return { ok: true };
-  } catch (e) {
-    const message = e instanceof Error ? e.message : "revoke_failed";
-    return { ok: false, error: redactSecrets(message), httpStatus: 0 };
+  const posted = await postUrlEncoded(
+    `${TIKTOK_API_BASE}${TIKTOK_REVOKE_PATH}`,
+    {
+      client_key: tiktokClientKey(),
+      client_secret: tiktokClientSecret(),
+      token: trimmed,
+    },
+    { networkError: "revoke_failed" }
+  );
+  if (!posted.ok) {
+    return { ok: false, error: posted.error, httpStatus: posted.httpStatus };
   }
+  if (!posted.res.ok) {
+    return { ok: false, error: `revoke_http_${posted.res.status}`, httpStatus: posted.res.status };
+  }
+  return { ok: true };
 }
 
 export type TikTokUserProfile = {
@@ -393,35 +390,24 @@ export async function fetchTikTokUserInfo(
   const url = new URL(`${TIKTOK_API_BASE}${TIKTOK_USER_INFO_PATH}`);
   url.searchParams.set("fields", fields.join(","));
 
-  let res: Response;
-  try {
-    res = await fetch(url.toString(), {
-      method: "GET",
-      headers: { Authorization: `Bearer ${token}` },
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    });
-  } catch (e) {
-    const message = e instanceof Error ? e.message : "user_info_failed";
-    return { ok: false, error: redactSecrets(message), httpStatus: 0 };
-  }
+  const fetched = await fetchAuthorizedJson(url.toString(), token, {
+    networkError: "user_info_failed",
+    httpErrorPrefix: "user_info",
+  });
+  if (!fetched.ok) return fetched;
 
-  let body: {
+  const body = (fetched.body && typeof fetched.body === "object" ? fetched.body : {}) as {
     data?: { user?: Record<string, unknown> };
     error?: DisplayError;
-  } = {};
-  try {
-    body = (await res.json()) as typeof body;
-  } catch {
-    return { ok: false, error: `user_info_http_${res.status}`, httpStatus: res.status };
-  }
+  };
 
-  if (!res.ok || (body.error?.code && body.error.code !== "ok")) {
-    return mapDisplayError(res.status, body.error);
+  if (fetched.status < 200 || fetched.status >= 300 || (body.error?.code && body.error.code !== "ok")) {
+    return mapDisplayError(fetched.status, body.error);
   }
 
   const rawUser = body.data?.user;
   if (!rawUser || typeof rawUser !== "object") {
-    return { ok: false, error: "invalid_user_info_response", httpStatus: res.status };
+    return { ok: false, error: "invalid_user_info_response", httpStatus: fetched.status };
   }
 
   return { ok: true, user: mapTikTokUserProfile(rawUser), raw: rawUser };
@@ -494,38 +480,26 @@ export async function fetchTikTokVideoListPage(
     body.cursor = opts.cursor;
   }
 
-  let res: Response;
-  try {
-    res = await fetch(url.toString(), {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    });
-  } catch (e) {
-    const message = e instanceof Error ? e.message : "video_list_failed";
-    return { ok: false, error: redactSecrets(message), httpStatus: 0 };
-  }
+  const fetched = await fetchAuthorizedJson(url.toString(), token, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    networkError: "video_list_failed",
+    httpErrorPrefix: "video_list",
+  });
+  if (!fetched.ok) return fetched;
 
-  let payload: {
+  const payload = (fetched.body && typeof fetched.body === "object" ? fetched.body : {}) as {
     data?: {
       videos?: Array<Record<string, unknown>>;
       cursor?: number;
       has_more?: boolean;
     };
     error?: DisplayError;
-  } = {};
-  try {
-    payload = (await res.json()) as typeof payload;
-  } catch {
-    return { ok: false, error: `video_list_http_${res.status}`, httpStatus: res.status };
-  }
+  };
 
-  if (!res.ok || (payload.error?.code && payload.error.code !== "ok")) {
-    return mapDisplayError(res.status, payload.error);
+  if (fetched.status < 200 || fetched.status >= 300 || (payload.error?.code && payload.error.code !== "ok")) {
+    return mapDisplayError(fetched.status, payload.error);
   }
 
   const rows = Array.isArray(payload.data?.videos) ? payload.data!.videos! : [];
@@ -654,30 +628,6 @@ export async function runTikTokSpike(
   return report;
 }
 
-/** Redact secrets from any accidental log string. */
-export function redactSecrets(text: string): string {
-  return text
-    .replace(/access_token=[^&\s"']+/gi, "access_token=REDACTED")
-    .replace(/refresh_token=[^&\s"']+/gi, "refresh_token=REDACTED")
-    .replace(/client_secret=[^&\s"']+/gi, "client_secret=REDACTED")
-    .replace(/client_key=[^&\s"']+/gi, "client_key=REDACTED")
-    .replace(/\bcode=[^&\s"']+/gi, "code=REDACTED")
-    .replace(/\bact\.[A-Za-z0-9._-]+/g, "act.REDACTED")
-    .replace(/\brft\.[A-Za-z0-9._-]+/g, "rft.REDACTED");
-}
-
-/** True when access token should be refreshed (missing expiry → refresh). Default skew 5 minutes. */
-export function accessTokenNeedsRefresh(
-  expiresAtIso: string | null | undefined,
-  nowMs = Date.now(),
-  skewSec = 300
-): boolean {
-  if (!expiresAtIso) return true;
-  const t = Date.parse(expiresAtIso);
-  if (!Number.isFinite(t)) return true;
-  return t <= nowMs + skewSec * 1000;
-}
-
 /** Postgres undefined_table / undefined_column (Phase 2 migration not applied). */
 export function isMissingSchemaError(err: { code?: string; message?: string } | null | undefined): boolean {
   if (!err) return false;
@@ -789,41 +739,6 @@ export function classifyTikTokScopeError(errorCode?: string, errorMessage?: stri
     blob.includes("not authorized") ||
     blob.includes("forbidden");
   return { missingScope, permissionDenied };
-}
-
-/** Build expiry ISO timestamps from TikTok token lifetimes (seconds). */
-export function tokenExpiryIsoFromSeconds(expiresIn: number, nowMs = Date.now()): string {
-  return new Date(nowMs + expiresIn * 1000).toISOString();
-}
-
-/** Parse TikTok `scope` response (comma-separated) into a stable string[]. */
-export function parseGrantedScopes(scope: string | null | undefined): string[] {
-  if (!scope || typeof scope !== "string") return [];
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const part of scope.split(/[,\s]+/)) {
-    const s = part.trim();
-    if (!s || seen.has(s)) continue;
-    seen.add(s);
-    out.push(s);
-  }
-  return out;
-}
-
-/**
- * Prefer newly returned scopes from TikTok; if the refresh/token response omits them,
- * keep the previously stored list (never erase known scopes with empty data).
- */
-export function mergeGrantedScopes(
-  previous: string[] | null | undefined,
-  incomingScope: string | null | undefined
-): string[] | null {
-  const incoming = parseGrantedScopes(incomingScope);
-  if (incoming.length > 0) return incoming;
-  if (Array.isArray(previous) && previous.length > 0) {
-    return previous.filter((s) => typeof s === "string" && s.trim().length > 0);
-  }
-  return null;
 }
 
 export function formatGrantedScopes(scopes: string[] | null | undefined): string | null {

@@ -8,6 +8,17 @@
  * - https://developers.google.com/youtube/analytics/reference/reports/query
  */
 
+import {
+  accessTokenNeedsRefresh,
+  fetchAuthorizedJson,
+  mergeGrantedScopes,
+  parseGrantedScopes,
+  postUrlEncoded,
+  postUrlEncodedJson,
+  redactOAuthSecrets,
+  tokenExpiryIsoFromSeconds,
+} from "./oauthTokenHelpers";
+
 export const YOUTUBE_AUTH_BASE = "https://accounts.google.com/o/oauth2/v2/auth";
 export const YOUTUBE_TOKEN_URL = "https://oauth2.googleapis.com/token";
 export const YOUTUBE_REVOKE_URL = "https://oauth2.googleapis.com/revoke";
@@ -19,7 +30,15 @@ export const YOUTUBE_DEFAULT_SCOPES = [
   "https://www.googleapis.com/auth/yt-analytics.readonly",
 ] as const;
 
-const FETCH_TIMEOUT_MS = 20_000;
+export {
+  accessTokenNeedsRefresh,
+  mergeGrantedScopes,
+  parseGrantedScopes,
+  tokenExpiryIsoFromSeconds,
+};
+
+export const redactSecrets = redactOAuthSecrets;
+
 const UPLOADS_PAGE_SIZE = 30;
 const VIDEOS_LIST_CHUNK = 50;
 
@@ -158,34 +177,17 @@ async function postTokenForm(
   params: Record<string, string>,
   opts?: { requireRefreshToken?: boolean }
 ): Promise<{ ok: true; token: YouTubeTokenResult } | YouTubeTokenError> {
-  let res: Response;
-  try {
-    res = await fetch(YOUTUBE_TOKEN_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams(params).toString(),
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    });
-  } catch (e) {
-    const message = e instanceof Error ? e.message : "token_request_failed";
-    return { ok: false, error: redactSecrets(message), httpStatus: 0 };
-  }
+  const fetched = await postUrlEncodedJson(YOUTUBE_TOKEN_URL, params);
+  if (!fetched.ok) return fetched;
 
-  let body: unknown = {};
-  try {
-    body = await res.json();
-  } catch {
-    return { ok: false, error: `token_http_${res.status}`, httpStatus: res.status };
-  }
-
-  const parsed = parseYouTubeTokenResponse(body, res.status, opts);
+  const parsed = parseYouTubeTokenResponse(fetched.body, fetched.status, opts);
   if (!parsed.ok) return parsed;
-  if (!res.ok) {
+  if (fetched.status < 200 || fetched.status >= 300) {
     return {
       ok: false,
-      error: `token_http_${res.status}`,
-      httpStatus: res.status,
-      requiresReauth: res.status === 401,
+      error: `token_http_${fetched.status}`,
+      httpStatus: fetched.status,
+      requiresReauth: fetched.status === 401,
     };
   }
   return parsed;
@@ -247,21 +249,16 @@ export async function revokeYouTubeToken(
   const trimmed = (token || "").trim();
   if (!trimmed) return { ok: false, error: "missing_token", httpStatus: 400 };
 
-  try {
-    const res = await fetch(YOUTUBE_REVOKE_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ token: trimmed }).toString(),
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    });
-    if (!res.ok) {
-      return { ok: false, error: `revoke_http_${res.status}`, httpStatus: res.status };
-    }
-    return { ok: true };
-  } catch (e) {
-    const message = e instanceof Error ? e.message : "revoke_failed";
-    return { ok: false, error: redactSecrets(message), httpStatus: 0 };
+  const posted = await postUrlEncoded(YOUTUBE_REVOKE_URL, { token: trimmed }, {
+    networkError: "revoke_failed",
+  });
+  if (!posted.ok) {
+    return { ok: false, error: posted.error, httpStatus: posted.httpStatus };
   }
+  if (!posted.res.ok) {
+    return { ok: false, error: `revoke_http_${posted.res.status}`, httpStatus: posted.res.status };
+  }
+  return { ok: true };
 }
 
 export type YouTubeChannelProfile = {
@@ -379,45 +376,34 @@ export async function fetchYouTubeMyChannel(
   url.searchParams.set("part", "snippet,statistics,contentDetails");
   url.searchParams.set("mine", "true");
 
-  let res: Response;
-  try {
-    res = await fetch(url.toString(), {
-      method: "GET",
-      headers: { Authorization: `Bearer ${token}` },
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    });
-  } catch (e) {
-    const message = e instanceof Error ? e.message : "channels_list_failed";
-    return { ok: false, error: redactSecrets(message), httpStatus: 0 };
-  }
+  const fetched = await fetchAuthorizedJson(url.toString(), token, {
+    networkError: "channels_list_failed",
+    httpErrorPrefix: "channels",
+  });
+  if (!fetched.ok) return fetched;
 
-  let body: {
+  const body = (fetched.body && typeof fetched.body === "object" ? fetched.body : {}) as {
     items?: Array<Record<string, unknown>>;
     error?: { code?: number; message?: string; status?: string };
-  } = {};
-  try {
-    body = (await res.json()) as typeof body;
-  } catch {
-    return { ok: false, error: `channels_http_${res.status}`, httpStatus: res.status };
-  }
+  };
 
-  if (!res.ok) {
-    const msg = body.error?.message || `channels_http_${res.status}`;
+  if (fetched.status < 200 || fetched.status >= 300) {
+    const msg = body.error?.message || `channels_http_${fetched.status}`;
     const status = body.error?.status || "";
     return {
       ok: false,
       error: redactSecrets(msg),
-      errorCode: status || String(body.error?.code || res.status),
-      httpStatus: res.status,
-      rateLimited: res.status === 429,
-      requiresReauth: res.status === 401 || status === "UNAUTHENTICATED",
+      errorCode: status || String(body.error?.code || fetched.status),
+      httpStatus: fetched.status,
+      rateLimited: fetched.status === 429,
+      requiresReauth: fetched.status === 401 || status === "UNAUTHENTICATED",
     };
   }
 
   const item = Array.isArray(body.items) ? body.items[0] : null;
   const channel = mapYouTubeChannelItem(item);
   if (!channel) {
-    return { ok: false, error: "no_channel", httpStatus: res.status };
+    return { ok: false, error: "no_channel", httpStatus: fetched.status };
   }
   return { ok: true, channel };
 }
@@ -447,36 +433,25 @@ export async function fetchYouTubeUploadsPlaylistItems(
   url.searchParams.set("playlistId", playlistId);
   url.searchParams.set("maxResults", String(limit));
 
-  let res: Response;
-  try {
-    res = await fetch(url.toString(), {
-      method: "GET",
-      headers: { Authorization: `Bearer ${token}` },
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    });
-  } catch (e) {
-    const message = e instanceof Error ? e.message : "playlist_items_failed";
-    return { ok: false, error: redactSecrets(message), httpStatus: 0 };
-  }
+  const fetched = await fetchAuthorizedJson(url.toString(), token, {
+    networkError: "playlist_items_failed",
+    httpErrorPrefix: "playlist_items",
+  });
+  if (!fetched.ok) return fetched;
 
-  let body: {
+  const body = (fetched.body && typeof fetched.body === "object" ? fetched.body : {}) as {
     items?: Array<{ contentDetails?: { videoId?: string } }>;
     error?: { message?: string; status?: string; code?: number };
-  } = {};
-  try {
-    body = (await res.json()) as typeof body;
-  } catch {
-    return { ok: false, error: `playlist_items_http_${res.status}`, httpStatus: res.status };
-  }
+  };
 
-  if (!res.ok) {
+  if (fetched.status < 200 || fetched.status >= 300) {
     return {
       ok: false,
-      error: redactSecrets(body.error?.message || `playlist_items_http_${res.status}`),
-      errorCode: body.error?.status || String(body.error?.code || res.status),
-      httpStatus: res.status,
-      rateLimited: res.status === 429,
-      requiresReauth: res.status === 401,
+      error: redactSecrets(body.error?.message || `playlist_items_http_${fetched.status}`),
+      errorCode: body.error?.status || String(body.error?.code || fetched.status),
+      httpStatus: fetched.status,
+      rateLimited: fetched.status === 429,
+      requiresReauth: fetched.status === 401,
     };
   }
 
@@ -517,36 +492,25 @@ async function fetchYouTubeVideosStatsChunk(
   url.searchParams.set("part", "snippet,statistics");
   url.searchParams.set("id", chunk.join(","));
 
-  let res: Response;
-  try {
-    res = await fetch(url.toString(), {
-      method: "GET",
-      headers: { Authorization: `Bearer ${token}` },
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    });
-  } catch (e) {
-    const message = e instanceof Error ? e.message : "videos_list_failed";
-    return { ok: false, error: redactSecrets(message), httpStatus: 0 };
-  }
+  const fetched = await fetchAuthorizedJson(url.toString(), token, {
+    networkError: "videos_list_failed",
+    httpErrorPrefix: "videos",
+  });
+  if (!fetched.ok) return fetched;
 
-  let body: {
+  const body = (fetched.body && typeof fetched.body === "object" ? fetched.body : {}) as {
     items?: Array<Record<string, unknown>>;
     error?: { message?: string; status?: string; code?: number };
-  } = {};
-  try {
-    body = (await res.json()) as typeof body;
-  } catch {
-    return { ok: false, error: `videos_http_${res.status}`, httpStatus: res.status };
-  }
+  };
 
-  if (!res.ok) {
+  if (fetched.status < 200 || fetched.status >= 300) {
     return {
       ok: false,
-      error: redactSecrets(body.error?.message || `videos_http_${res.status}`),
-      errorCode: body.error?.status || String(body.error?.code || res.status),
-      httpStatus: res.status,
-      rateLimited: res.status === 429,
-      requiresReauth: res.status === 401,
+      error: redactSecrets(body.error?.message || `videos_http_${fetched.status}`),
+      errorCode: body.error?.status || String(body.error?.code || fetched.status),
+      httpStatus: fetched.status,
+      rateLimited: fetched.status === 429,
+      requiresReauth: fetched.status === 401,
     };
   }
 
@@ -627,40 +591,27 @@ async function fetchYouTubeAnalyticsReport(
   url.searchParams.set("startDate", opts.startDate);
   url.searchParams.set("endDate", opts.endDate);
 
-  let res: Response;
-  try {
-    res = await fetch(url.toString(), {
-      method: "GET",
-      headers: { Authorization: `Bearer ${token}` },
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    });
-  } catch (e) {
-    const message = e instanceof Error ? e.message : "analytics_failed";
-    return { ok: false, error: redactSecrets(message), httpStatus: 0 };
-  }
+  const fetched = await fetchAuthorizedJson(url.toString(), token, {
+    networkError: "analytics_failed",
+    httpErrorPrefix: "analytics",
+  });
+  if (!fetched.ok) return fetched;
 
-  let body: unknown = {};
-  try {
-    body = await res.json();
-  } catch {
-    return { ok: false, error: `analytics_http_${res.status}`, httpStatus: res.status };
-  }
-
-  if (!res.ok) {
-    const err = (body && typeof body === "object" ? body : {}) as {
+  if (fetched.status < 200 || fetched.status >= 300) {
+    const err = (fetched.body && typeof fetched.body === "object" ? fetched.body : {}) as {
       error?: { message?: string; status?: string; code?: number };
     };
     return {
       ok: false,
-      error: redactSecrets(err.error?.message || `analytics_http_${res.status}`),
-      errorCode: err.error?.status || String(err.error?.code || res.status),
-      httpStatus: res.status,
-      rateLimited: res.status === 429,
-      requiresReauth: res.status === 401,
+      error: redactSecrets(err.error?.message || `analytics_http_${fetched.status}`),
+      errorCode: err.error?.status || String(err.error?.code || fetched.status),
+      httpStatus: fetched.status,
+      rateLimited: fetched.status === 429,
+      requiresReauth: fetched.status === 401,
     };
   }
 
-  return { ok: true, rows: parseYouTubeAnalyticsRows(body) };
+  return { ok: true, rows: parseYouTubeAnalyticsRows(fetched.body) };
 }
 
 function analyticsDateRange(days = 90, nowMs = Date.now()): { startDate: string; endDate: string } {
@@ -705,47 +656,6 @@ export async function fetchYouTubeAudienceAnalytics(
   };
 }
 
-/** True when access token should be refreshed (missing expiry → refresh). Default skew 5 minutes. */
-export function accessTokenNeedsRefresh(
-  expiresAtIso: string | null | undefined,
-  nowMs = Date.now(),
-  skewSec = 300
-): boolean {
-  if (!expiresAtIso) return true;
-  const t = Date.parse(expiresAtIso);
-  if (!Number.isFinite(t)) return true;
-  return t <= nowMs + skewSec * 1000;
-}
-
-export function tokenExpiryIsoFromSeconds(expiresIn: number, nowMs = Date.now()): string {
-  return new Date(nowMs + expiresIn * 1000).toISOString();
-}
-
-export function parseGrantedScopes(scope: string | null | undefined): string[] {
-  if (!scope || typeof scope !== "string") return [];
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const part of scope.split(/[,\s]+/)) {
-    const s = part.trim();
-    if (!s || seen.has(s)) continue;
-    seen.add(s);
-    out.push(s);
-  }
-  return out;
-}
-
-export function mergeGrantedScopes(
-  previous: string[] | null | undefined,
-  incomingScope: string | null | undefined
-): string[] | null {
-  const incoming = parseGrantedScopes(incomingScope);
-  if (incoming.length > 0) return incoming;
-  if (Array.isArray(previous) && previous.length > 0) {
-    return previous.filter((s) => typeof s === "string" && s.trim().length > 0);
-  }
-  return null;
-}
-
 export function isCompleteYouTubeTokenSet(token: {
   accessToken?: string;
   refreshToken?: string;
@@ -757,18 +667,6 @@ export function isCompleteYouTubeTokenSet(token: {
     typeof token.expiresIn === "number" &&
     token.expiresIn > 0
   );
-}
-
-/** Redact secrets from any accidental log string. */
-export function redactSecrets(text: string): string {
-  return text
-    .replace(/access_token=[^&\s"']+/gi, "access_token=REDACTED")
-    .replace(/refresh_token=[^&\s"']+/gi, "refresh_token=REDACTED")
-    .replace(/client_secret=[^&\s"']+/gi, "client_secret=REDACTED")
-    .replace(/client_id=[^&\s"']+/gi, "client_id=REDACTED")
-    .replace(/\bcode=[^&\s"']+/gi, "code=REDACTED")
-    .replace(/ya29\.[A-Za-z0-9._-]+/g, "ya29.REDACTED")
-    .replace(/1\/\/[A-Za-z0-9_-]+/g, "1//REDACTED");
 }
 
 export function youtubeWatchUrl(videoId: string): string {
