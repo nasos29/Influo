@@ -2016,6 +2016,7 @@ export default function DashboardContent({ profile: initialProfile }: { profile:
     const [socialConnectError, setSocialConnectError] = useState<Extract<CreatorSocialReturn, { social: 'error' }> | null>(null);
     const socialReturnHandled = useRef(false);
     const [dashSocialStatus, setDashSocialStatus] = useState<CreatorSocialStatusMap>(emptyCreatorSocialStatusMap);
+    const [ytConnectEnabled, setYtConnectEnabled] = useState(false);
     const [connectReminderHidden, setConnectReminderHidden] = useState(true);
     const [availabilitySaving, setAvailabilitySaving] = useState(false);
     const [availabilityError, setAvailabilityError] = useState<string | null>(null);
@@ -2128,6 +2129,10 @@ export default function DashboardContent({ profile: initialProfile }: { profile:
         const key = connectReminderStorageKey(profile.id);
         setConnectReminderHidden(isConnectReminderDismissed(window.localStorage.getItem(key)));
     }, [profile?.id]);
+
+    useEffect(() => {
+        void fetchYouTubeConnectEligibility().then(setYtConnectEnabled);
+    }, []);
 
     useEffect(() => {
         let cancelled = false;
