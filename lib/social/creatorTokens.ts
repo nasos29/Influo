@@ -60,78 +60,50 @@ function expiresWithin(expiresAtIso: string | null | undefined, withinMs: number
   return t <= nowMs + withinMs;
 }
 
-async function getValidTikTokAccessToken(
-  row: CreatorConnectionTokenRow
+async function reauthFailure(
+  row: CreatorConnectionTokenRow,
+  platform: string,
+  reason: string
 ): Promise<CreatorAccessTokenResult> {
-  if (!row.encrypted_refresh_token) {
-    await markReauthRequired(row.id, "tiktok");
-    return { ok: false, needsReauth: true, reason: "missing_refresh_token" };
-  }
+  await markReauthRequired(row.id, platform);
+  return { ok: false, needsReauth: true, reason };
+}
 
-  let accessPlain: string;
+function decryptOrNull(encrypted: string, logLabel: string): string | null {
   try {
-    accessPlain = decryptSecret(row.encrypted_access_token);
+    return decryptSecret(encrypted);
   } catch (e) {
     const message = e instanceof Error ? e.message : "decrypt_failed";
-    console.error("[creator-tokens] tiktok decrypt access failed", redactTtSecrets(message));
-    await markReauthRequired(row.id, "tiktok");
-    return { ok: false, needsReauth: true, reason: "decrypt_failed" };
+    console.error(logLabel, redactTtSecrets(message));
+    return null;
   }
+}
 
-  if (!accessTokenNeedsRefresh(row.token_expires_at)) {
-    return {
-      ok: true,
-      accessToken: accessPlain,
-      tokenExpiresAt: row.token_expires_at ?? null,
-      refreshed: false,
-    };
+async function persistTikTokRotatedTokens(
+  row: CreatorConnectionTokenRow,
+  refreshed: {
+    accessToken: string;
+    refreshToken: string;
+    expiresIn: number;
+    refreshExpiresIn: number;
+    scope?: string | null;
   }
-
-  let refreshPlain: string;
-  try {
-    refreshPlain = decryptSecret(row.encrypted_refresh_token);
-  } catch (e) {
-    const message = e instanceof Error ? e.message : "decrypt_failed";
-    console.error("[creator-tokens] tiktok decrypt refresh failed", redactTtSecrets(message));
-    await markReauthRequired(row.id, "tiktok");
-    return { ok: false, needsReauth: true, reason: "decrypt_failed" };
-  }
-
-  const refreshed = await refreshTikTokAccessToken(refreshPlain);
-  if (!refreshed.ok) {
-    console.error("[creator-tokens] tiktok refresh failed", {
-      error: redactTtSecrets(refreshed.error),
-      code: refreshed.errorCode,
-    });
-    await markReauthRequired(row.id, "tiktok");
-    return {
-      ok: false,
-      needsReauth: true,
-      reason: refreshed.requiresReauth ? "reauth_required" : "refresh_failed",
-    };
-  }
-
-  if (!isCompleteTikTokTokenSet(refreshed.token)) {
-    await markReauthRequired(row.id, "tiktok");
-    return { ok: false, needsReauth: true, reason: "incomplete_refresh_token" };
-  }
-
+): Promise<CreatorAccessTokenResult> {
   let encAccess: string;
   let encRefresh: string;
   try {
-    encAccess = encryptSecret(refreshed.token.accessToken);
-    encRefresh = encryptSecret(refreshed.token.refreshToken);
+    encAccess = encryptSecret(refreshed.accessToken);
+    encRefresh = encryptSecret(refreshed.refreshToken);
   } catch (e) {
     const message = e instanceof Error ? e.message : "encrypt_failed";
     console.error("[creator-tokens] tiktok encrypt after refresh failed", redactTtSecrets(message));
-    await markReauthRequired(row.id, "tiktok");
-    return { ok: false, needsReauth: true, reason: "encrypt_failed_after_rotation" };
+    return reauthFailure(row, "tiktok", "encrypt_failed_after_rotation");
   }
 
-  const accessExpiresAt = tokenExpiryIsoFromSeconds(refreshed.token.expiresIn);
-  const refreshExpiresAt = tokenExpiryIsoFromSeconds(refreshed.token.refreshExpiresIn);
+  const accessExpiresAt = tokenExpiryIsoFromSeconds(refreshed.expiresIn);
+  const refreshExpiresAt = tokenExpiryIsoFromSeconds(refreshed.refreshExpiresIn);
   const previousScopes = Array.isArray(row.granted_scopes) ? row.granted_scopes : null;
-  const mergedScopes = mergeGrantedScopes(previousScopes, refreshed.token.scope);
+  const mergedScopes = mergeGrantedScopes(previousScopes, refreshed.scope);
 
   const updatePayload: Record<string, unknown> = {
     encrypted_access_token: encAccess,
@@ -152,16 +124,67 @@ async function getValidTikTokAccessToken(
 
   if (upErr) {
     console.error("[creator-tokens] CRITICAL: tiktok refresh rotated but persist failed", upErr.message);
-    await markReauthRequired(row.id, "tiktok");
-    return { ok: false, needsReauth: true, reason: "persist_failed_after_rotation" };
+    return reauthFailure(row, "tiktok", "persist_failed_after_rotation");
   }
 
   return {
     ok: true,
-    accessToken: refreshed.token.accessToken,
+    accessToken: refreshed.accessToken,
     tokenExpiresAt: accessExpiresAt,
     refreshed: true,
   };
+}
+
+async function getValidTikTokAccessToken(
+  row: CreatorConnectionTokenRow
+): Promise<CreatorAccessTokenResult> {
+  if (!row.encrypted_refresh_token) {
+    return reauthFailure(row, "tiktok", "missing_refresh_token");
+  }
+
+  const accessPlain = decryptOrNull(
+    row.encrypted_access_token,
+    "[creator-tokens] tiktok decrypt access failed"
+  );
+  if (accessPlain == null) {
+    return reauthFailure(row, "tiktok", "decrypt_failed");
+  }
+
+  if (!accessTokenNeedsRefresh(row.token_expires_at)) {
+    return {
+      ok: true,
+      accessToken: accessPlain,
+      tokenExpiresAt: row.token_expires_at ?? null,
+      refreshed: false,
+    };
+  }
+
+  const refreshPlain = decryptOrNull(
+    row.encrypted_refresh_token,
+    "[creator-tokens] tiktok decrypt refresh failed"
+  );
+  if (refreshPlain == null) {
+    return reauthFailure(row, "tiktok", "decrypt_failed");
+  }
+
+  const refreshed = await refreshTikTokAccessToken(refreshPlain);
+  if (!refreshed.ok) {
+    console.error("[creator-tokens] tiktok refresh failed", {
+      error: redactTtSecrets(refreshed.error),
+      code: refreshed.errorCode,
+    });
+    return reauthFailure(
+      row,
+      "tiktok",
+      refreshed.requiresReauth ? "reauth_required" : "refresh_failed"
+    );
+  }
+
+  if (!isCompleteTikTokTokenSet(refreshed.token)) {
+    return reauthFailure(row, "tiktok", "incomplete_refresh_token");
+  }
+
+  return persistTikTokRotatedTokens(row, refreshed.token);
 }
 
 async function getValidInstagramAccessToken(
@@ -173,13 +196,11 @@ async function getValidInstagramAccessToken(
   } catch (e) {
     const message = e instanceof Error ? e.message : "decrypt_failed";
     console.error("[creator-tokens] ig decrypt failed", redactIgSecrets(message));
-    await markReauthRequired(row.id, "instagram");
-    return { ok: false, needsReauth: true, reason: "decrypt_failed" };
+    return reauthFailure(row, "instagram", "decrypt_failed");
   }
 
   if (!accessPlain) {
-    await markReauthRequired(row.id, "instagram");
-    return { ok: false, needsReauth: true, reason: "missing_access_token" };
+    return reauthFailure(row, "instagram", "missing_access_token");
   }
 
   const expired =
@@ -191,8 +212,7 @@ async function getValidInstagramAccessToken(
     // Try one long-lived refresh even when already expired (Meta allows for long-lived).
     const exchanged = await exchangeForLongLivedToken(accessPlain);
     if (!exchanged?.accessToken) {
-      await markReauthRequired(row.id, "instagram");
-      return { ok: false, needsReauth: true, reason: "reauth_required" };
+      return reauthFailure(row, "instagram", "reauth_required");
     }
     return persistInstagramToken(row, exchanged.accessToken, exchanged.expiresIn, true);
   }
@@ -232,8 +252,7 @@ async function persistInstagramToken(
   } catch (e) {
     const message = e instanceof Error ? e.message : "encrypt_failed";
     console.error("[creator-tokens] ig encrypt failed", redactIgSecrets(message));
-    await markReauthRequired(row.id, "instagram");
-    return { ok: false, needsReauth: true, reason: "encrypt_failed" };
+    return reauthFailure(row, "instagram", "encrypt_failed");
   }
 
   const tokenExpiresAt =

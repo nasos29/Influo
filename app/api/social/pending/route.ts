@@ -2,8 +2,7 @@ import { NextResponse } from "next/server";
 import {
   buildPendingClearCookie,
   decryptPendingPayload,
-  PENDING_INSTAGRAM_COOKIE,
-  PENDING_TIKTOK_COOKIE,
+  PENDING_PLATFORM_COOKIES,
   publicPrefillFromPending,
   readCookieValue,
 } from "@/lib/social/creatorPending";
@@ -22,19 +21,12 @@ export async function GET(request: Request) {
     tiktok?: ReturnType<typeof publicPrefillFromPending>;
   } = {};
 
-  const igRaw = readCookieValue(cookieHeader, PENDING_INSTAGRAM_COOKIE);
-  if (igRaw) {
-    const payload = decryptPendingPayload(igRaw);
-    if (payload && payload.platform === "instagram") {
-      out.instagram = publicPrefillFromPending(payload);
-    }
-  }
-
-  const ttRaw = readCookieValue(cookieHeader, PENDING_TIKTOK_COOKIE);
-  if (ttRaw) {
-    const payload = decryptPendingPayload(ttRaw);
-    if (payload && payload.platform === "tiktok") {
-      out.tiktok = publicPrefillFromPending(payload);
+  for (const [platform, cookieName] of PENDING_PLATFORM_COOKIES) {
+    const raw = readCookieValue(cookieHeader, cookieName);
+    if (!raw) continue;
+    const payload = decryptPendingPayload(raw);
+    if (payload?.platform === platform) {
+      out[platform] = publicPrefillFromPending(payload);
     }
   }
 
@@ -43,7 +35,8 @@ export async function GET(request: Request) {
 
 export async function DELETE() {
   const res = NextResponse.json({ ok: true, cleared: true });
-  res.headers.append("Set-Cookie", buildPendingClearCookie(PENDING_INSTAGRAM_COOKIE));
-  res.headers.append("Set-Cookie", buildPendingClearCookie(PENDING_TIKTOK_COOKIE));
+  for (const [, cookieName] of PENDING_PLATFORM_COOKIES) {
+    res.headers.append("Set-Cookie", buildPendingClearCookie(cookieName));
+  }
   return res;
 }

@@ -4,9 +4,11 @@
  */
 
 import { NextResponse } from "next/server";
+import { supabaseService } from "@/lib/apiAuth";
 import {
   buildCreatorCallbackUrl,
   CREATOR_SIGNUP_PURPOSE,
+  isCreatorOAuthPurpose,
   resolveCreatorReturnTo,
   type CreatorSocialPlatform,
 } from "@/lib/social/creatorOAuth";
@@ -43,7 +45,12 @@ import {
   redactSecrets as redactTtSecrets,
   tokenExpiryIsoFromSeconds,
 } from "@/lib/social/tiktokUnified";
-import type { OAuthStatePayload } from "@/lib/social/tokenCrypto";
+import {
+  processLocalOAuthNonceStore,
+  type OAuthStatePayload,
+} from "@/lib/social/tokenCrypto";
+
+type UpsertCreatorArgs = Parameters<typeof upsertCreatorSocialConnection>[0];
 
 function redirectCreator(
   returnTo: string,
@@ -67,6 +74,184 @@ function redirectCreator(
 function creatorReturnToFromState(parsed: OAuthStatePayload): string {
   const mode = parsed.purpose === CREATOR_SIGNUP_PURPOSE ? "signup" : "connect";
   return resolveCreatorReturnTo(mode, parsed.returnTo);
+}
+
+function logPrefixFor(platform: CreatorSocialPlatform): string {
+  return platform === "instagram" ? "[ig-oauth]" : "[tt-oauth]";
+}
+
+/** Creator-purpose error/ok redirect used by shared IG/TT callback routes. */
+export function redirectCreatorByPurpose(
+  parsed: OAuthStatePayload | null,
+  platform: CreatorSocialPlatform,
+  params: { social?: string; adminOAuth?: string; reason: string },
+  redirectAdmin: (adminParams: Record<string, string>) => NextResponse,
+  adminOAuthKey: "ig_oauth" | "tt_oauth"
+): NextResponse {
+  if (parsed && isCreatorOAuthPurpose(parsed.purpose)) {
+    const mode = parsed.purpose === CREATOR_SIGNUP_PURPOSE ? "signup" : "connect";
+    const returnTo = resolveCreatorReturnTo(mode, parsed.returnTo);
+    return NextResponse.redirect(
+      buildCreatorCallbackUrl(returnTo, {
+        social: params.social === "ok" ? "ok" : "error",
+        platform,
+        reason: params.reason,
+      })
+    );
+  }
+  return redirectAdmin({
+    [adminOAuthKey]: params.adminOAuth || (params.social === "ok" ? "ok" : "error"),
+    reason: params.reason,
+  });
+}
+
+type CreatorNonceResult = "ok" | "replay" | "error" | "store_unavailable";
+
+/**
+ * Insert oauth nonce for creator flows.
+ * Instagram: DB failure + local ok → "error" (caller continues).
+ * TikTok: DB failure → "store_unavailable" (caller refuses).
+ */
+export async function consumeCreatorOAuthNonce(opts: {
+  parsed: OAuthStatePayload;
+  table: "instagram_oauth_used_nonces" | "tiktok_oauth_used_nonces";
+  onDbFailure: "continue" | "refuse";
+}): Promise<CreatorNonceResult> {
+  const { parsed, table, onDbFailure } = opts;
+  const row = nonceInsertRow(parsed);
+  const { error } = await supabaseService().from(table).insert(row);
+  if (!error) {
+    if (!processLocalOAuthNonceStore.tryConsume(parsed.nonce, parsed.exp)) return "replay";
+    return "ok";
+  }
+  if (error.code === "23505") return "replay";
+  if (!processLocalOAuthNonceStore.tryConsume(parsed.nonce, parsed.exp)) return "replay";
+  if (onDbFailure === "refuse") {
+    console.warn("[tt-oauth] nonce persist failed; refusing to continue without durable replay protection");
+    return "store_unavailable";
+  }
+  console.warn("[ig-oauth] nonce persist failed; used process-local store");
+  return "error";
+}
+
+async function redirectIfAlreadyLinked(opts: {
+  returnTo: string;
+  platform: CreatorSocialPlatform;
+  influencerId: string | null;
+  igUserId?: string | null;
+  platformUserId?: string | null;
+}): Promise<NextResponse | null> {
+  const linked = await checkAlreadyLinked({
+    platform: opts.platform,
+    igUserId: opts.igUserId,
+    platformUserId: opts.platformUserId,
+    selfInfluencerId: opts.influencerId,
+  });
+  if (!linked) return null;
+  return redirectCreator(opts.returnTo, opts.platform, "error", "already_linked");
+}
+
+function redirectSignupPendingCookie(opts: {
+  returnTo: string;
+  platform: CreatorSocialPlatform;
+  payload: PendingSocialSecretPayload;
+}): NextResponse {
+  const { returnTo, platform, payload } = opts;
+  const encoded = encodePendingCookieValue(payload);
+  if (!encoded.ok) {
+    console.error(`${logPrefixFor(platform)} creator pending cookie failed`, encoded.reason);
+    return redirectCreator(returnTo, platform, "error", "failed");
+  }
+  const setCookie = buildPendingSetCookie({
+    name: pendingCookieName(platform),
+    value: encoded.value,
+    maxAge: PENDING_COOKIE_MAX_AGE_SEC,
+  });
+  return redirectCreator(returnTo, platform, "ok", undefined, [setCookie]);
+}
+
+async function persistConnectAndRedirect(opts: {
+  returnTo: string;
+  platform: CreatorSocialPlatform;
+  influencerId: string | null;
+  upsert: UpsertCreatorArgs;
+}): Promise<NextResponse> {
+  const { returnTo, platform, influencerId, upsert } = opts;
+  if (!influencerId) {
+    return redirectCreator(returnTo, platform, "error", "failed");
+  }
+
+  const up = await upsertCreatorSocialConnection(upsert);
+  if (!up.ok) {
+    console.error(`${logPrefixFor(platform)} creator persist failed`, up.error);
+    return redirectCreator(returnTo, platform, "error", "failed");
+  }
+
+  const accounts = await applyOauthConnectedToInfluencerAccounts({
+    influencerId,
+    platform,
+    username: upsert.username,
+  });
+  if (!accounts.ok) {
+    console.error(`${logPrefixFor(platform)} creator accounts patch failed`, accounts.error);
+    // Connection saved; still treat as ok for OAuth — UI can reconcile later.
+  }
+
+  return redirectCreator(returnTo, platform, "ok");
+}
+
+type IgProfileResult = Awaited<ReturnType<typeof fetchIgProfile>>;
+
+function profileStringField(profile: IgProfileResult, key: string): string | null {
+  if (!profile.ok) return null;
+  const v = profile.profile[key];
+  return typeof v === "string" ? v : null;
+}
+
+function profileNumberField(profile: IgProfileResult, key: string): number | null {
+  if (!profile.ok) return null;
+  const v = profile.profile[key];
+  return typeof v === "number" ? v : null;
+}
+
+async function buildInstagramPrefill(opts: {
+  igUserId: string;
+  accessToken: string;
+  fallbackUsername: string | undefined;
+}): Promise<
+  | { ok: true; username: string; prefill: CreatorSocialPrefill; businessClientId: string | null }
+  | { ok: false; reason: "failed" }
+> {
+  const { igUserId, accessToken, fallbackUsername } = opts;
+  const business = await fetchClientBusinessId(accessToken);
+  const profile = await fetchIgProfile(igUserId, accessToken);
+  const username = profileStringField(profile, "username") || fallbackUsername || "";
+  if (!username) return { ok: false, reason: "failed" };
+
+  const [ageDemo, genderDemo] = await Promise.all([
+    fetchFollowerDemographics(igUserId, accessToken, "age"),
+    fetchFollowerDemographics(igUserId, accessToken, "gender"),
+  ]);
+  const audience =
+    ageDemo.ok && genderDemo.ok
+      ? summarizeFollowerDemographics(ageDemo.data, genderDemo.data)
+      : null;
+
+  return {
+    ok: true,
+    username,
+    businessClientId: business.ok ? business.clientBusinessId : null,
+    prefill: {
+      platform: "instagram",
+      username,
+      displayName: profileStringField(profile, "name"),
+      bio: profileStringField(profile, "biography"),
+      avatarUrl: profileStringField(profile, "profile_picture_url"),
+      followers: profileNumberField(profile, "followers_count"),
+      postsCount: profileNumberField(profile, "media_count"),
+      audience,
+    },
+  };
 }
 
 export async function handleCreatorInstagramCallback(opts: {
@@ -99,120 +284,80 @@ export async function handleCreatorInstagramCallback(opts: {
     const primary = assigned.accounts[0]!;
     const igUserId = primary.id;
 
-    const linked = await checkAlreadyLinked({
+    const already = await redirectIfAlreadyLinked({
+      returnTo,
       platform,
+      influencerId,
       igUserId,
-      selfInfluencerId: influencerId,
     });
-    if (linked) {
-      return redirectCreator(returnTo, platform, "error", "already_linked");
-    }
+    if (already) return already;
 
-    const business = await fetchClientBusinessId(token.accessToken);
-    const profile = await fetchIgProfile(igUserId, token.accessToken);
-    const username =
-      (profile.ok && typeof profile.profile.username === "string" && profile.profile.username) ||
-      primary.username ||
-      "";
-    if (!username) {
+    const built = await buildInstagramPrefill({
+      igUserId,
+      accessToken: token.accessToken,
+      fallbackUsername: primary.username,
+    });
+    if (!built.ok) {
       return redirectCreator(returnTo, platform, "error", "failed");
     }
 
-    const [ageDemo, genderDemo] = await Promise.all([
-      fetchFollowerDemographics(igUserId, token.accessToken, "age"),
-      fetchFollowerDemographics(igUserId, token.accessToken, "gender"),
-    ]);
-    const audience =
-      ageDemo.ok && genderDemo.ok
-        ? summarizeFollowerDemographics(ageDemo.data, genderDemo.data)
-        : null;
-
-    const prefill: CreatorSocialPrefill = {
-      platform,
-      username,
-      displayName:
-        profile.ok && typeof profile.profile.name === "string" ? profile.profile.name : null,
-      bio:
-        profile.ok && typeof profile.profile.biography === "string"
-          ? profile.profile.biography
-          : null,
-      avatarUrl:
-        profile.ok && typeof profile.profile.profile_picture_url === "string"
-          ? profile.profile.profile_picture_url
-          : null,
-      followers:
-        profile.ok && typeof profile.profile.followers_count === "number"
-          ? profile.profile.followers_count
-          : null,
-      postsCount:
-        profile.ok && typeof profile.profile.media_count === "number"
-          ? profile.profile.media_count
-          : null,
-      audience,
-    };
-
     if (isSignup) {
-      const payload: PendingSocialSecretPayload = {
-        v: 1,
+      return redirectSignupPendingCookie({
+        returnTo,
+        platform,
+        payload: {
+          v: 1,
+          platform,
+          accessToken: token.accessToken,
+          tokenExpiresAt,
+          igUserId,
+          clientBusinessId: built.businessClientId,
+          configId: metaIgConfigId(),
+          graphVersion: META_GRAPH_VERSION,
+          prefill: built.prefill,
+          createdAt: new Date().toISOString(),
+        },
+      });
+    }
+
+    return persistConnectAndRedirect({
+      returnTo,
+      platform,
+      influencerId,
+      upsert: {
+        influencerId: influencerId!,
         platform,
         accessToken: token.accessToken,
         tokenExpiresAt,
+        username: built.username,
         igUserId,
-        clientBusinessId: business.ok ? business.clientBusinessId : null,
+        clientBusinessId: built.businessClientId,
         configId: metaIgConfigId(),
         graphVersion: META_GRAPH_VERSION,
-        prefill,
-        createdAt: new Date().toISOString(),
-      };
-      const encoded = encodePendingCookieValue(payload);
-      if (!encoded.ok) {
-        console.error("[ig-oauth] creator pending cookie failed", encoded.reason);
-        return redirectCreator(returnTo, platform, "error", "failed");
-      }
-      const setCookie = buildPendingSetCookie({
-        name: pendingCookieName(platform),
-        value: encoded.value,
-        maxAge: PENDING_COOKIE_MAX_AGE_SEC,
-      });
-      return redirectCreator(returnTo, platform, "ok", undefined, [setCookie]);
-    }
-
-    if (!influencerId) {
-      return redirectCreator(returnTo, platform, "error", "failed");
-    }
-
-    const up = await upsertCreatorSocialConnection({
-      influencerId,
-      platform,
-      accessToken: token.accessToken,
-      tokenExpiresAt,
-      username,
-      igUserId,
-      clientBusinessId: business.ok ? business.clientBusinessId : null,
-      configId: metaIgConfigId(),
-      graphVersion: META_GRAPH_VERSION,
+      },
     });
-    if (!up.ok) {
-      console.error("[ig-oauth] creator persist failed", up.error);
-      return redirectCreator(returnTo, platform, "error", "failed");
-    }
-
-    const accounts = await applyOauthConnectedToInfluencerAccounts({
-      influencerId,
-      platform,
-      username,
-    });
-    if (!accounts.ok) {
-      console.error("[ig-oauth] creator accounts patch failed", accounts.error);
-      // Connection saved; still treat as ok for OAuth — UI can reconcile later.
-    }
-
-    return redirectCreator(returnTo, platform, "ok");
   } catch (e) {
     const message = e instanceof Error ? e.message : "callback_failed";
     console.error("[ig-oauth] creator callback error", redactIgSecrets(message));
     return redirectCreator(returnTo, platform, "error", "failed");
   }
+}
+
+function buildTikTokPrefill(opts: {
+  profile: Awaited<ReturnType<typeof fetchTikTokUserInfo>>;
+  username: string;
+}): CreatorSocialPrefill {
+  const { profile, username } = opts;
+  return {
+    platform: "tiktok",
+    username,
+    displayName: profile.ok ? profile.user.display_name ?? null : null,
+    bio: profile.ok ? profile.user.bio_description ?? null : null,
+    avatarUrl: profile.ok ? profile.user.avatar_url ?? null : null,
+    followers: profile.ok ? profile.user.follower_count ?? null : null,
+    postsCount: profile.ok ? profile.user.video_count ?? null : null,
+    likesCount: profile.ok ? profile.user.likes_count ?? null : null,
+  };
 }
 
 export async function handleCreatorTikTokCallback(opts: {
@@ -240,14 +385,13 @@ export async function handleCreatorTikTokCallback(opts: {
       return redirectCreator(returnTo, platform, "error", "failed");
     }
 
-    const linked = await checkAlreadyLinked({
+    const already = await redirectIfAlreadyLinked({
+      returnTo,
       platform,
+      influencerId,
       platformUserId: token.openId,
-      selfInfluencerId: influencerId,
     });
-    if (linked) {
-      return redirectCreator(returnTo, platform, "error", "already_linked");
-    }
+    if (already) return already;
 
     const profile = await fetchTikTokUserInfo(token.accessToken);
     const username =
@@ -261,76 +405,46 @@ export async function handleCreatorTikTokCallback(opts: {
     const grantedScopes = parseGrantedScopes(token.scope);
     const accessExpiresAt = tokenExpiryIsoFromSeconds(token.expiresIn);
     const refreshExpiresAt = tokenExpiryIsoFromSeconds(token.refreshExpiresIn);
-
-    const prefill: CreatorSocialPrefill = {
-      platform,
-      username,
-      displayName: profile.ok ? profile.user.display_name ?? null : null,
-      bio: profile.ok ? profile.user.bio_description ?? null : null,
-      avatarUrl: profile.ok ? profile.user.avatar_url ?? null : null,
-      followers: profile.ok ? profile.user.follower_count ?? null : null,
-      postsCount: profile.ok ? profile.user.video_count ?? null : null,
-      likesCount: profile.ok ? profile.user.likes_count ?? null : null,
-    };
+    const scopesOrNull = grantedScopes.length ? grantedScopes : null;
+    const prefill = buildTikTokPrefill({ profile, username });
 
     if (isSignup) {
-      const payload: PendingSocialSecretPayload = {
-        v: 1,
+      return redirectSignupPendingCookie({
+        returnTo,
+        platform,
+        payload: {
+          v: 1,
+          platform,
+          accessToken: token.accessToken,
+          refreshToken: token.refreshToken,
+          tokenExpiresAt: accessExpiresAt,
+          refreshTokenExpiresAt: refreshExpiresAt,
+          grantedScopes: scopesOrNull,
+          platformUserId: token.openId,
+          graphVersion: "v2",
+          prefill,
+          createdAt: new Date().toISOString(),
+        },
+      });
+    }
+
+    return persistConnectAndRedirect({
+      returnTo,
+      platform,
+      influencerId,
+      upsert: {
+        influencerId: influencerId!,
         platform,
         accessToken: token.accessToken,
         refreshToken: token.refreshToken,
         tokenExpiresAt: accessExpiresAt,
         refreshTokenExpiresAt: refreshExpiresAt,
-        grantedScopes: grantedScopes.length ? grantedScopes : null,
+        grantedScopes: scopesOrNull,
+        username,
         platformUserId: token.openId,
         graphVersion: "v2",
-        prefill,
-        createdAt: new Date().toISOString(),
-      };
-      const encoded = encodePendingCookieValue(payload);
-      if (!encoded.ok) {
-        console.error("[tt-oauth] creator pending cookie failed", encoded.reason);
-        return redirectCreator(returnTo, platform, "error", "failed");
-      }
-      const setCookie = buildPendingSetCookie({
-        name: pendingCookieName(platform),
-        value: encoded.value,
-        maxAge: PENDING_COOKIE_MAX_AGE_SEC,
-      });
-      return redirectCreator(returnTo, platform, "ok", undefined, [setCookie]);
-    }
-
-    if (!influencerId) {
-      return redirectCreator(returnTo, platform, "error", "failed");
-    }
-
-    const up = await upsertCreatorSocialConnection({
-      influencerId,
-      platform,
-      accessToken: token.accessToken,
-      refreshToken: token.refreshToken,
-      tokenExpiresAt: accessExpiresAt,
-      refreshTokenExpiresAt: refreshExpiresAt,
-      grantedScopes: grantedScopes.length ? grantedScopes : null,
-      username,
-      platformUserId: token.openId,
-      graphVersion: "v2",
+      },
     });
-    if (!up.ok) {
-      console.error("[tt-oauth] creator persist failed", up.error);
-      return redirectCreator(returnTo, platform, "error", "failed");
-    }
-
-    const accounts = await applyOauthConnectedToInfluencerAccounts({
-      influencerId,
-      platform,
-      username,
-    });
-    if (!accounts.ok) {
-      console.error("[tt-oauth] creator accounts patch failed", accounts.error);
-    }
-
-    return redirectCreator(returnTo, platform, "ok");
   } catch (e) {
     const message = e instanceof Error ? e.message : "callback_failed";
     console.error("[tt-oauth] creator callback error", redactTtSecrets(message));

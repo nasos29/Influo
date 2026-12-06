@@ -1,14 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isAdminUser, supabaseService } from "@/lib/apiAuth";
 import {
+  consumeCreatorOAuthNonce,
   handleCreatorInstagramCallback,
-  nonceInsertRow,
+  redirectCreatorByPurpose,
 } from "@/lib/social/creatorCallback";
-import {
-  buildCreatorCallbackUrl,
-  isCreatorOAuthPurpose,
-  resolveCreatorReturnTo,
-} from "@/lib/social/creatorOAuth";
+import { isCreatorOAuthPurpose, siteOrigin } from "@/lib/social/creatorOAuth";
 import {
   ADMIN_IG_RETURN_PATH,
   evaluateAdminIgCallbackOwnership,
@@ -34,10 +31,6 @@ import {
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-function siteOrigin(): string {
-  return (process.env.NEXT_PUBLIC_SITE_URL || "https://www.influo.gr").replace(/\/$/, "");
-}
-
 function redirectAdmin(params: Record<string, string>) {
   const url = new URL(ADMIN_IG_RETURN_PATH, siteOrigin());
   for (const [k, v] of Object.entries(params)) {
@@ -50,34 +43,13 @@ function redirectByPurpose(
   parsed: OAuthStatePayload | null,
   params: { social?: string; ig_oauth?: string; reason: string }
 ) {
-  if (parsed && isCreatorOAuthPurpose(parsed.purpose)) {
-    const mode = parsed.purpose === "creator_signup" ? "signup" : "connect";
-    const returnTo = resolveCreatorReturnTo(mode, parsed.returnTo);
-    return NextResponse.redirect(
-      buildCreatorCallbackUrl(returnTo, {
-        social: params.social === "ok" ? "ok" : "error",
-        platform: "instagram",
-        reason: params.reason,
-      })
-    );
-  }
-  return redirectAdmin({
-    ig_oauth: params.ig_oauth || (params.social === "ok" ? "ok" : "error"),
-    reason: params.reason,
-  });
-}
-
-async function consumeCreatorIgNonce(parsed: OAuthStatePayload): Promise<"ok" | "replay" | "error"> {
-  const row = nonceInsertRow(parsed);
-  const { error } = await supabaseService().from("instagram_oauth_used_nonces").insert(row);
-  if (!error) {
-    if (!processLocalOAuthNonceStore.tryConsume(parsed.nonce, parsed.exp)) return "replay";
-    return "ok";
-  }
-  if (error.code === "23505") return "replay";
-  if (!processLocalOAuthNonceStore.tryConsume(parsed.nonce, parsed.exp)) return "replay";
-  console.warn("[ig-oauth] nonce persist failed; used process-local store");
-  return "error";
+  return redirectCreatorByPurpose(
+    parsed,
+    "instagram",
+    { social: params.social, adminOAuth: params.ig_oauth, reason: params.reason },
+    redirectAdmin,
+    "ig_oauth"
+  );
 }
 
 /**
@@ -120,7 +92,11 @@ export async function GET(request: NextRequest) {
 
   // --- Creator purposes ---
   if (isCreatorOAuthPurpose(parsed.purpose)) {
-    const nonceResult = await consumeCreatorIgNonce(parsed);
+    const nonceResult = await consumeCreatorOAuthNonce({
+      parsed,
+      table: "instagram_oauth_used_nonces",
+      onDbFailure: "continue",
+    });
     if (nonceResult === "replay") {
       return redirectByPurpose(parsed, { social: "error", reason: "failed" });
     }

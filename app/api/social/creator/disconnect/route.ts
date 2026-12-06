@@ -11,6 +11,48 @@ import { redactSecrets, revokeTikTokAccessToken } from "@/lib/social/tiktokUnifi
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+type DisconnectRow = {
+  id: string;
+  platform: string;
+  encrypted_access_token: string | null;
+  is_active: boolean | null;
+};
+
+async function parsePlatformBody(request: Request): Promise<CreatorSocialPlatform | null> {
+  let body: { platform?: string } = {};
+  try {
+    body = (await request.json()) as typeof body;
+  } catch {
+    body = {};
+  }
+  const platformRaw = String(body.platform || "").trim().toLowerCase();
+  if (platformRaw !== "instagram" && platformRaw !== "tiktok") return null;
+  return platformRaw;
+}
+
+async function tryRevokeTikTok(encryptedAccessToken: string | null | undefined): Promise<{
+  revokeAttempted: boolean;
+  revokeOk: boolean | null;
+}> {
+  if (!encryptedAccessToken) {
+    return { revokeAttempted: false, revokeOk: null };
+  }
+  try {
+    const access = decryptSecret(encryptedAccessToken);
+    const revoked = await revokeTikTokAccessToken(access);
+    if (!revoked.ok) {
+      console.warn("[creator-oauth] tiktok revoke failed (continuing)", {
+        error: redactSecrets(revoked.error),
+      });
+    }
+    return { revokeAttempted: true, revokeOk: revoked.ok };
+  } catch (e) {
+    const message = e instanceof Error ? e.message : "revoke_failed";
+    console.warn("[creator-oauth] tiktok revoke skipped", redactSecrets(message));
+    return { revokeAttempted: true, revokeOk: false };
+  }
+}
+
 /**
  * POST { platform: "instagram" | "tiktok" }
  * Deactivates the connection (keeps row), best-effort TikTok revoke, clears oauth_connected.
@@ -21,17 +63,10 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  let body: { platform?: string } = {};
-  try {
-    body = (await request.json()) as typeof body;
-  } catch {
-    body = {};
-  }
-  const platformRaw = String(body.platform || "").trim().toLowerCase();
-  if (platformRaw !== "instagram" && platformRaw !== "tiktok") {
+  const platform = await parsePlatformBody(request);
+  if (!platform) {
     return NextResponse.json({ error: "invalid_platform" }, { status: 400 });
   }
-  const platform = platformRaw as CreatorSocialPlatform;
 
   const { data: inf } = await supabaseService()
     .from("influencers")
@@ -63,30 +98,18 @@ export async function POST(request: Request) {
     });
   }
 
+  const typedRow = row as DisconnectRow;
   let revokeAttempted = false;
   let revokeOk: boolean | null = null;
-  if (platform === "tiktok" && row.encrypted_access_token) {
-    try {
-      const access = decryptSecret(row.encrypted_access_token);
-      revokeAttempted = true;
-      const revoked = await revokeTikTokAccessToken(access);
-      revokeOk = revoked.ok;
-      if (!revoked.ok) {
-        console.warn("[creator-oauth] tiktok revoke failed (continuing)", {
-          error: redactSecrets(revoked.error),
-        });
-      }
-    } catch (e) {
-      revokeAttempted = true;
-      revokeOk = false;
-      const message = e instanceof Error ? e.message : "revoke_failed";
-      console.warn("[creator-oauth] tiktok revoke skipped", redactSecrets(message));
-    }
+  if (platform === "tiktok") {
+    const revoke = await tryRevokeTikTok(typedRow.encrypted_access_token);
+    revokeAttempted = revoke.revokeAttempted;
+    revokeOk = revoke.revokeOk;
   }
 
-  if (row.is_active !== false) {
+  if (typedRow.is_active !== false) {
     const deactivated = await deactivateCreatorConnection({
-      connectionId: row.id,
+      connectionId: typedRow.id,
       platform,
     });
     if (!deactivated.ok) {

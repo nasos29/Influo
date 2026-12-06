@@ -1,14 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isAdminUser, supabaseService } from "@/lib/apiAuth";
 import {
+  consumeCreatorOAuthNonce,
   handleCreatorTikTokCallback,
-  nonceInsertRow,
+  redirectCreatorByPurpose,
 } from "@/lib/social/creatorCallback";
-import {
-  buildCreatorCallbackUrl,
-  isCreatorOAuthPurpose,
-  resolveCreatorReturnTo,
-} from "@/lib/social/creatorOAuth";
+import { isCreatorOAuthPurpose, siteOrigin } from "@/lib/social/creatorOAuth";
 import {
   ADMIN_TT_OAUTH_PURPOSE,
   ADMIN_TT_RETURN_PATH,
@@ -37,10 +34,6 @@ import {
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-function siteOrigin(): string {
-  return (process.env.NEXT_PUBLIC_SITE_URL || "https://www.influo.gr").replace(/\/$/, "");
-}
-
 function redirectAdmin(params: Record<string, string>) {
   const url = new URL(ADMIN_TT_RETURN_PATH, siteOrigin());
   for (const [k, v] of Object.entries(params)) {
@@ -53,36 +46,13 @@ function redirectByPurpose(
   parsed: OAuthStatePayload | null,
   params: { social?: string; tt_oauth?: string; reason: string }
 ) {
-  if (parsed && isCreatorOAuthPurpose(parsed.purpose)) {
-    const mode = parsed.purpose === "creator_signup" ? "signup" : "connect";
-    const returnTo = resolveCreatorReturnTo(mode, parsed.returnTo);
-    return NextResponse.redirect(
-      buildCreatorCallbackUrl(returnTo, {
-        social: params.social === "ok" ? "ok" : "error",
-        platform: "tiktok",
-        reason: params.reason,
-      })
-    );
-  }
-  return redirectAdmin({
-    tt_oauth: params.tt_oauth || (params.social === "ok" ? "ok" : "error"),
-    reason: params.reason,
-  });
-}
-
-async function consumeCreatorTtNonce(parsed: OAuthStatePayload): Promise<"ok" | "replay" | "store_unavailable"> {
-  const row = nonceInsertRow(parsed);
-  const { error } = await supabaseService().from("tiktok_oauth_used_nonces").insert(row);
-  if (!error) {
-    if (!processLocalOAuthNonceStore.tryConsume(parsed.nonce, parsed.exp)) return "replay";
-    return "ok";
-  }
-  if (error.code === "23505") return "replay";
-  // Fail closed for TikTok (same as admin path) when durable store unavailable.
-  const localOk = processLocalOAuthNonceStore.tryConsume(parsed.nonce, parsed.exp);
-  if (!localOk) return "replay";
-  console.warn("[tt-oauth] nonce persist failed; refusing to continue without durable replay protection");
-  return "store_unavailable";
+  return redirectCreatorByPurpose(
+    parsed,
+    "tiktok",
+    { social: params.social, adminOAuth: params.tt_oauth, reason: params.reason },
+    redirectAdmin,
+    "tt_oauth"
+  );
 }
 
 /**
@@ -125,11 +95,12 @@ export async function GET(request: NextRequest) {
 
   // --- Creator purposes ---
   if (isCreatorOAuthPurpose(parsed.purpose)) {
-    const nonceResult = await consumeCreatorTtNonce(parsed);
-    if (nonceResult === "replay") {
-      return redirectByPurpose(parsed, { social: "error", reason: "failed" });
-    }
-    if (nonceResult === "store_unavailable") {
+    const nonceResult = await consumeCreatorOAuthNonce({
+      parsed,
+      table: "tiktok_oauth_used_nonces",
+      onDbFailure: "refuse",
+    });
+    if (nonceResult === "replay" || nonceResult === "store_unavailable") {
       return redirectByPurpose(parsed, { social: "error", reason: "failed" });
     }
     return handleCreatorTikTokCallback({ code, parsed });

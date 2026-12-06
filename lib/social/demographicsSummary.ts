@@ -30,23 +30,28 @@ function asNumber(v: unknown): number | null {
   return null;
 }
 
+/** Stringify only scalar dimension values — never `[object Object]`. */
+function asScalarString(v: unknown): string | null {
+  if (typeof v === "string") return v;
+  if (typeof v === "number" || typeof v === "boolean" || typeof v === "bigint") {
+    return String(v);
+  }
+  return null;
+}
+
 /** Extract results[] from Meta insights payload (data[] wrapper or bare total_value). */
 export function extractDemographicsResults(raw: unknown): DemoResult[] {
-  if (!raw) return [];
+  if (!raw || typeof raw !== "object") return [];
   const root = raw as {
     data?: Array<{ total_value?: { breakdowns?: BreakdownBlock[] } }>;
     total_value?: { breakdowns?: BreakdownBlock[] };
     breakdowns?: BreakdownBlock[];
   };
 
-  let breakdowns: BreakdownBlock[] | undefined;
-  if (Array.isArray(root.data) && root.data[0]?.total_value?.breakdowns) {
-    breakdowns = root.data[0].total_value.breakdowns;
-  } else if (root.total_value?.breakdowns) {
-    breakdowns = root.total_value.breakdowns;
-  } else if (Array.isArray(root.breakdowns)) {
-    breakdowns = root.breakdowns;
-  }
+  const breakdowns =
+    root.data?.[0]?.total_value?.breakdowns ??
+    root.total_value?.breakdowns ??
+    (Array.isArray(root.breakdowns) ? root.breakdowns : undefined);
 
   if (!Array.isArray(breakdowns)) return [];
   const out: DemoResult[] = [];
@@ -68,29 +73,46 @@ function normalizeGenderKey(raw: string): "male" | "female" | "other" | null {
   return "other";
 }
 
-function pickBreakdownValue(values: unknown[], keys: string[] | null, want: "age" | "gender"): string | null {
-  if (!Array.isArray(values) || values.length === 0) return null;
-  if (keys && keys.length === values.length) {
-    // Prefer explicit dimension key match; skip "timeframe".
-    for (let i = 0; i < keys.length; i++) {
-      const key = String(keys[i] || "").toLowerCase();
-      if (key === "timeframe") continue;
-      if (want === "age" && (key === "age" || key.includes("age"))) {
-        return String(values[i] ?? "");
-      }
-      if (want === "gender" && (key === "gender" || key.includes("gender"))) {
-        return String(values[i] ?? "");
-      }
+function pickByDimensionKeys(
+  values: unknown[],
+  keys: string[],
+  want: "age" | "gender"
+): string | null {
+  if (keys.length !== values.length) return null;
+  for (let i = 0; i < keys.length; i++) {
+    const key = asScalarString(keys[i])?.toLowerCase() ?? "";
+    if (!key || key === "timeframe") continue;
+    if (want === "age" && (key === "age" || key.includes("age"))) {
+      return asScalarString(values[i]) ?? "";
+    }
+    if (want === "gender" && (key === "gender" || key.includes("gender"))) {
+      return asScalarString(values[i]) ?? "";
     }
   }
-  // Heuristic: age looks like 18-24 / 45+; gender is M/F/U or male/female.
+  return null;
+}
+
+function pickByHeuristic(values: unknown[], want: "age" | "gender"): string | null {
   for (const v of values) {
-    const s = String(v ?? "").trim();
+    const s = asScalarString(v)?.trim() ?? "";
     if (!s || s.toLowerCase() === "this_month" || s.startsWith("last_")) continue;
     if (want === "age" && (isValidAgeRange(s) || /^\d{1,2}(-\d{1,2}|\+)$/.test(s))) return s;
     if (want === "gender" && /^(m|f|u|male|female|men|women|man|woman)$/i.test(s)) return s;
   }
   return null;
+}
+
+function pickBreakdownValue(
+  values: unknown[],
+  keys: string[] | null,
+  want: "age" | "gender"
+): string | null {
+  if (!Array.isArray(values) || values.length === 0) return null;
+  if (keys) {
+    const byKey = pickByDimensionKeys(values, keys, want);
+    if (byKey != null) return byKey;
+  }
+  return pickByHeuristic(values, want);
 }
 
 function breakdownKeysFromRaw(raw: unknown): string[] | null {
@@ -101,12 +123,14 @@ function breakdownKeysFromRaw(raw: unknown): string[] | null {
     breakdowns?: BreakdownBlock[];
   };
   const blocks =
-    root.data?.[0]?.total_value?.breakdowns ||
-    root.total_value?.breakdowns ||
+    root.data?.[0]?.total_value?.breakdowns ??
+    root.total_value?.breakdowns ??
     root.breakdowns;
   const keys = Array.isArray(blocks) ? blocks[0]?.dimension_keys : null;
   if (!Array.isArray(keys)) return null;
-  return keys.map((k) => String(k));
+  return keys
+    .map((k) => asScalarString(k))
+    .filter((k): k is string => k != null);
 }
 
 /**

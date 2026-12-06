@@ -8,8 +8,7 @@ import {
 import {
   buildPendingClearCookie,
   decryptPendingPayload,
-  PENDING_INSTAGRAM_COOKIE,
-  PENDING_TIKTOK_COOKIE,
+  PENDING_PLATFORM_COOKIES,
   publicPrefillFromPending,
   readCookieValue,
   type CreatorSocialPrefill,
@@ -105,10 +104,7 @@ export async function POST(request: Request) {
   const failed: ClaimFailure[] = [];
   const clearCookies: string[] = [];
 
-  for (const [platform, cookieName] of [
-    ["instagram", PENDING_INSTAGRAM_COOKIE],
-    ["tiktok", PENDING_TIKTOK_COOKIE],
-  ] as const) {
+  for (const [platform, cookieName] of PENDING_PLATFORM_COOKIES) {
     const raw = readCookieValue(cookieHeader, cookieName);
     if (!raw) continue;
     const payload = decryptPendingPayload(raw);

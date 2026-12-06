@@ -14,6 +14,12 @@ export const PENDING_COOKIE_SOFT_MAX_BYTES = 3800;
 export const PENDING_INSTAGRAM_COOKIE = "influo_social_pending_instagram";
 export const PENDING_TIKTOK_COOKIE = "influo_social_pending_tiktok";
 
+/** Ordered platform → cookie name pairs for pending signup flows. */
+export const PENDING_PLATFORM_COOKIES = [
+  ["instagram", PENDING_INSTAGRAM_COOKIE],
+  ["tiktok", PENDING_TIKTOK_COOKIE],
+] as const satisfies ReadonlyArray<readonly [CreatorSocialPlatform, string]>;
+
 export type CreatorSocialPrefill = {
   platform: CreatorSocialPlatform;
   username: string;
