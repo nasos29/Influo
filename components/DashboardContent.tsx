@@ -95,6 +95,14 @@ import {
     shouldOpenCreatorPlatformsEdit,
     type CreatorSocialReturn,
 } from '@/lib/social/creatorConnectUi';
+import {
+    connectReminderCta,
+    connectReminderDismissLabel,
+    connectReminderMessage,
+    connectReminderStorageKey,
+    isConnectReminderDismissed,
+    resolveConnectReminder,
+} from '@/lib/social/dashboardConnectReminder';
 import CreatorPlatformPrices from '@/components/CreatorPlatformPrices';
 import LocationTypeahead from '@/components/LocationTypeahead';
 import {
@@ -1860,6 +1868,11 @@ export default function DashboardContent({ profile: initialProfile }: { profile:
     const [editFocus, setEditFocus] = useState<'skills' | 'photo' | 'bio' | 'audience' | null>(null);
     const [socialConnectError, setSocialConnectError] = useState<Extract<CreatorSocialReturn, { social: 'error' }> | null>(null);
     const socialReturnHandled = useRef(false);
+    const [dashSocialStatus, setDashSocialStatus] = useState<CreatorSocialStatusMap>({
+        instagram: emptyCreatorPlatformStatus(),
+        tiktok: emptyCreatorPlatformStatus(),
+    });
+    const [connectReminderHidden, setConnectReminderHidden] = useState(true);
     const [availabilitySaving, setAvailabilitySaving] = useState(false);
     const [availabilityError, setAvailabilityError] = useState<string | null>(null);
     const [activeTab, setActiveTab] = useState<CreatorTab>('overview');
@@ -2079,6 +2092,38 @@ export default function DashboardContent({ profile: initialProfile }: { profile:
             setActiveTab('overview');
         }
     }, [searchParams]);
+
+    useEffect(() => {
+        if (!profile?.id || typeof window === 'undefined') return;
+        const key = connectReminderStorageKey(profile.id);
+        setConnectReminderHidden(isConnectReminderDismissed(window.localStorage.getItem(key)));
+    }, [profile?.id]);
+
+    useEffect(() => {
+        let cancelled = false;
+        void (async () => {
+            try {
+                const res = await sessionFetch('/api/social/creator/status', { cache: 'no-store' });
+                const data = await res.json().catch(() => ({}));
+                if (cancelled || !res.ok || !data?.platforms) return;
+                setDashSocialStatus({
+                    instagram: {
+                        ...emptyCreatorPlatformStatus(),
+                        ...(data.platforms.instagram || {}),
+                    },
+                    tiktok: {
+                        ...emptyCreatorPlatformStatus(),
+                        ...(data.platforms.tiktok || {}),
+                    },
+                });
+            } catch {
+                // Reminder stays hidden when status cannot load.
+            }
+        })();
+        return () => {
+            cancelled = true;
+        };
+    }, [profile?.id, showEditModal]);
 
     // OAuth return: ?social=ok|error&platform=...&reason=... (+ optional edit=platforms)
     useEffect(() => {
@@ -2762,6 +2807,14 @@ export default function DashboardContent({ profile: initialProfile }: { profile:
             : []),
     ];
 
+    const connectReminder =
+        connectReminderHidden
+            ? null
+            : resolveConnectReminder({
+                  accounts: profile.accounts || [],
+                  status: dashSocialStatus,
+              });
+
     const announcementsErrorText = announcementsError === 'timeout' ? ui.announcementsTimeout : ui.announcementsError;
 
     const openAnnouncementItem = async (item: (typeof announcementsList)[number]) => {
@@ -2903,6 +2956,39 @@ export default function DashboardContent({ profile: initialProfile }: { profile:
                     <p className="font-semibold">{profile.approved ? T('Ο λογαριασμός είναι εγκεκριμένος', 'Your account is approved') : T('Έγκριση σε αναμονή', 'Approval pending')}</p>
                     <p className="mt-1 leading-relaxed">{profile.approved ? T('Το προφίλ σου είναι ορατό στις επιχειρήσεις και μπορείς να κάνεις αιτήσεις σε καμπάνιες.', 'Your profile is visible to brands and you can apply to campaigns.') : ui.pendingHint}</p>
                 </div>
+
+                {connectReminder ? (
+                    <div className="mb-6 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-950">
+                        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                            <p className="leading-relaxed font-medium">{connectReminderMessage(connectReminder, lang)}</p>
+                            <div className="flex shrink-0 items-center gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => openEdit('platforms')}
+                                    className="inline-flex min-h-11 items-center rounded-lg bg-blue-600 px-3 text-sm font-medium text-white hover:bg-blue-700"
+                                >
+                                    {connectReminderCta(lang)}
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        if (profile?.id && typeof window !== 'undefined') {
+                                            window.localStorage.setItem(
+                                                connectReminderStorageKey(profile.id),
+                                                new Date().toISOString()
+                                            );
+                                        }
+                                        setConnectReminderHidden(true);
+                                    }}
+                                    className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-blue-200 text-blue-800 hover:bg-blue-100"
+                                    aria-label={connectReminderDismissLabel(lang)}
+                                >
+                                    <X className="h-4 w-4" aria-hidden="true" />
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                ) : null}
 
                 <div className="@container relative bg-white rounded-xl border border-slate-200 mb-6 overflow-hidden">
                     <nav
