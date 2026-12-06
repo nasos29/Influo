@@ -54,8 +54,27 @@ import {
   rateCardFromPackages,
   type CreatorServicePrices,
 } from "@/lib/servicePackages";
+import {
+  creatorSocialErrorMessage,
+  parseCreatorSocialReturn,
+} from "@/lib/social/creatorConnectUi";
+import type { CreatorSocialPlatform } from "@/lib/social/creatorOAuth";
+import type { CreatorSocialPrefill } from "@/lib/social/creatorPending";
+import {
+  applyAllCreatorSignupPrefills,
+  buildCreatorSignupReturnTo,
+  connectedPlatformsFromPending,
+  CREATOR_SIGNUP_DRAFT_STORAGE_KEY,
+  otherConnectablePlatform,
+  parseCreatorSignupDraft,
+  primaryConnectedUsername,
+  serializeCreatorSignupDraft,
+  signupInsightsAudienceMode,
+  stripCreatorSignupSocialQueryParams,
+  type SignupAccountDraft,
+} from "@/lib/social/creatorSignupPrefill";
 
-type Account = { platform: string; username: string; followers: string; engagement_rate?: string; avg_likes?: string };
+type Account = SignupAccountDraft;
 type Lang = "el" | "en";
 
 // --- LANGUAGES LIST ---
@@ -155,6 +174,24 @@ const t = {
     successUploading: "Ανέβασμα αρχείων σε εξέλιξη… Μην κλείσεις αυτή τη σελίδα.",
     close: "Μετάβαση στο dashboard",
     closeUploading: "Περίμενε να ολοκληρωθεί το ανέβασμα…",
+    socialSignupIg: "Εγγραφή με Instagram",
+    socialSignupTt: "Εγγραφή με TikTok",
+    socialSignupNote:
+      "Συμπληρώνουμε αυτόματα όνομα, φωτογραφία, bio και followers — και τα στατιστικά σου εμφανίζονται ως επαληθευμένα.",
+    socialSignupDivider: "ή συμπλήρωσε χειροκίνητα",
+    socialConnectedBanner: "Συνδέθηκες ως @{username} — συμπλήρωσε μόνο τα υπόλοιπα.",
+    socialDisconnect: "Αποσύνδεση",
+    socialConnectAlsoIg: "Σύνδεσε και Instagram",
+    socialConnectAlsoTt: "Σύνδεσε και TikTok",
+    socialOauthConnected: "✓ Συνδεδεμένο",
+    socialRetry: "Δοκίμασε ξανά",
+    socialContinueManual: "Συνέχισε χωρίς σύνδεση",
+    socialStarting: "Σύνδεση…",
+    insightsOptional: "προαιρετικό",
+    insightsOptionalTip:
+      "Μπορείς να ανεβάσεις screenshots στατιστικών (προαιρετικό). Τα δημογραφικά τα συμπληρώνεις παρακάτω.",
+    audienceFromInstagram:
+      "Τα δημογραφικά του κοινού σου έρχονται απευθείας από το Instagram.",
   },
 
   en: {
@@ -236,6 +273,23 @@ const t = {
     successUploading: "Uploading files… Please stay on this page.",
     close: "Go to dashboard",
     closeUploading: "Wait for the upload to finish…",
+    socialSignupIg: "Sign up with Instagram",
+    socialSignupTt: "Sign up with TikTok",
+    socialSignupNote:
+      "We autofill your name, photo, bio and followers — and your stats show as verified.",
+    socialSignupDivider: "or fill in manually",
+    socialConnectedBanner: "Connected as @{username} — just complete the rest.",
+    socialDisconnect: "Disconnect",
+    socialConnectAlsoIg: "Also connect Instagram",
+    socialConnectAlsoTt: "Also connect TikTok",
+    socialOauthConnected: "✓ Connected",
+    socialRetry: "Try again",
+    socialContinueManual: "Continue without connecting",
+    socialStarting: "Connecting…",
+    insightsOptional: "optional",
+    insightsOptionalTip:
+      "You can upload stats screenshots (optional). Fill in audience demographics below.",
+    audienceFromInstagram: "Your audience demographics come directly from Instagram.",
   }
 };
 
@@ -319,6 +373,266 @@ export default function InfluencerSignupForm({
   const [audienceError, setAudienceError] = useState("");
   const [audienceMissing, setAudienceMissing] = useState<Array<"male" | "female" | "age">>([]);
 
+  const [pendingPrefill, setPendingPrefill] = useState<{
+    instagram?: CreatorSocialPrefill | null;
+    tiktok?: CreatorSocialPrefill | null;
+  }>({});
+  const [socialConnectError, setSocialConnectError] = useState<{
+    platform: CreatorSocialPlatform;
+    reason: string;
+  } | null>(null);
+  const [socialActionPlatform, setSocialActionPlatform] = useState<CreatorSocialPlatform | null>(null);
+  const socialBootstrapDone = useRef(false);
+
+  const connectedSocialPlatforms = connectedPlatformsFromPending(pendingPrefill);
+  const insightsAudienceMode = signupInsightsAudienceMode(pendingPrefill);
+  const otherPlatformToConnect = otherConnectablePlatform(connectedSocialPlatforms);
+  const primarySocial = primaryConnectedUsername(pendingPrefill);
+  const showSocialSignupButtons =
+    connectedSocialPlatforms.length === 0 && !socialConnectError;
+
+  const saveSignupDraft = () => {
+    try {
+      const draft = serializeCreatorSignupDraft({
+        v: 1,
+        step,
+        displayName,
+        gender,
+        categories,
+        skills,
+        location,
+        birthDate,
+        bio,
+        email,
+        accounts,
+        selectedLanguages,
+        malePercent,
+        femalePercent,
+        topAge,
+        audienceNoAccess,
+        engagementRate,
+        avgLikes,
+        videoUrls: videoRows.map((r) => r.url).filter((u) => u.trim()),
+      });
+      sessionStorage.setItem(CREATOR_SIGNUP_DRAFT_STORAGE_KEY, draft);
+    } catch {
+      // sessionStorage may be unavailable
+    }
+  };
+
+  const clearSignupDraft = () => {
+    try {
+      sessionStorage.removeItem(CREATOR_SIGNUP_DRAFT_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+  };
+
+  const fetchPendingAvatarAsFile = async (platform: CreatorSocialPlatform) => {
+    try {
+      const res = await fetch(`/api/social/pending/avatar?platform=${platform}`, {
+        credentials: "same-origin",
+      });
+      if (!res.ok) return;
+      const blob = await res.blob();
+      if (!blob.size || !blob.type.startsWith("image/")) return;
+      const ext = blob.type.includes("png") ? "png" : blob.type.includes("webp") ? "webp" : "jpg";
+      const file = new File([blob], `social-avatar-${platform}.${ext}`, {
+        type: blob.type || "image/jpeg",
+      });
+      setAvatarFile(file);
+      setAvatarPreview(URL.createObjectURL(file));
+      setShowAvatarError(false);
+    } catch (err) {
+      console.error("[Signup] pending avatar fetch failed", err);
+    }
+  };
+
+  const startCreatorSignupOauth = async (platform: CreatorSocialPlatform) => {
+    setSocialActionPlatform(platform);
+    setMessage("");
+    try {
+      saveSignupDraft();
+      const returnTo = buildCreatorSignupReturnTo({
+        pathname: typeof window !== "undefined" ? window.location.pathname : "/",
+        search: typeof window !== "undefined" ? window.location.search : "",
+      });
+      const res = await fetch(`/api/social/${platform}/creator/start`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ mode: "signup", returnTo }),
+      });
+      const data = await res.json().catch(() => ({}));
+      const authorizeUrl = typeof data?.authorizeUrl === "string" ? data.authorizeUrl : "";
+      if (!res.ok || !authorizeUrl) {
+        setSocialConnectError({ platform, reason: "failed" });
+        return;
+      }
+      window.location.href = authorizeUrl;
+    } catch {
+      setSocialConnectError({ platform, reason: "failed" });
+    } finally {
+      setSocialActionPlatform(null);
+    }
+  };
+
+  const disconnectPendingSocial = async () => {
+    try {
+      await fetch("/api/social/pending", { method: "DELETE", credentials: "same-origin" });
+    } catch (err) {
+      console.error("[Signup] clear pending failed", err);
+    }
+    setPendingPrefill({});
+    setSocialConnectError(null);
+    setAccounts((prev) =>
+      prev.map((a) => {
+        if (!a.oauth_connected) return a;
+        const next = { ...a };
+        delete next.oauth_connected;
+        return next;
+      })
+    );
+  };
+
+  // After OAuth return (or remount): restore draft, load pending prefills, strip social query.
+  useEffect(() => {
+    if (socialBootstrapDone.current) return;
+    socialBootstrapDone.current = true;
+    void (async () => {
+      const params = new URLSearchParams(window.location.search);
+      const socialReturn = parseCreatorSocialReturn(params);
+      if (socialReturn?.social === "error") {
+        setSocialConnectError({
+          platform: socialReturn.platform,
+          reason: socialReturn.reason,
+        });
+      }
+
+      let nextDisplayName = "";
+      let nextBio = "";
+      let nextMale = "";
+      let nextFemale = "";
+      let nextTopAge = "";
+      let nextAudienceNoAccess = false;
+      let nextAccounts: Account[] = [
+        { platform: "Instagram", username: "", followers: "", engagement_rate: "", avg_likes: "" },
+      ];
+
+      try {
+        const parsed = parseCreatorSignupDraft(
+          sessionStorage.getItem(CREATOR_SIGNUP_DRAFT_STORAGE_KEY)
+        );
+        if (parsed) {
+          if (typeof parsed.step === "number" && parsed.step >= 1 && parsed.step <= 3) {
+            setStep(parsed.step);
+          }
+          if (parsed.displayName) {
+            nextDisplayName = parsed.displayName;
+            setDisplayName(parsed.displayName);
+          }
+          if (parsed.gender) setGender(parsed.gender);
+          if (Array.isArray(parsed.categories)) setCategories(parsed.categories);
+          if (Array.isArray(parsed.skills)) setSkills(parsed.skills as SkillKey[]);
+          if (parsed.location) setLocation(parsed.location);
+          if (parsed.birthDate) setBirthDate(parsed.birthDate);
+          if (parsed.bio) {
+            nextBio = parsed.bio;
+            setBio(parsed.bio);
+          }
+          if (parsed.email) setEmail(parsed.email);
+          if (Array.isArray(parsed.accounts) && parsed.accounts.length) {
+            nextAccounts = parsed.accounts;
+            setAccounts(parsed.accounts);
+          }
+          if (Array.isArray(parsed.selectedLanguages)) setSelectedLanguages(parsed.selectedLanguages);
+          if (parsed.malePercent != null) {
+            nextMale = parsed.malePercent;
+            setMalePercent(parsed.malePercent);
+          }
+          if (parsed.femalePercent != null) {
+            nextFemale = parsed.femalePercent;
+            setFemalePercent(parsed.femalePercent);
+          }
+          if (parsed.topAge != null) {
+            nextTopAge = parsed.topAge;
+            setTopAge(parsed.topAge);
+          }
+          if (typeof parsed.audienceNoAccess === "boolean") {
+            nextAudienceNoAccess = parsed.audienceNoAccess;
+            setAudienceNoAccess(parsed.audienceNoAccess);
+          }
+          if (parsed.engagementRate != null) setEngagementRate(parsed.engagementRate);
+          if (parsed.avgLikes != null) setAvgLikes(parsed.avgLikes);
+          if (Array.isArray(parsed.videoUrls) && parsed.videoUrls.length) {
+            setVideoRows(toVideoRows(parsed.videoUrls));
+          }
+        }
+      } catch {
+        // ignore corrupt draft
+      }
+
+      let pending: {
+        instagram?: CreatorSocialPrefill | null;
+        tiktok?: CreatorSocialPrefill | null;
+      } = {};
+      try {
+        const res = await fetch("/api/social/pending", { credentials: "same-origin" });
+        if (res.ok) {
+          const data = await res.json().catch(() => ({}));
+          pending = (data?.pending && typeof data.pending === "object" ? data.pending : {}) as {
+            instagram?: CreatorSocialPrefill | null;
+            tiktok?: CreatorSocialPrefill | null;
+          };
+        }
+      } catch (err) {
+        console.error("[Signup] pending prefill load failed", err);
+      }
+
+      if (pending.instagram?.username || pending.tiktok?.username) {
+        const applied = applyAllCreatorSignupPrefills(
+          {
+            displayName: nextDisplayName,
+            bio: nextBio,
+            malePercent: nextMale,
+            femalePercent: nextFemale,
+            topAge: nextTopAge,
+            audienceNoAccess: nextAudienceNoAccess,
+            accounts: nextAccounts,
+          },
+          pending
+        );
+        setPendingPrefill(pending);
+        setDisplayName(applied.displayName);
+        setBio(applied.bio);
+        setMalePercent(applied.malePercent);
+        setFemalePercent(applied.femalePercent);
+        setTopAge(applied.topAge);
+        setAudienceNoAccess(applied.audienceNoAccess);
+        setAccounts(applied.accounts);
+        // Keep URL error panel when a second-platform connect failed but the first cookie remains.
+        if (socialReturn?.social !== "error") {
+          setSocialConnectError(null);
+        }
+
+        const avatarPlatform: CreatorSocialPlatform | null = pending.instagram?.avatarUrl
+          ? "instagram"
+          : pending.tiktok?.avatarUrl
+            ? "tiktok"
+            : null;
+        if (avatarPlatform) {
+          await fetchPendingAvatarAsFile(avatarPlatform);
+        }
+      }
+
+      if (socialReturn || params.get("social")) {
+        const cleaned = stripCreatorSignupSocialQueryParams(window.location.search);
+        const nextUrl = `${window.location.pathname}${cleaned}${window.location.hash || ""}`;
+        window.history.replaceState({}, "", nextUrl);
+      }
+    })();
+  }, []);
+
   // Handlers
   const normalizeUsername = (platform: string, value: string) =>
     normalizeAccountUsername(platform, value);
@@ -353,15 +667,24 @@ export default function InfluencerSignupForm({
     return value.replace(/,/g, '.');
   };
 
-  const handleAccountChange = (i: number, field: keyof Account, value: string) => {
-    const copy = [...accounts]; 
+  const handleAccountChange = (
+    i: number,
+    field: "platform" | "username" | "followers" | "engagement_rate" | "avg_likes",
+    value: string
+  ) => {
+    const copy = [...accounts];
+    const row = copy[i];
+    if (!row) return;
+    if (row.oauth_connected && (field === "username" || field === "followers" || field === "platform")) {
+      return;
+    }
     // Replace comma with dot for followers, engagement_rate and avg_likes fields
-    if (field === 'followers' || field === 'engagement_rate' || field === 'avg_likes') {
-      copy[i][field] = replaceCommaWithDot(value);
+    if (field === "followers" || field === "engagement_rate" || field === "avg_likes") {
+      copy[i] = { ...row, [field]: replaceCommaWithDot(value) };
     } else if (field === "username") {
-      copy[i][field] = value.replace(/^@+/, "");
+      copy[i] = { ...row, username: value.replace(/^@+/, "") };
     } else {
-      copy[i][field] = value;
+      copy[i] = { ...row, platform: value };
     }
     setAccounts(copy);
     if (field === "username" && !copy.some(accountMissingUsername)) setShowSocialErrors(false);
@@ -369,6 +692,7 @@ export default function InfluencerSignupForm({
   const addAccount = () => setAccounts([...accounts, { platform: "Instagram", username: "", followers: "", engagement_rate: "", avg_likes: "" }]);
   const removeAccount = (i: number) => {
     if (accounts.length <= 1) return;
+    if (accounts[i]?.oauth_connected) return;
     const copy = [...accounts];
     copy.splice(i, 1);
     setAccounts(copy);
@@ -650,10 +974,16 @@ export default function InfluencerSignupForm({
       return;
     }
 
-    const audienceCheck = validateAudienceInput(
-      { noAccess: audienceNoAccess, male: malePercent, female: femalePercent, topAge },
-      lang
-    );
+    const audienceCheck =
+      insightsAudienceMode === "instagram_audience_verified"
+        ? validateAudienceInput(
+            { noAccess: false, male: malePercent, female: femalePercent, topAge },
+            lang
+          )
+        : validateAudienceInput(
+            { noAccess: audienceNoAccess, male: malePercent, female: femalePercent, topAge },
+            lang
+          );
     if (!audienceCheck.ok) {
       setAudienceError(audienceCheck.error);
       setAudienceMissing(audienceCheck.fields);
@@ -856,10 +1186,17 @@ export default function InfluencerSignupForm({
       
       const socialAccounts = accounts
         .filter(acc => acc.platform !== 'Facebook')
-        .map(acc => ({
-          ...acc,
-          username: normalizeUsername(acc.platform, acc.username),
-        }));
+        .map(acc => {
+          const row: Record<string, unknown> = {
+            platform: acc.platform,
+            username: normalizeUsername(acc.platform, acc.username),
+            followers: acc.followers,
+            engagement_rate: acc.engagement_rate || "",
+            avg_likes: acc.avg_likes || "",
+          };
+          if (acc.oauth_connected) row.oauth_connected = true;
+          return row;
+        });
 
       if (creatorPricesHaveInvalid(servicePrices, accounts)) {
         throw new Error(FIXED_PRICE_MESSAGE[lang]);
@@ -942,6 +1279,22 @@ export default function InfluencerSignupForm({
               : priceBody?.error || FIXED_PRICE_MESSAGE[lang]
           );
         }
+
+        // Claim pending Instagram/TikTok cookies into social_connections (non-fatal).
+        try {
+          const claimRes = token
+            ? await fetch("/api/social/pending/claim", {
+                method: "POST",
+                headers: { Authorization: `Bearer ${token}` },
+                credentials: "same-origin",
+              })
+            : await sessionFetch("/api/social/pending/claim", { method: "POST" });
+          if (!claimRes.ok) {
+            console.error("[Signup] social pending claim failed", claimRes.status);
+          }
+        } catch (claimErr) {
+          console.error("[Signup] social pending claim failed", claimErr);
+        }
       }
 
       if (insertError) {
@@ -962,6 +1315,7 @@ export default function InfluencerSignupForm({
           throw insertError;
       }
 
+      clearSignupDraft();
       setSignupInfluencerId(authUser.id);
       signupPortfolioUpload.setOnReady((url) => {
         setVideoRows((rows) => {
@@ -1057,6 +1411,95 @@ export default function InfluencerSignupForm({
         {step === 1 && (
             <div className="space-y-6 animate-in fade-in slide-in-from-right-4">
                 <h2 className="text-sm font-semibold text-slate-900 sm:text-lg max-sm:!text-base max-sm:!leading-snug">{txt.step1}</h2>
+
+                {socialConnectError ? (
+                  <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-3 text-sm text-amber-950">
+                    <p className="leading-relaxed">
+                      {creatorSocialErrorMessage(
+                        socialConnectError.reason,
+                        socialConnectError.platform,
+                        lang
+                      )}
+                    </p>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        disabled={socialActionPlatform != null}
+                        onClick={() => void startCreatorSignupOauth(socialConnectError.platform)}
+                        className="inline-flex min-h-11 items-center justify-center rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+                      >
+                        {txt.socialRetry}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSocialConnectError(null)}
+                        className="inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                      >
+                        {txt.socialContinueManual}
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+
+                {showSocialSignupButtons ? (
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <button
+                        type="button"
+                        disabled={socialActionPlatform != null}
+                        onClick={() => void startCreatorSignupOauth("instagram")}
+                        className="inline-flex min-h-12 items-center justify-center rounded-xl bg-gradient-to-r from-fuchsia-600 to-orange-500 px-4 py-3 text-sm font-bold text-white shadow-md hover:opacity-95 disabled:opacity-60"
+                      >
+                        {socialActionPlatform === "instagram" ? txt.socialStarting : txt.socialSignupIg}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={socialActionPlatform != null}
+                        onClick={() => void startCreatorSignupOauth("tiktok")}
+                        className="inline-flex min-h-12 items-center justify-center rounded-xl bg-slate-900 px-4 py-3 text-sm font-bold text-white shadow-md hover:bg-slate-800 disabled:opacity-60"
+                      >
+                        {socialActionPlatform === "tiktok" ? txt.socialStarting : txt.socialSignupTt}
+                      </button>
+                    </div>
+                    <p className="text-xs leading-relaxed text-slate-600 sm:text-sm">{txt.socialSignupNote}</p>
+                    <div className="flex items-center gap-3 pt-1">
+                      <span className="h-px flex-1 bg-slate-200" />
+                      <span className="text-xs font-medium uppercase tracking-wide text-slate-500">
+                        {txt.socialSignupDivider}
+                      </span>
+                      <span className="h-px flex-1 bg-slate-200" />
+                    </div>
+                  </div>
+                ) : null}
+
+                {primarySocial ? (
+                  <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-3 text-sm text-emerald-950">
+                    <p className="leading-relaxed">
+                      {txt.socialConnectedBanner.replace("@{username}", `@${primarySocial.username}`)}
+                    </p>
+                    <div className="mt-2 flex flex-wrap items-center gap-3">
+                      {otherPlatformToConnect ? (
+                        <button
+                          type="button"
+                          disabled={socialActionPlatform != null}
+                          onClick={() => void startCreatorSignupOauth(otherPlatformToConnect)}
+                          className="inline-flex min-h-10 items-center justify-center rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+                        >
+                          {otherPlatformToConnect === "instagram"
+                            ? txt.socialConnectAlsoIg
+                            : txt.socialConnectAlsoTt}
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        onClick={() => void disconnectPendingSocial()}
+                        className="text-xs font-semibold text-emerald-900 underline-offset-2 hover:underline"
+                      >
+                        {txt.socialDisconnect}
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
                 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
@@ -1178,15 +1621,34 @@ export default function InfluencerSignupForm({
                         <label className={labelClass}>{txt.socialsTitle}</label>
                         <p className="text-xs text-gray-500 mb-3">{txt.socialsDesc}</p>
                     </div>
+
+                    {otherPlatformToConnect ? (
+                      <button
+                        type="button"
+                        disabled={socialActionPlatform != null}
+                        onClick={() => void startCreatorSignupOauth(otherPlatformToConnect)}
+                        className="inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-900 hover:bg-slate-50 disabled:opacity-60 sm:w-auto"
+                      >
+                        {otherPlatformToConnect === "instagram"
+                          ? txt.socialConnectAlsoIg
+                          : txt.socialConnectAlsoTt}
+                      </button>
+                    ) : null}
                     
                     {accounts.map((acc, i) => {
                         const usernameInvalid = showSocialErrors && accountMissingUsername(acc);
+                        const oauthLocked = acc.oauth_connected === true;
                         return (
-                        <div key={i} className={`flex flex-col md:flex-row gap-3 p-3 bg-gray-50 rounded-lg border relative group ${usernameInvalid ? "border-red-400" : "border-gray-200"}`}>
+                        <div key={i} className={`flex flex-col md:flex-row gap-3 p-3 bg-gray-50 rounded-lg border relative group ${usernameInvalid ? "border-red-400" : oauthLocked ? "border-emerald-200" : "border-gray-200"}`}>
                             {/* Platform */}
                             <div className="w-full md:w-1/4">
                                 <label className="text-[10px] uppercase font-bold text-gray-400 mb-1 block">{txt.platLabel}</label>
-                                <select className={`${inputClass} !py-2 !text-sm`} value={acc.platform} onChange={(e) => handleAccountChange(i, "platform", e.target.value)}>
+                                <select
+                                  className={`${inputClass} !py-2 !text-sm`}
+                                  value={acc.platform}
+                                  disabled={oauthLocked}
+                                  onChange={(e) => handleAccountChange(i, "platform", e.target.value)}
+                                >
                                     <option>Instagram</option>
                                     <option>TikTok</option>
                                     <option>YouTube</option>
@@ -1198,18 +1660,36 @@ export default function InfluencerSignupForm({
                                 <label className="text-[10px] uppercase font-bold text-gray-400 mb-1 block">{txt.userLabel}</label>
                                 <div className="relative">
                                     <span className="absolute left-3 top-2.5 text-gray-500 text-sm">@</span>
-                                    <input type="text" className={`${inputClass} !py-2 !pl-7 !text-sm ${usernameInvalid ? "!border-red-500" : ""}`} value={acc.username} onChange={(e) => handleAccountChange(i, "username", e.target.value)} placeholder="username" required />
+                                    <input
+                                      type="text"
+                                      readOnly={oauthLocked}
+                                      className={`${inputClass} !py-2 !pl-7 !text-sm ${usernameInvalid ? "!border-red-500" : ""} ${oauthLocked ? "!bg-emerald-50" : ""}`}
+                                      value={acc.username}
+                                      onChange={(e) => handleAccountChange(i, "username", e.target.value)}
+                                      placeholder="username"
+                                      required
+                                    />
                                 </div>
+                                {oauthLocked ? (
+                                  <p className="mt-1 text-xs font-medium text-emerald-700">{txt.socialOauthConnected}</p>
+                                ) : null}
                                 {usernameInvalid && <p className="text-red-600 text-xs mt-1 font-medium">{txt.userRequired}</p>}
                             </div>
 
                             {/* Followers */}
                             <div className="w-full md:w-1/4">
                                 <label className="text-[10px] uppercase font-bold text-gray-400 mb-1 block">{txt.follLabel}</label>
-                                <input type="text" className={`${inputClass} !py-2 !text-sm`} value={acc.followers} onChange={(e) => handleAccountChange(i, "followers", e.target.value)} placeholder="15k" />
+                                <input
+                                  type="text"
+                                  readOnly={oauthLocked}
+                                  className={`${inputClass} !py-2 !text-sm ${oauthLocked ? "!bg-emerald-50" : ""}`}
+                                  value={acc.followers}
+                                  onChange={(e) => handleAccountChange(i, "followers", e.target.value)}
+                                  placeholder="15k"
+                                />
                             </div>
 
-                            {accounts.length > 1 && (
+                            {accounts.length > 1 && !oauthLocked && (
                               <button type="button" onClick={() => removeAccount(i)} className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full w-6 h-6 flex items-center justify-center font-bold shadow-md hover:bg-red-600 transition-colors">✕</button>
                             )}
                         </div>
@@ -1301,7 +1781,36 @@ export default function InfluencerSignupForm({
                     </div>
                 </div>
 
-                {/* INSIGHTS */}
+                {/* INSIGHTS + audience: mode depends on Instagram/TikTok OAuth pending */}
+                {insightsAudienceMode === "instagram_audience_verified" ? (
+                  <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-950">
+                    {txt.audienceFromInstagram}
+                  </div>
+                ) : (
+                  <>
+                {insightsAudienceMode === "oauth_optional_screenshots" ? (
+                <div className="bg-blue-50 p-4 rounded-xl border border-blue-100">
+                    <label className={labelClass}>
+                      {txt.insightsLabel}{" "}
+                      <span className="font-normal text-slate-500">({txt.insightsOptional})</span>
+                    </label>
+                    <p className="text-xs text-slate-500 mb-3">{txt.insightsDesc}</p>
+                    <div className="text-xs text-blue-800 bg-blue-100 p-3 rounded-lg mb-3 border border-blue-200">
+                        {txt.insightsOptionalTip}
+                    </div>
+                    <label className="bg-white border border-blue-300 text-blue-700 font-bold rounded-lg px-4 py-2 text-sm cursor-pointer hover:bg-blue-50 inline-block shadow-sm">
+                        {txt.uploadInsightsBtn}
+                        <input type="file" multiple accept="image/*" onChange={handleInsightsChange} className="hidden" />
+                    </label>
+                    {insightFiles.length > 0 && (
+                        <div className="mt-3 flex gap-2 flex-wrap">
+                            {insightFiles.map((f, i) => (
+                                <span key={i} className="text-xs bg-white px-2 py-1 rounded border border-gray-300 text-gray-700">📄 {f.name}</span>
+                            ))}
+                        </div>
+                    )}
+                </div>
+                ) : (
                 <div className="bg-blue-50 p-4 rounded-xl border border-blue-100">
                     <label className={labelClass}>{txt.insightsLabel}</label>
                     <p className="text-xs text-slate-500 mb-3">{txt.insightsDesc}</p>
@@ -1320,6 +1829,7 @@ export default function InfluencerSignupForm({
                         </div>
                     )}
                 </div>
+                )}
 
                 {/* Audience Data (Self Declared) */}
                 <div id="signup-audience" className="space-y-3">
@@ -1364,6 +1874,8 @@ export default function InfluencerSignupForm({
                   <AudienceDemographicsHelp lang={lang} className="mt-2" />
                 </details>
                 </div>
+                  </>
+                )}
 
                 {/* Videos */}
                 <div className="space-y-3">

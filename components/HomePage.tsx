@@ -272,11 +272,19 @@ export default function Home({
   }, [pathname]);
 
   // Ανοίγει το modal εγγραφής από URL π.χ. Google Ads: ?signup=brand | ?signup=influencer
+  // Also reopens creator signup after Instagram/TikTok OAuth return (?social=ok|error).
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const signup = new URLSearchParams(window.location.search).get("signup");
+    const params = new URLSearchParams(window.location.search);
+    const signup = params.get("signup");
+    const social = String(params.get("social") || "").trim().toLowerCase();
     if (signup === "brand" || signup === "influencer") {
       setSignupType(signup);
+      setShowModal(true);
+      return;
+    }
+    if (social === "ok" || social === "error") {
+      setSignupType("influencer");
       setShowModal(true);
     }
   }, []);
