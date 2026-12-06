@@ -98,12 +98,7 @@ export function connectReminderMessage(reminder: ConnectReminder, lang: Lang): s
   }
 
   const names = reminder.platforms.map((p) => (p === "instagram" ? "Instagram" : "TikTok"));
-  const joined =
-    names.length === 2
-      ? lang === "en"
-        ? `${names[0]}/${names[1]}`
-        : `${names[0]}/${names[1]}`
-      : names[0]!;
+  const joined = names.length === 2 ? `${names[0]}/${names[1]}` : names[0]!;
 
   if (lang === "en") {
     return `Connect your ${joined} for “Verified stats” — brands trust them more.`;

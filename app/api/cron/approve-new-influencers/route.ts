@@ -11,12 +11,9 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
-import { copyAuditprErExtras } from '@/lib/engagementFlags';
 import { GEMINI_PAUSED_MSG, isGeminiPaused } from '@/lib/geminiPause';
-import { doRefreshSocialStats, type InstagramOverrides, type TikTokOverrides, type YouTubeOverrides } from '@/lib/refreshSocialStats';
+import { doRefreshSocialStats } from '@/lib/refreshSocialStats';
 import { finalizeNewInfluencerApproval } from '@/lib/approveNewInfluencer';
-import { sanitizeTopPosts } from '@/lib/topPosts';
 import { handleMissingAccountNoticesForNewApproval } from '@/lib/missingAccountEmail';
 import {
   handlesSnapshotFromScrapeAccounts,
@@ -33,13 +30,21 @@ import {
   instagramOauthAudienceInsightsResult,
   shouldTrustInstagramOauthAudience,
 } from '@/lib/social/approveNewSocialVerified';
-import { getServerSupabaseUrl } from "@/lib/supabaseServerUrl";
-import { normalizeAccountUsername } from "@/lib/normalizeAccountUsername";
+import {
+  abortRunIfSessionDead,
+  assertCronAuth,
+  buildPlatformOverridesFromScrapedAccounts,
+  finishCronRunFromBody,
+  handleCronAbortAction,
+  handleCronLogAction,
+  incrementRunCounters,
+  loadConnectionsByInfluencerIds,
+  supabaseAdmin,
+  type ScrapedAccount,
+} from '@/lib/social/cronScrapeShared';
 import {
   appendSocialRefreshLog,
   createSocialRefreshRun,
-  finishSocialRefreshRun,
-  isSessionDeadError,
   purgeOldSocialRefreshLogs,
   socialAccountsFromRow,
 } from '@/lib/socialRefreshLogs';
@@ -47,47 +52,8 @@ import {
   partitionScrapeAccounts,
   socialAccountsWithOfficialMeta,
 } from '@/lib/social/scrapeAccountFilter';
-import type { ScrapeSkipConnection } from '@/lib/social/skipOfficialScrape';
 
 export const maxDuration = 60;
-
-const supabaseAdmin = createClient(getServerSupabaseUrl(),
-  process.env.SUPABASE_SERVICE_ROLE_KEY!,
-  { auth: { persistSession: false, autoRefreshToken: false } }
-);
-
-function assertCronAuth(request: NextRequest): NextResponse | null {
-  const cronSecret = process.env.CRON_SECRET;
-  if (!cronSecret) {
-    return NextResponse.json({ error: 'CRON_SECRET not configured' }, { status: 401 });
-  }
-  const auth = request.headers.get('authorization');
-  if (auth !== `Bearer ${cronSecret}`) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
-  return null;
-}
-
-type ScrapedAccount = {
-  platform?: string;
-  username?: string;
-  ok?: boolean;
-  followers?: string;
-  engagement_rate?: string;
-  avg_likes?: string;
-  posts_count?: number;
-  avg_views?: number | null;
-  suspected_fake_penalty?: boolean;
-  engagement_hidden?: boolean;
-  engagement_rate_raw?: string;
-  fake_follower_percent?: number | string;
-  suspected_fake_percent?: number | string;
-  fake_followers_percent?: number | string;
-  quality_penalty_percent?: number | string;
-  er_penalty_percent?: number | string;
-  penalty_percent?: number | string;
-  error?: string;
-};
 
 const UNAPPROVED_LIST_VARIANTS: Array<{
   select: string;
@@ -158,35 +124,6 @@ function parseInsightsUrlsField(raw: unknown): string[] | null {
   if (!Array.isArray(raw)) return null;
   const urls = raw.map((u) => String(u || '').trim()).filter(Boolean);
   return urls.length ? urls : null;
-}
-
-async function loadConnectionsByInfluencerIds(
-  influencerIds: string[]
-): Promise<Map<string, ScrapeSkipConnection[]>> {
-  const map = new Map<string, ScrapeSkipConnection[]>();
-  const chunkSize = 200;
-  for (let i = 0; i < influencerIds.length; i += chunkSize) {
-    const chunk = influencerIds.slice(i, i + chunkSize);
-    if (!chunk.length) continue;
-    const { data, error } = await supabaseAdmin
-      .from('social_connections')
-      .select('influencer_id, platform, is_active, last_error')
-      .in('influencer_id', chunk)
-      .in('platform', ['instagram', 'tiktok']);
-    if (error) throw new Error(error.message);
-    for (const row of data ?? []) {
-      const id = String((row as { influencer_id?: string }).influencer_id || '');
-      if (!id) continue;
-      const list = map.get(id) ?? [];
-      list.push({
-        platform: (row as { platform?: string }).platform,
-        is_active: (row as { is_active?: boolean }).is_active,
-        last_error: (row as { last_error?: string | null }).last_error,
-      });
-      map.set(id, list);
-    }
-  }
-  return map;
 }
 
 type ApproveNewListItem = {
@@ -386,23 +323,6 @@ async function approveOfficialOnlyCreators(
   return { approved, skipped };
 }
 
-async function incrementRunCounters(
-  runId: string,
-  field: 'influencers_ok' | 'influencers_unapproved'
-) {
-  const { data, error } = await supabaseAdmin
-    .from('social_refresh_runs')
-    .select(field)
-    .eq('id', runId)
-    .single();
-  if (error || !data) return;
-  const current = Number((data as Record<string, unknown>)[field] ?? 0);
-  await supabaseAdmin
-    .from('social_refresh_runs')
-    .update({ [field]: current + 1 })
-    .eq('id', runId);
-}
-
 export async function GET(request: NextRequest) {
   const denied = assertCronAuth(request);
   if (denied) return denied;
@@ -508,53 +428,19 @@ export async function POST(request: NextRequest) {
     }
 
     if (action === 'log') {
-      const runId = String(body?.run_id || '').trim();
-      if (!runId) return NextResponse.json({ error: 'run_id required' }, { status: 400 });
-      await appendSocialRefreshLog(supabaseAdmin, {
-        run_id: runId,
-        level: body?.level === 'error' || body?.level === 'warn' ? body.level : 'info',
-        influencer_id: body?.influencer_id ? String(body.influencer_id) : null,
-        influencer_name: body?.influencer_name ? String(body.influencer_name) : null,
-        platform: body?.platform ? String(body.platform) : null,
-        username: body?.username ? String(body.username) : null,
-        event: String(body?.event || 'note'),
-        message: String(body?.message || ''),
-      });
-      return NextResponse.json({ ok: true });
+      return handleCronLogAction(body);
     }
 
     if (action === 'abort') {
-      const runId = String(body?.run_id || '').trim();
-      if (!runId) return NextResponse.json({ error: 'run_id required' }, { status: 400 });
-      const message = String(body?.message || 'Instagram/TikTok session stopped. New-influencer job aborted.');
-      await appendSocialRefreshLog(supabaseAdmin, {
-        run_id: runId,
-        level: 'error',
-        platform: body?.platform ? String(body.platform) : null,
-        username: body?.username ? String(body.username) : null,
-        influencer_id: body?.influencer_id ? String(body.influencer_id) : null,
-        influencer_name: body?.influencer_name ? String(body.influencer_name) : null,
-        event: 'session_dead',
-        message,
-      });
-      await finishSocialRefreshRun(supabaseAdmin, runId, { status: 'aborted', message });
-      return NextResponse.json({ ok: true, aborted: true });
+      return handleCronAbortAction(
+        body,
+        'Instagram/TikTok session stopped. New-influencer job aborted.'
+      );
     }
 
     if (action === 'finish') {
-      const runId = String(body?.run_id || '').trim();
-      if (!runId) return NextResponse.json({ error: 'run_id required' }, { status: 400 });
-      await appendSocialRefreshLog(supabaseAdmin, {
-        run_id: runId,
-        event: 'run_finished',
-        message: String(body?.message || 'New-influencer job finished.'),
-      });
-      await finishSocialRefreshRun(supabaseAdmin, runId, {
-        status: 'completed',
-        influencers_ok: Number(body?.influencers_ok ?? 0),
-        influencers_unapproved: Number(body?.influencers_unapproved ?? 0),
-        message: String(body?.message || 'Completed'),
-      });
+      const finished = await finishCronRunFromBody(body, 'New-influencer job finished.');
+      if ('error' in finished) return finished.error;
       return NextResponse.json({ ok: true });
     }
 
@@ -583,22 +469,13 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ ok: false, skipped: true });
       }
 
-      const sessionErrors = accounts
-        .filter((a) => !a.ok && isSessionDeadError(String(a.error || '')))
-        .map((a) => `${a.platform} @${a.username}: ${a.error}`);
-      if (sessionErrors.length) {
-        const message = `Session died while scraping ${influencerName}: ${sessionErrors.join(' | ')}`;
-        await appendSocialRefreshLog(supabaseAdmin, {
-          run_id: runId,
-          level: 'error',
-          influencer_id: influencerId,
-          influencer_name: influencerName,
-          event: 'session_dead',
-          message,
-        });
-        await finishSocialRefreshRun(supabaseAdmin, runId, { status: 'aborted', message });
-        return NextResponse.json({ ok: false, aborted: true, session_dead: true, message });
-      }
+      const sessionDead = await abortRunIfSessionDead({
+        runId,
+        influencerId,
+        influencerName,
+        accounts,
+      });
+      if (sessionDead) return sessionDead;
 
       const profileErrors = accounts.filter((a) => !a.ok);
       if (profileErrors.length || !accounts.length) {
@@ -654,33 +531,8 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ ok: false, skipped: true, test_account: true });
       }
 
-      const instagramOverrides: InstagramOverrides = {};
-      const tiktokOverrides: TikTokOverrides = {};
-      const youtubeOverrides: YouTubeOverrides = {};
-      for (const acc of accounts) {
-        const platform = String(acc.platform || '').toLowerCase();
-        // Normalize scraped/incoming usernames for override keys; short links stay
-        // unresolved and will not match a clean stored handle (so we never overwrite it).
-        const username = normalizeAccountUsername(platform, String(acc.username || ''))
-          .replace(/^@+/, '')
-          .trim();
-        if (!username || !acc.ok) continue;
-        const metrics = {
-          followers: String(acc.followers || ''),
-          engagement_rate: String(acc.engagement_rate || 'N/A'),
-          avg_likes: String(acc.avg_likes || '0'),
-          ...(acc.posts_count != null ? { posts_count: Number(acc.posts_count) } : {}),
-          ...(acc.avg_views != null && Number(acc.avg_views) > 0 ? { avg_views: Number(acc.avg_views) } : {}),
-          ...copyAuditprErExtras(acc),
-          // Same as the bulk refresh: keep Auditpr top_posts when it sent them.
-          ...(Object.hasOwn(acc, 'top_posts')
-            ? { top_posts: sanitizeTopPosts((acc as { top_posts?: unknown }).top_posts) }
-            : {}),
-        };
-        if (platform === 'instagram') instagramOverrides[username] = metrics;
-        else if (platform === 'tiktok') tiktokOverrides[username] = metrics;
-        else if (platform === 'youtube') youtubeOverrides[username] = metrics;
-      }
+      const { instagramOverrides, tiktokOverrides, youtubeOverrides } =
+        buildPlatformOverridesFromScrapedAccounts(accounts);
 
       const result = await doRefreshSocialStats(supabaseAdmin, {
         influencerId,
