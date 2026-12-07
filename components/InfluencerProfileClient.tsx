@@ -60,6 +60,7 @@ import { loadOwnBrand, loadOwnProfiles } from "@/lib/ownProfile";
 import { creatorHasHardErOnMainAccount, displayErFlag, erFlagHint, erFlagLabel } from "@/lib/engagementFlags";
 import {
   accountHasOfficialVerifiedStats,
+  publicStatPlatformVisible,
   platformVerifiedStatsTooltip,
   VERIFIED_STATS_LABEL,
 } from "@/lib/social/officialStats";
@@ -2579,8 +2580,17 @@ export default function InfluencerProfile(props: {
                 { key: "youtube", icon: YoutubeIcon, color: "text-red-600", name: "YouTube" },
                 { key: "twitter", icon: TwitterIcon, color: "text-slate-700", name: "X" },
               ];
-              const availablePlatforms = platforms.filter(
-                (platform) => followers[platform.key as keyof typeof followers]
+              const accountForPlatform = (platformKey: string) =>
+                (profile.accounts || []).find(
+                  (a) => String(a.platform || "").toLowerCase() === platformKey
+                );
+              const platformOfficialVerified = (platformKey: string) =>
+                accountHasOfficialVerifiedStats(accountForPlatform(platformKey));
+              const availablePlatforms = platforms.filter((platform) =>
+                publicStatPlatformVisible({
+                  followerCount: followers[platform.key as keyof typeof followers],
+                  account: accountForPlatform(platform.key),
+                })
               );
               const platformLabel = (
                 platform: (typeof platforms)[number],
@@ -2610,12 +2620,6 @@ export default function InfluencerProfile(props: {
                   </>
                 );
               };
-              const accountForPlatform = (platformKey: string) =>
-                (profile.accounts || []).find(
-                  (a) => String(a.platform || "").toLowerCase() === platformKey
-                );
-              const platformOfficialVerified = (platformKey: string) =>
-                accountHasOfficialVerifiedStats(accountForPlatform(platformKey));
               const hasReviews =
                 !!profile.total_reviews &&
                 profile.total_reviews > 0 &&

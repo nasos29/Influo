@@ -157,6 +157,7 @@ import {
     X,
 } from 'lucide-react';
 import NotificationPreferencesPanel from '@/components/NotificationPreferencesPanel';
+import OfficialYouTubeStatsCard from '@/components/OfficialYouTubeStatsCard';
 
 // --- LANGUAGES LIST ---
 const LANGUAGES = [
@@ -205,6 +206,7 @@ interface InfluencerData {
     audience_male_percent: number | null;
     audience_female_percent: number | null;
     audience_top_age: string | null;
+    analytics_verified?: boolean | null;
     videos: string[] | null;
     hidden_videos?: Array<{ url: string; reason?: string; hidden_at?: string }> | null;
     insights_urls: string[] | null;
@@ -3647,7 +3649,7 @@ export default function DashboardContent({ profile: initialProfile }: { profile:
                         </div>
                     </div>
                     
-                    {profile.accounts && profile.accounts.length > 0 && (
+                                {profile.accounts && profile.accounts.length > 0 && (
                         <div>
                             <h3 className="text-sm font-semibold text-slate-700 mb-3">
                               {ui.socialChannels}
@@ -3665,6 +3667,16 @@ export default function DashboardContent({ profile: initialProfile }: { profile:
                             </div>
                         </div>
                                 )}
+
+                                <OfficialYouTubeStatsCard
+                                    lang={lang === "en" ? "en" : "el"}
+                                    accounts={profile.accounts}
+                                    profileAvatarUrl={profile.avatar_url}
+                                    analyticsVerified={profile.analytics_verified === true}
+                                    audienceMale={profile.audience_male_percent}
+                                    audienceFemale={profile.audience_female_percent}
+                                    audienceTopAge={profile.audience_top_age}
+                                />
                                 
                                 <div className="pt-6 mt-2 border-t-2 border-red-100 space-y-3">
                                     <h3 className="text-sm font-semibold text-red-800 uppercase tracking-wide">{ui.dangerZone}</h3>

@@ -16,6 +16,7 @@ import {
 import {
   summarizeFollowerDemographics,
   summarizeYouTubeAudienceDemographics,
+  summarizeYouTubeCountryDemographics,
   type AudienceDemographicsSummary,
 } from "@/lib/social/demographicsSummary";
 import {
@@ -28,6 +29,7 @@ import {
   fetchYouTubeMyChannel,
   fetchYouTubeUploadsPlaylistItems,
   fetchYouTubeVideosStats,
+  youtubeThumbnailUrl,
   youtubeWatchUrl,
   type YouTubeVideoStats,
 } from "@/lib/social/youtubeUnified";
@@ -61,6 +63,25 @@ export type OfficialStatsResult = {
   top_posts?: TopPost[];
   audience?: AudienceDemographicsSummary | null;
   username?: string;
+  /** YouTube Data/Analytics extras. Absent for Instagram and TikTok. */
+  youtube?: YouTubeOfficialExtras | null;
+};
+
+export type YouTubeOfficialVideo = {
+  id: string;
+  url: string;
+  title: string | null;
+  thumbnailUrl: string | null;
+  views: number | null;
+};
+
+export type YouTubeOfficialExtras = {
+  channelId: string | null;
+  title: string | null;
+  avatarUrl: string | null;
+  totalViews: number | null;
+  countries: Array<{ code: string; percent: number }>;
+  videos: YouTubeOfficialVideo[];
 };
 
 /** Plain median; returns null for empty input. */
@@ -482,22 +503,42 @@ function youTubeVideoToSample(video: YouTubeVideoStats): OfficialPostSample | nu
   };
 }
 
-async function loadYouTubeRecentPostSamples(
+function youTubeDisplayVideos(videos: YouTubeVideoStats[]): YouTubeOfficialVideo[] {
+  const ranked = [...videos].filter((video) => String(video.id || "").trim());
+  ranked.sort((a, b) => (b.viewCount ?? 0) - (a.viewCount ?? 0));
+  const out: YouTubeOfficialVideo[] = [];
+  for (const video of ranked) {
+    const id = String(video.id || "").trim();
+    if (!id) continue;
+    const thumb = String(video.thumbnailUrl || "").trim();
+    out.push({
+      id,
+      url: youtubeWatchUrl(id),
+      title: video.title,
+      thumbnailUrl: thumb.startsWith("https://") ? thumb : youtubeThumbnailUrl(id),
+      views: typeof video.viewCount === "number" ? video.viewCount : null,
+    });
+    if (out.length >= 6) break;
+  }
+  return out;
+}
+
+async function loadYouTubeRecentVideos(
   accessToken: string,
   uploadsPlaylistId: string | null | undefined
-): Promise<OfficialPostSample[]> {
-  if (!uploadsPlaylistId) return [];
+): Promise<{ posts: OfficialPostSample[]; videos: YouTubeOfficialVideo[] }> {
+  if (!uploadsPlaylistId) return { posts: [], videos: [] };
   const listed = await fetchYouTubeUploadsPlaylistItems(
     accessToken,
     uploadsPlaylistId,
     YT_VIDEO_RECENT_LIMIT
   );
-  if (!listed.ok || !listed.videoIds.length) return [];
+  if (!listed.ok || !listed.videoIds.length) return { posts: [], videos: [] };
 
   const videos = await fetchYouTubeVideosStats(accessToken, listed.videoIds);
   if (!videos.ok) {
     console.error("[official-stats] youtube videos fetch failed", videos.error);
-    return [];
+    return { posts: [], videos: [] };
   }
 
   const posts: OfficialPostSample[] = [];
@@ -505,17 +546,21 @@ async function loadYouTubeRecentPostSamples(
     const sample = youTubeVideoToSample(v);
     if (sample) posts.push(sample);
   }
-  return posts;
+  return { posts, videos: youTubeDisplayVideos(videos.videos) };
 }
 
-async function loadYouTubeAudienceBestEffort(
-  accessToken: string
-): Promise<OfficialStatsResult["audience"]> {
+async function loadYouTubeAnalyticsBestEffort(accessToken: string): Promise<{
+  audience: OfficialStatsResult["audience"];
+  countries: YouTubeOfficialExtras["countries"];
+}> {
   try {
     const analytics = await fetchYouTubeAudienceAnalytics(accessToken);
-    return summarizeYouTubeAudienceDemographics(analytics.ageGenderRows);
+    return {
+      audience: summarizeYouTubeAudienceDemographics(analytics.ageGenderRows),
+      countries: summarizeYouTubeCountryDemographics(analytics.countryRows),
+    };
   } catch {
-    return null;
+    return { audience: null, countries: [] };
   }
 }
 
@@ -543,19 +588,32 @@ export async function fetchYouTubeOfficialStats(opts: {
     (opts.username || "").replace(/^@+/, "").trim() ||
     undefined;
 
-  const posts = await loadYouTubeRecentPostSamples(accessToken, channel.uploadsPlaylistId);
-  const audience = await loadYouTubeAudienceBestEffort(accessToken);
+  const [loaded, analytics] = await Promise.all([
+    loadYouTubeRecentVideos(accessToken, channel.uploadsPlaylistId),
+    loadYouTubeAnalyticsBestEffort(accessToken),
+  ]);
 
-  return {
-    ok: true,
-    stats: computeYouTubeOfficialMetrics({
-      followers,
-      postsCount,
-      posts,
-      username,
-      audience,
-    }),
+  const stats = computeYouTubeOfficialMetrics({
+    followers,
+    postsCount,
+    posts: loaded.posts,
+    username,
+    audience: analytics.audience,
+  });
+  const totalViews =
+    typeof channel.viewCount === "number" && Number.isFinite(channel.viewCount) && channel.viewCount >= 0
+      ? Math.round(channel.viewCount)
+      : null;
+  stats.youtube = {
+    channelId: channel.channelId || null,
+    title: channel.title,
+    avatarUrl: channel.avatarUrl,
+    totalViews,
+    countries: analytics.countries,
+    videos: loaded.videos,
   };
+
+  return { ok: true, stats };
 }
 
 /** Public badge predicate: official API source + active OAuth connection. */
@@ -563,6 +621,69 @@ export function accountHasOfficialVerifiedStats(account: unknown): boolean {
   if (!account || typeof account !== "object") return false;
   const a = account as { stats_source?: unknown; oauth_connected?: unknown };
   return a.stats_source === "official" && a.oauth_connected === true;
+}
+
+/**
+ * Public profile stat row. A positive follower count shows the platform.
+ * An officially connected account shows even when subscribers/followers are 0.
+ */
+export function publicStatPlatformVisible(opts: {
+  followerCount: number | null | undefined;
+  account: unknown;
+}): boolean {
+  if (accountHasOfficialVerifiedStats(opts.account)) return true;
+  return typeof opts.followerCount === "number" && opts.followerCount > 0;
+}
+
+/** Fields written onto the YouTube accounts entry from an official sync. */
+export function youtubeAccountFieldsFromStats(stats: OfficialStatsResult): Record<string, unknown> {
+  const extra = stats.youtube;
+  if (!extra) return {};
+  const out: Record<string, unknown> = {};
+  const channelId = String(extra.channelId || "").trim();
+  if (channelId) out.channel_id = channelId;
+  const title = String(extra.title || "").trim();
+  if (title) out.channel_title = title;
+  const avatar = String(extra.avatarUrl || "").trim();
+  if (avatar.startsWith("https://")) out.channel_avatar_url = avatar;
+  if (typeof extra.totalViews === "number" && Number.isFinite(extra.totalViews) && extra.totalViews >= 0) {
+    out.total_views = Math.round(extra.totalViews);
+  }
+
+  const videos: Array<Record<string, unknown>> = [];
+  for (const video of extra.videos || []) {
+    const url = String(video?.url || "").trim();
+    const id = String(video?.id || "").trim();
+    if (!id || !url.startsWith("https://")) continue;
+    const thumb = String(video.thumbnailUrl || "").trim();
+    videos.push({
+      id,
+      url,
+      title: video.title ? String(video.title) : null,
+      thumbnail_url: thumb.startsWith("https://") ? thumb : null,
+      views: typeof video.views === "number" && Number.isFinite(video.views) ? Math.round(video.views) : null,
+    });
+    if (videos.length >= 6) break;
+  }
+  if (videos.length) out.yt_videos = videos;
+
+  const countries: Array<{ code: string; percent: number }> = [];
+  for (const row of extra.countries || []) {
+    const code = String(row?.code || "").trim().toUpperCase();
+    const percent = typeof row?.percent === "number" ? row.percent : Number.NaN;
+    if (!/^[A-Z]{2}$/.test(code) || !Number.isFinite(percent) || percent <= 0) continue;
+    countries.push({ code, percent });
+  }
+  if (stats.audience || countries.length) {
+    const audience: Record<string, unknown> = { countries };
+    if (stats.audience) {
+      audience.male_percent = stats.audience.malePercent;
+      audience.female_percent = stats.audience.femalePercent;
+      audience.top_age = stats.audience.topAge;
+    }
+    out.yt_audience = audience;
+  }
+  return out;
 }
 
 export function hasOfficialVerifiedStats(accounts: unknown): boolean {

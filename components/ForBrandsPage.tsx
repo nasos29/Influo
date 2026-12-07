@@ -489,7 +489,7 @@ export default function ForBrandsPage({ socialProofStats, openCampaignsCount }: 
               >
                 <span aria-hidden>×</span>
               </button>
-              <BrandSignupForm embedded />
+              <BrandSignupForm embedded lang={lang} />
             </div>
           </div>
         </dialog>

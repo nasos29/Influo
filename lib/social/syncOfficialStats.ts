@@ -21,6 +21,7 @@ import {
   fetchInstagramOfficialStats,
   fetchTikTokOfficialStats,
   fetchYouTubeOfficialStats,
+  youtubeAccountFieldsFromStats,
   type OfficialStatsResult,
 } from "@/lib/social/officialStats";
 import type { TopPost } from "@/lib/topPosts";
@@ -151,6 +152,10 @@ function applyOfficialToAccount(
 
   if (scrapeFlags.engagement_display_hidden === true) {
     next.engagement_display_hidden = true;
+  }
+
+  if (platform === "youtube") {
+    Object.assign(next, youtubeAccountFieldsFromStats(stats));
   }
 
   return next;

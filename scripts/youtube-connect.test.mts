@@ -33,6 +33,7 @@ const {
 const {
   mapYouTubeAgeGroup,
   summarizeYouTubeAudienceDemographics,
+  summarizeYouTubeCountryDemographics,
 } = await import("../lib/social/demographicsSummary.ts");
 const {
   isCreatorConnectPlatform,
@@ -248,6 +249,20 @@ test("YouTube demographics mapping is best-effort; empty/incomplete → null", (
   });
   assert.equal(rows.length, 1);
   assert.equal(rows[0]!.viewerPercentage, 55);
+
+  const countries = summarizeYouTubeCountryDemographics([
+    { dimensions: ["gr"], viewerPercentage: 40 },
+    { dimensions: ["US"], viewerPercentage: 25.24 },
+    { dimensions: ["us"], viewerPercentage: 5 },
+    { dimensions: ["de"], viewerPercentage: 10 },
+    { dimensions: ["not-a-country"], viewerPercentage: 90 },
+    { dimensions: ["fr"], viewerPercentage: 0 },
+  ]);
+  assert.deepEqual(countries, [
+    { code: "GR", percent: 40 },
+    { code: "US", percent: 30.2 },
+    { code: "DE", percent: 10 },
+  ]);
 });
 
 test("platform label mapping and success message include youtube", () => {

@@ -4,6 +4,8 @@ import test from "node:test";
 const {
   accountHasOfficialVerifiedStats,
   computeInstagramOfficialMetrics,
+  publicStatPlatformVisible,
+  youtubeAccountFieldsFromStats,
   computeTikTokOfficialMetrics,
   hasOfficialVerifiedStats,
   medianNumber,
@@ -473,4 +475,51 @@ test("fetch TikTok official stats with mocked Display API", async () => {
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("public stat rows keep an official channel with 0 followers", () => {
+  const official = { stats_source: "official", oauth_connected: true };
+  assert.equal(publicStatPlatformVisible({ followerCount: 0, account: official }), true);
+  assert.equal(publicStatPlatformVisible({ followerCount: undefined, account: official }), true);
+  assert.equal(
+    publicStatPlatformVisible({ followerCount: 0, account: { platform: "YouTube", followers: "0" } }),
+    false
+  );
+  assert.equal(
+    publicStatPlatformVisible({ followerCount: 1200, account: { followers: "1200" } }),
+    true
+  );
+});
+
+test("youtube account fields keep channel, views, videos, and analytics audience", () => {
+  const fields = youtubeAccountFieldsFromStats({
+    followers: "0",
+    engagement_rate: "N/A",
+    avg_likes: "0",
+    username: "MyHandle",
+    audience: { malePercent: 40, femalePercent: 60, topAge: "25-34" },
+    youtube: {
+      channelId: "UCxxxxxxxxxxxxxxxxxxxxxx",
+      title: "My Channel",
+      avatarUrl: "https://yt3.ggpht.com/avatar.jpg",
+      totalViews: 0,
+      countries: [{ code: "GR", percent: 55 }],
+      videos: [
+        {
+          id: "abc123",
+          url: "https://www.youtube.com/watch?v=abc123",
+          title: "Hello",
+          thumbnailUrl: "https://i.ytimg.com/vi/abc123/hqdefault.jpg",
+          views: 10,
+        },
+      ],
+    },
+  });
+  assert.equal(fields.channel_title, "My Channel");
+  assert.equal(fields.total_views, 0);
+  assert.equal((fields.yt_videos as Array<{ title: string }>)[0]?.title, "Hello");
+  const audience = fields.yt_audience as { male_percent: number; countries: Array<{ code: string }> };
+  assert.equal(audience.male_percent, 40);
+  assert.equal(audience.countries[0]?.code, "GR");
+  assert.deepEqual(youtubeAccountFieldsFromStats({ followers: "1", engagement_rate: "1%", avg_likes: "1" }), {});
 });
