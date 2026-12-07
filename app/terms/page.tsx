@@ -21,6 +21,31 @@ type TermsCopy = {
   back: string;
 };
 
+const YOUTUBE_API_TERMS_SECTION: Record<"el" | "en", TermsSection> = {
+  el: {
+    title: "16. YouTube και υπηρεσίες Google API",
+    paragraphs: [
+      "Η Πλατφόρμα χρησιμοποιεί τις YouTube API Services για την προαιρετική σύνδεση του καναλιού YouTube ενός Δημιουργού, με σκοπό την εμφάνιση επαληθευμένων στατιστικών στο προφίλ του. Με τη χρήση αυτής της λειτουργίας (σύνδεση YouTube), ο Χρήστης συμφωνεί ότι δεσμεύεται και από τους Όρους Παροχής Υπηρεσιών του YouTube (https://www.youtube.com/t/terms). Η χρήση δεδομένων που λαμβάνουμε από τις υπηρεσίες Google και YouTube περιγράφεται στην Πολιτική Απορρήτου. Ο Δημιουργός μπορεί να αποσυνδέσει το κανάλι από την επεξεργασία προφίλ ή να ανακαλέσει την πρόσβαση από τη σελίδα ρυθμίσεων ασφαλείας της Google (https://security.google.com/settings/security/permissions).",
+    ],
+  },
+  en: {
+    title: "16. YouTube and Google API Services",
+    paragraphs: [
+      "The Platform uses YouTube API Services for the optional connection of a Creator's YouTube channel, in order to display verified statistics on their profile. By using this feature (YouTube connect), the User agrees to be bound by the YouTube Terms of Service (https://www.youtube.com/t/terms). How we use data received from Google and YouTube services is described in the Privacy Policy. The Creator may disconnect the channel from profile edit, or revoke access from Google's security settings page (https://security.google.com/settings/security/permissions).",
+    ],
+  },
+};
+
+/** YouTube ToS clause must live in our own terms (Developer Policies III.A.1). */
+function sectionsWithYouTubeTerms(sections: TermsSection[], lang: "el" | "en"): TermsSection[] {
+  const contactTitle = lang === "el" ? "17. Επικοινωνία" : "17. Contact";
+  const withoutContact = sections.slice(0, -1);
+  const contact = sections[sections.length - 1];
+  if (!contact) return [YOUTUBE_API_TERMS_SECTION[lang]];
+  return [...withoutContact, YOUTUBE_API_TERMS_SECTION[lang], { ...contact, title: contactTitle }];
+}
+
+
 function TermsSectionBlock({ section }: { section: TermsSection }) {
   const bullets = section.bullets ?? [];
   // A bullet list sits after the opening paragraph. Any further paragraphs follow the list.
@@ -170,13 +195,7 @@ export default function TermsPage() {
           ],
         },
         {
-          title: "16. YouTube και υπηρεσίες Google API",
-          paragraphs: [
-            "Η Πλατφόρμα χρησιμοποιεί τις YouTube API Services για την προαιρετική σύνδεση του καναλιού YouTube ενός Δημιουργού, με σκοπό την εμφάνιση επαληθευμένων στατιστικών στο προφίλ του. Με τη χρήση αυτής της λειτουργίας (σύνδεση YouTube), ο Χρήστης συμφωνεί ότι δεσμεύεται και από τους Όρους Παροχής Υπηρεσιών του YouTube (https://www.youtube.com/t/terms). Η χρήση δεδομένων που λαμβάνουμε από τις υπηρεσίες Google και YouTube περιγράφεται στην Πολιτική Απορρήτου. Ο Δημιουργός μπορεί να αποσυνδέσει το κανάλι από την επεξεργασία προφίλ ή να ανακαλέσει την πρόσβαση από τη σελίδα ρυθμίσεων ασφαλείας της Google (https://security.google.com/settings/security/permissions).",
-          ],
-        },
-        {
-          title: "17. Επικοινωνία",
+          title: "16. Επικοινωνία",
           paragraphs: [
             "Για ερωτήματα σχετικά με τους Όρους, οι Χρήστες μπορούν να επικοινωνούν μέσω της σελίδας Επικοινωνία ή στο support@influo.gr.",
           ],
@@ -294,13 +313,7 @@ export default function TermsPage() {
           ],
         },
         {
-          title: "16. YouTube and Google API Services",
-          paragraphs: [
-            "The Platform uses YouTube API Services for the optional connection of a Creator's YouTube channel, in order to display verified statistics on their profile. By using this feature (YouTube connect), the User agrees to be bound by the YouTube Terms of Service (https://www.youtube.com/t/terms). How we use data received from Google and YouTube services is described in the Privacy Policy. The Creator may disconnect the channel from profile edit, or revoke access from Google's security settings page (https://security.google.com/settings/security/permissions).",
-          ],
-        },
-        {
-          title: "17. Contact",
+          title: "16. Contact",
           paragraphs: [
             "For questions regarding the Terms, Users may get in touch through the Contact page or at support@influo.gr.",
           ],
@@ -326,7 +339,7 @@ export default function TermsPage() {
             <p className="text-slate-700 leading-relaxed">{txt.intro}</p>
           </div>
 
-          {txt.sections.map((section) => (
+          {sectionsWithYouTubeTerms(txt.sections, lang).map((section) => (
             <TermsSectionBlock key={section.title} section={section} />
           ))}
         </div>
