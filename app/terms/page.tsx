@@ -4,9 +4,8 @@
 import Link from 'next/link';
 import SiteHeader from '@/components/SiteHeader';
 import { LEGAL_LAST_UPDATED } from '@/lib/legalDates';
-import { SUPPORT_EMAIL, withLegalText } from '@/lib/legalTextLinks';
+import { withLegalText } from '@/lib/legalTextLinks';
 import { useMarketingLang } from '@/lib/useMarketingLang';
-
 
 type TermsSection = {
   title: string;
