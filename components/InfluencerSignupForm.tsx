@@ -181,7 +181,7 @@ const SIGNUP_COPY = {
   socialSignupIg: { el: "Εγγραφή με Instagram", en: "Sign up with Instagram" },
   socialSignupTt: { el: "Εγγραφή με TikTok", en: "Sign up with TikTok" },
   socialSignupYt: { el: "Εγγραφή με YouTube", en: "Sign up with YouTube" },
-  socialSignupNote: { el: "Συμπληρώνουμε αυτόματα όνομα, φωτογραφία, bio και followers — και τα στατιστικά σου εμφανίζονται ως επαληθευμένα.", en: "We autofill your name, photo, bio and followers — and your stats show as verified." },
+  socialSignupNote: { el: "Συμπληρώνουμε αυτόματα όνομα, φωτογραφία, bio και followers — και τα στατιστικά σου εμφανίζονται ως επαληθευμένα. Μετά τη σύνδεση με το TikTok, μπορείς να προσθέσεις από το προφίλ σου και τα υπόλοιπα δίκτυά σου, όπως Instagram και YouTube.", en: "We autofill your name, photo, bio and followers — and your stats show as verified. After connecting TikTok, you can add your other networks, like Instagram and YouTube, from your profile." },
   socialSignupDivider: { el: "ή συμπλήρωσε χειροκίνητα", en: "or fill in manually" },
   socialConnectedBanner: { el: "Συνδέθηκες ως @{username} — συμπλήρωσε μόνο τα υπόλοιπα.", en: "Connected as @{username} — just complete the rest." },
   socialDisconnect: { el: "Αποσύνδεση", en: "Disconnect" },
