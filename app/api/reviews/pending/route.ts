@@ -72,6 +72,7 @@ export async function GET(req: Request) {
       source?: "proposal" | "campaign";
       applicationId?: string;
       brandName: string;
+      brandEmail?: string | null;
       creatorName: string | null;
       profileUrl: string | null;
       needsReview: boolean;
@@ -133,6 +134,7 @@ export async function GET(req: Request) {
         proposalId: String(row.id),
         source: "proposal",
         brandName: row.brand_name || brandEmail,
+        brandEmail,
         creatorName,
         profileUrl,
         needsReview,
@@ -233,6 +235,7 @@ export async function GET(req: Request) {
           source: "campaign",
           applicationId: String(row.id),
           brandName,
+          brandEmail: brandEmail || null,
           creatorName,
           profileUrl,
           needsReview,

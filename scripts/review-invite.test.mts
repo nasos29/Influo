@@ -145,3 +145,46 @@ test("helper copy for both parties", () => {
   assert.equal(reviewHelperText("influencer", "el"), REVIEW_HELPER_CREATOR_EL);
   assert.equal(reviewHelperText("brand", "el"), REVIEW_HELPER_BRAND_EL);
 });
+
+test("campaign open token round-trip and creator destination", () => {
+  process.env.REVIEW_INVITE_SECRET = "test-review-secret";
+  process.env.NEXT_PUBLIC_SITE_URL = "https://influo.gr";
+  const id = "fb71a97b-af71-4b73-9008-a375842a7a8b";
+  const token = reviewOpenToken("campaign", id, "influencer", 5);
+  const parsed = parseReviewOpenToken(token);
+  assert.deepEqual(parsed, {
+    kind: "open",
+    source: "campaign",
+    id,
+    party: "influencer",
+    rating: 5,
+  });
+  const dest = reviewOpenDestination(parsed!, {});
+  assert.match(dest, /tab=campaigns/);
+  assert.match(dest, /reviewBrand=1/);
+  assert.match(dest, /source=campaign/);
+  assert.match(dest, /applicationId=fb71a97b-af71-4b73-9008-a375842a7a8b/);
+  assert.match(dest, /rating=5/);
+  assert.doesNotMatch(dest, /tab=proposals/);
+});
+
+test("campaign brand open destination keeps review modal query", () => {
+  process.env.REVIEW_INVITE_SECRET = "test-review-secret";
+  process.env.NEXT_PUBLIC_SITE_URL = "https://influo.gr";
+  const dest = reviewOpenDestination(
+    {
+      kind: "open",
+      source: "campaign",
+      id: "fb71a97b-af71-4b73-9008-a375842a7a8b",
+      party: "brand",
+      rating: 4,
+    },
+    { profileUrl: "https://influo.gr/in/karyna-selaudoux" }
+  );
+  assert.match(dest, /tab=reviews/);
+  assert.match(dest, /review=1/);
+  assert.match(dest, /rating=4/);
+  assert.match(dest, /source=campaign/);
+  assert.match(dest, /applicationId=fb71a97b-af71-4b73-9008-a375842a7a8b/);
+});
+
