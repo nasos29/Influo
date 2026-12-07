@@ -1,13 +1,12 @@
 // app/terms/page.tsx
 "use client";
 
-import { Fragment, type ReactNode } from 'react';
 import Link from 'next/link';
 import SiteHeader from '@/components/SiteHeader';
 import { LEGAL_LAST_UPDATED } from '@/lib/legalDates';
+import { SUPPORT_EMAIL, withLegalText } from '@/lib/legalTextLinks';
 import { useMarketingLang } from '@/lib/useMarketingLang';
 
-const SUPPORT_EMAIL = "support@influo.gr";
 
 type TermsSection = {
   title: string;
@@ -22,37 +21,6 @@ type TermsCopy = {
   sections: TermsSection[];
   back: string;
 };
-
-const LEGAL_LINK_CLASS = "text-blue-600 hover:text-blue-700 underline break-all";
-const LEGAL_TOKEN_RE = /(https:\/\/[^\s)]+|support@influo\.gr)/g;
-
-function withLegalText(text: string): ReactNode {
-  const parts = text.split(LEGAL_TOKEN_RE);
-  if (parts.length === 1) return text;
-  return parts.map((part, index) => {
-    if (part === SUPPORT_EMAIL) {
-      return (
-        <a key={index} href={`mailto:${SUPPORT_EMAIL}`} className={LEGAL_LINK_CLASS}>
-          {SUPPORT_EMAIL}
-        </a>
-      );
-    }
-    if (part.startsWith("https://")) {
-      return (
-        <a
-          key={index}
-          href={part}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={LEGAL_LINK_CLASS}
-        >
-          {part}
-        </a>
-      );
-    }
-    return <Fragment key={index}>{part}</Fragment>;
-  });
-}
 
 function TermsSectionBlock({ section }: { section: TermsSection }) {
   const bullets = section.bullets ?? [];

@@ -1,28 +1,6 @@
-import { Fragment, type ReactNode } from "react";
+import { withLegalText } from "@/lib/legalTextLinks";
 
 type Lang = "el" | "en";
-
-const LINK_CLASS = "text-blue-600 hover:text-blue-700 underline break-all";
-const LEGAL_TOKEN_RE = /(https:\/\/[^\s)]+)/g;
-
-function withLegalLinks(text: string): ReactNode {
-  const parts = text.split(LEGAL_TOKEN_RE);
-  if (parts.length === 1) return text;
-  return parts.map((part, index) => {
-    if (!part.startsWith("https://")) return <Fragment key={index}>{part}</Fragment>;
-    return (
-      <a
-        key={index}
-        href={part}
-        target="_blank"
-        rel="noopener noreferrer"
-        className={LINK_CLASS}
-      >
-        {part}
-      </a>
-    );
-  });
-}
 
 const COPY = {
   title: {
@@ -94,7 +72,7 @@ export default function SocialConnectPrivacySection({ lang }: { lang: Lang }) {
                 : "text-slate-700 leading-relaxed mb-3"
           }
         >
-          {withLegalLinks(COPY[key][lang])}
+          {withLegalText(COPY[key][lang])}
         </p>
       ))}
     </section>
