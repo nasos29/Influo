@@ -23,22 +23,35 @@ type TermsCopy = {
   back: string;
 };
 
-function withMailto(text: string): ReactNode {
-  if (!text.includes(SUPPORT_EMAIL)) return text;
-  const parts = text.split(SUPPORT_EMAIL);
-  return parts.map((part, index) => (
-    <Fragment key={index}>
-      {part}
-      {index < parts.length - 1 ? (
-        <a
-          href={`mailto:${SUPPORT_EMAIL}`}
-          className="text-blue-600 hover:text-blue-700 underline"
-        >
+const LEGAL_LINK_CLASS = "text-blue-600 hover:text-blue-700 underline break-all";
+const LEGAL_TOKEN_RE = /(https:\/\/[^\s)]+|support@influo\.gr)/g;
+
+function withLegalText(text: string): ReactNode {
+  const parts = text.split(LEGAL_TOKEN_RE);
+  if (parts.length === 1) return text;
+  return parts.map((part, index) => {
+    if (part === SUPPORT_EMAIL) {
+      return (
+        <a key={index} href={`mailto:${SUPPORT_EMAIL}`} className={LEGAL_LINK_CLASS}>
           {SUPPORT_EMAIL}
         </a>
-      ) : null}
-    </Fragment>
-  ));
+      );
+    }
+    if (part.startsWith("https://")) {
+      return (
+        <a
+          key={index}
+          href={part}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={LEGAL_LINK_CLASS}
+        >
+          {part}
+        </a>
+      );
+    }
+    return <Fragment key={index}>{part}</Fragment>;
+  });
 }
 
 function TermsSectionBlock({ section }: { section: TermsSection }) {
@@ -57,7 +70,7 @@ function TermsSectionBlock({ section }: { section: TermsSection }) {
             bullets.length > 0 || index < lead.length - 1 ? " mb-3" : ""
           }`}
         >
-          {withMailto(paragraph)}
+          {withLegalText(paragraph)}
         </p>
       ))}
       {bullets.length > 0 && (
@@ -69,7 +82,7 @@ function TermsSectionBlock({ section }: { section: TermsSection }) {
       )}
       {trailing.map((paragraph) => (
         <p key={paragraph} className="text-slate-700 mt-4 leading-relaxed">
-          {withMailto(paragraph)}
+          {withLegalText(paragraph)}
         </p>
       ))}
     </section>
@@ -190,7 +203,13 @@ export default function TermsPage() {
           ],
         },
         {
-          title: "16. Επικοινωνία",
+          title: "16. YouTube και υπηρεσίες Google API",
+          paragraphs: [
+            "Η Πλατφόρμα χρησιμοποιεί τις YouTube API Services για την προαιρετική σύνδεση του καναλιού YouTube ενός Δημιουργού, με σκοπό την εμφάνιση επαληθευμένων στατιστικών στο προφίλ του. Με τη χρήση αυτής της λειτουργίας (σύνδεση YouTube), ο Χρήστης συμφωνεί ότι δεσμεύεται και από τους Όρους Παροχής Υπηρεσιών του YouTube (https://www.youtube.com/t/terms). Η χρήση δεδομένων που λαμβάνουμε από τις υπηρεσίες Google και YouTube περιγράφεται στην Πολιτική Απορρήτου. Ο Δημιουργός μπορεί να αποσυνδέσει το κανάλι από την επεξεργασία προφίλ ή να ανακαλέσει την πρόσβαση από τη σελίδα ρυθμίσεων ασφαλείας της Google (https://security.google.com/settings/security/permissions).",
+          ],
+        },
+        {
+          title: "17. Επικοινωνία",
           paragraphs: [
             "Για ερωτήματα σχετικά με τους Όρους, οι Χρήστες μπορούν να επικοινωνούν μέσω της σελίδας Επικοινωνία ή στο support@influo.gr.",
           ],
@@ -308,7 +327,13 @@ export default function TermsPage() {
           ],
         },
         {
-          title: "16. Contact",
+          title: "16. YouTube and Google API Services",
+          paragraphs: [
+            "The Platform uses YouTube API Services for the optional connection of a Creator's YouTube channel, in order to display verified statistics on their profile. By using this feature (YouTube connect), the User agrees to be bound by the YouTube Terms of Service (https://www.youtube.com/t/terms). How we use data received from Google and YouTube services is described in the Privacy Policy. The Creator may disconnect the channel from profile edit, or revoke access from Google's security settings page (https://security.google.com/settings/security/permissions).",
+          ],
+        },
+        {
+          title: "17. Contact",
           paragraphs: [
             "For questions regarding the Terms, Users may get in touch through the Contact page or at support@influo.gr.",
           ],
