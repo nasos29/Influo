@@ -2,11 +2,13 @@
 
 import { useImageCrop, LOGO_CROP, LOGO_HINT } from "@/components/ImageCropDialog";
 import { useState, useEffect, useRef } from 'react';
+import { usePathname } from 'next/navigation';
 import { trackSignUp } from "@/lib/ga";
 import { supabase } from '@/lib/supabaseClient';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
-import { getStoredLanguage } from '@/lib/language';
+import { getStoredLanguage, type Language } from '@/lib/language';
+import { resolveSignupFormLang } from '@/lib/signupFormLang';
 import { prepareImageForStorage } from '@/lib/prepareImageForStorage';
 import { formatCategoryLabels, formatStoredCategories } from '@/lib/categories';
 import CategoryCheckboxList from '@/components/CategoryCheckboxList';
@@ -117,9 +119,17 @@ const t = {
 const inputClass = "w-full px-3.5 py-3 !bg-white !text-slate-900 border border-slate-300 rounded-lg focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900 outline-none transition-colors placeholder:text-slate-400";
 const labelClass = "mb-1.5 block text-sm font-medium text-slate-800";
 
-export default function BrandSignupForm({ embedded = false }: { embedded?: boolean }) {
+export default function BrandSignupForm({
+  embedded = false,
+  lang: langProp,
+}: {
+  embedded?: boolean;
+  /** Page language. /en passes "en"; a header toggle updates this. */
+  lang?: Lang;
+}) {
   const logoCrop = useImageCrop();
-  const [lang, setLang] = useState<Lang>("el");
+  const pathname = usePathname();
+  const [storedLang, setStoredLang] = useState<Language>("el");
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -128,11 +138,12 @@ export default function BrandSignupForm({ embedded = false }: { embedded?: boole
   const [step, setStep] = useState(1);
   
   const router = useRouter();
-  const txt = t[lang];
 
   useEffect(() => {
-    setLang(getStoredLanguage());
+    setStoredLang(getStoredLanguage());
   }, []);
+  const lang = resolveSignupFormLang(langProp, pathname, storedLang);
+  const txt = t[lang];
 
   useEffect(() => {
     if (!success || signUpTracked.current) return;

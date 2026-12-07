@@ -177,9 +177,9 @@ export default function SignupChoiceModal({
           {picked ? (
             <div className="p-3 sm:p-5 max-sm:min-h-0 max-sm:flex-1 max-sm:p-0">
               {picked === "influencer" ? (
-                <InfluencerSignupForm onByteTransferChange={setUploadBusy} />
+                <InfluencerSignupForm lang={lang} onByteTransferChange={setUploadBusy} />
               ) : (
-                <BrandSignupForm embedded />
+                <BrandSignupForm embedded lang={lang} />
               )}
             </div>
           ) : (

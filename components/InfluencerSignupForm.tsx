@@ -1,11 +1,15 @@
 "use client";
 
 import { useMemo, useState, useEffect, useRef } from "react";
+import { usePathname } from "next/navigation";
 import { trackSignUp } from "@/lib/ga";
 import { supabase } from "@/lib/supabaseClient";
 import { sessionFetch } from "@/lib/sessionFetch";
 import Image from "next/image";
-import { getStoredLanguage, setStoredLanguage } from '@/lib/language';
+import { getStoredLanguage, type Language } from '@/lib/language';
+import { resolveSignupFormLang } from '@/lib/signupFormLang';
+import { isGoTrueUserAlreadyExists } from '@/lib/gotrueAuthError';
+import { creatorSignupPriceError } from '@/lib/signupClientValidation';
 import {
   FACEBOOK_VIDEO_LINK_ERROR,
   UNSUPPORTED_VIDEO_LINK_ERROR,
@@ -44,7 +48,6 @@ import LocationTypeahead from "@/components/LocationTypeahead";
 import DmyDateField from "@/components/DmyDateField";
 import CreatorPlatformPrices from "@/components/CreatorPlatformPrices";
 import {
-  creatorPricesHaveInvalid,
   emptyCreatorServicePrices,
   extrasFromCreatorPrices,
   FIXED_PRICE_MESSAGE,
@@ -218,17 +221,20 @@ function alsoConnectLabel(
 }
 
 export default function InfluencerSignupForm({
+  lang: langProp,
   onByteTransferChange,
 }: {
+  /** Page language. /en passes "en"; a header toggle updates this. */
+  lang?: Lang;
   /** Fired while signup portfolio files are queued/checking/sending (modal should not close). */
   onByteTransferChange?: (busy: boolean) => void;
 } = {}) {
-  const [lang, setLang] = useState<Lang>("el"); // Default to Greek, will be updated in useEffect
-
-  // Load language from localStorage on client-side
+  const pathname = usePathname();
+  const [storedLang, setStoredLang] = useState<Language>("el");
   useEffect(() => {
-    setLang(getStoredLanguage());
+    setStoredLang(getStoredLanguage());
   }, []);
+  const lang = resolveSignupFormLang(langProp, pathname, storedLang);
 
   const [step, setStep] = useState(1);
   const signUpTracked = useRef(false);
@@ -938,6 +944,7 @@ export default function InfluencerSignupForm({
     setAudienceMissing([]);
 
     setLoading(true);
+    let createdAuthUser = false;
     try {
       // Validate categories before submitting
       if (categories.length === 0) {
@@ -994,6 +1001,13 @@ export default function InfluencerSignupForm({
         return;
       }
 
+      const priceError = creatorSignupPriceError(servicePrices, accounts, lang);
+      if (priceError) {
+        setMessage(priceError);
+        setLoading(false);
+        return;
+      }
+
       // Block duplicate Instagram/TikTok usernames before creating an auth user.
       const accountsForDupCheck = accounts.map((acc) => ({
         platform: acc.platform,
@@ -1030,11 +1044,7 @@ export default function InfluencerSignupForm({
       });
 
       if (authError) {
-          if (
-              authError.message.includes("already registered") ||
-              authError.message.includes("User already registered") ||
-              authError.message.includes("email")
-          ) {
+          if (isGoTrueUserAlreadyExists(authError)) {
               // Προσπαθούμε να καθαρίσουμε orphaned auth user
               try {
                   const cleanupResponse = await fetch('/api/auth/cleanup-orphaned', {
@@ -1091,6 +1101,8 @@ export default function InfluencerSignupForm({
           authUser = authData.user;
       }
 
+      createdAuthUser = Boolean(authUser?.id);
+
       clearLoggedOutMark();
 
       // 2. Uploads (WebP/JPEG resize client-side → less Storage egress)
@@ -1140,17 +1152,7 @@ export default function InfluencerSignupForm({
           return row;
         });
 
-      if (creatorPricesHaveInvalid(servicePrices, accounts)) {
-        throw new Error(FIXED_PRICE_MESSAGE[lang]);
-      }
       const packagesPayload = packagesForSave(packagesFromCreatorPrices(servicePrices, accounts));
-      if (packagesPayload.length < 1) {
-        throw new Error(
-          lang === "el"
-            ? "Προσθέστε τουλάχιστον ένα πακέτο με τιμή."
-            : "Add at least one package with a price."
-        );
-      }
       const rateCardPayload = mergeRateCard(
         rateCardFromPackages(packagesPayload),
         extrasFromCreatorPrices(servicePrices)
@@ -1312,6 +1314,17 @@ export default function InfluencerSignupForm({
       setStep(4);
     } catch (err: any) {
       console.error(err);
+      if (createdAuthUser) {
+        try {
+          await fetch("/api/auth/cleanup-orphaned", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email }),
+          });
+        } catch (cleanupErr) {
+          console.error("[Signup] orphan cleanup after failure:", cleanupErr);
+        }
+      }
       const errorMessage = err.message.includes("already registered") || err.message.includes("23505") || err.message.includes("κωδικός") || err.message.includes("βιογραφικό") || err.message.includes("biography") || err.message.includes("ημερομηνία γέννησης") || err.message.includes("date of birth") || err.message.includes("Date of birth") || err.message.includes("username") || err.message.includes("φωτογραφία") || err.message.includes("photo") || err.message.includes("πλατφόρμα") || err.message.includes("platform")
           ? err.message 
           : (lang === "el" ? "Σφάλμα: " : "Error: ") + err.message;

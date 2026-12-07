@@ -415,6 +415,7 @@ export type YouTubeVideoStats = {
   viewCount: number | null;
   likeCount: number | null;
   commentCount: number | null;
+  thumbnailUrl: string | null;
 };
 
 export async function fetchYouTubeUploadsPlaylistItems(
@@ -474,6 +475,16 @@ function mapYouTubeVideoItem(item: Record<string, unknown>): YouTubeVideoStats |
     item.statistics && typeof item.statistics === "object"
       ? (item.statistics as Record<string, unknown>)
       : {};
+  const thumbs =
+    snippet.thumbnails && typeof snippet.thumbnails === "object"
+      ? (snippet.thumbnails as Record<string, { url?: string }>)
+      : {};
+  const thumbnailUrl =
+    asOptionalString(thumbs.high?.url) ||
+    asOptionalString(thumbs.medium?.url) ||
+    asOptionalString(thumbs.default?.url) ||
+    null;
+
   return {
     id,
     title: asOptionalString(snippet.title) ?? null,
@@ -481,6 +492,7 @@ function mapYouTubeVideoItem(item: Record<string, unknown>): YouTubeVideoStats |
     viewCount: asOptionalNumber(statistics.viewCount) ?? null,
     likeCount: asOptionalNumber(statistics.likeCount) ?? null,
     commentCount: asOptionalNumber(statistics.commentCount) ?? null,
+    thumbnailUrl,
   };
 }
 
@@ -671,4 +683,33 @@ export function isCompleteYouTubeTokenSet(token: {
 
 export function youtubeWatchUrl(videoId: string): string {
   return `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`;
+}
+
+/** Public poster. YouTube serves this for any known video id. */
+export function youtubeThumbnailUrl(videoId: string): string {
+  return `https://i.ytimg.com/vi/${encodeURIComponent(videoId)}/hqdefault.jpg`;
+}
+
+/** Video id from a watch, shorts, or youtu.be URL. */
+export function youtubeVideoIdFromUrl(raw: string): string | null {
+  const text = String(raw || "").trim();
+  if (!text) return null;
+  try {
+    const url = new URL(text);
+    const host = url.hostname.toLowerCase().replace(/^www\./, "");
+    if (host === "youtu.be") {
+      const id = url.pathname.split("/").filter(Boolean)[0] || "";
+      return id || null;
+    }
+    if (host !== "youtube.com" && host !== "m.youtube.com") return null;
+    const fromQuery = url.searchParams.get("v");
+    if (fromQuery) return fromQuery;
+    const parts = url.pathname.split("/").filter(Boolean);
+    if ((parts[0] === "shorts" || parts[0] === "embed" || parts[0] === "live") && parts[1]) {
+      return parts[1];
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }

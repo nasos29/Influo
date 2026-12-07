@@ -274,6 +274,37 @@ function clampMalePercent(male: number, genderTotal: number): number {
   return malePercent;
 }
 
+export type YouTubeCountryShare = {
+  code: string;
+  percent: number;
+};
+
+/** Top country rows from YouTube Analytics (viewerPercentage), highest first. */
+export function summarizeYouTubeCountryDemographics(
+  countryRows: YouTubeAnalyticsPercentRow[] | null | undefined,
+  limit = 8
+): YouTubeCountryShare[] {
+  if (!Array.isArray(countryRows) || countryRows.length === 0) return [];
+  const totals = new Map<string, number>();
+  for (const row of countryRows) {
+    const pct = viewerPercentageOrNaN(row.viewerPercentage);
+    if (!Number.isFinite(pct) || pct <= 0) continue;
+    const code = String(row.dimensions?.[0] ?? "")
+      .trim()
+      .toUpperCase();
+    if (!/^[A-Z]{2}$/.test(code)) continue;
+    totals.set(code, (totals.get(code) || 0) + pct);
+  }
+  const cap = Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : 8;
+  return [...totals.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, cap)
+    .map(([code, percent]) => ({
+      code,
+      percent: Math.round(percent * 10) / 10,
+    }));
+}
+
 export function summarizeYouTubeAudienceDemographics(
   ageGenderRows: YouTubeAnalyticsPercentRow[] | null | undefined
 ): AudienceDemographicsSummary | null {

@@ -99,6 +99,9 @@ const ACCOUNT_KEYS = [
   "top_posts",
   "channel_id",
   "channel_handle",
+  "stats_source",
+  "oauth_connected",
+  "stats_synced_at",
 ] as const;
 
 const AUDIT_KEYS = [
