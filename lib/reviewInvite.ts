@@ -166,7 +166,21 @@ export function reviewOpenDestination(
       rating: String(rating),
       proposalId: payload.id,
     });
+    if (payload.source === "campaign") {
+      qs.set("source", "campaign");
+      qs.set("applicationId", payload.id);
+    }
     return `${base}?${qs.toString()}`;
+  }
+  if (payload.source === "campaign") {
+    const qs = new URLSearchParams({
+      tab: "campaigns",
+      reviewBrand: "1",
+      source: "campaign",
+      applicationId: payload.id,
+      rating: String(rating),
+    });
+    return `/dashboard?${qs.toString()}`;
   }
   return `/dashboard?tab=proposals&reviewBrand=1&proposalId=${id}&rating=${rating}`;
 }

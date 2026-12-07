@@ -2227,7 +2227,7 @@ export default function DashboardContent({ profile: initialProfile }: { profile:
     const [counterMessage, setCounterMessage] = useState('');
     const [savingCounterProposal, setSavingCounterProposal] = useState(false);
     const [showBrandReviewModal, setShowBrandReviewModal] = useState(false);
-    const [brandReviewTarget, setBrandReviewTarget] = useState<Proposal | null>(null);
+    const [brandReviewTarget, setBrandReviewTarget] = useState<{ brand_name: string; brand_email: string } | null>(null);
     const [brandReviewRating, setBrandReviewRating] = useState(5);
     const [brandReviewText, setBrandReviewText] = useState('');
     const [brandReviewSubmitting, setBrandReviewSubmitting] = useState(false);
@@ -2252,24 +2252,44 @@ export default function DashboardContent({ profile: initialProfile }: { profile:
     const [proposalsLoading, setProposalsLoading] = useState(true);
     const [proposalsError, setProposalsError] = useState<null | 'timeout' | 'error'>(null);
 
-    // Deep link from review-reminder / star emails: ?tab=proposals&reviewBrand=1&proposalId=&rating=
+    // Deep link from review-reminder / star emails (proposals or campaign applications).
     useEffect(() => {
-        if (!proposalsLoaded) return;
         if (searchParams?.get('reviewBrand') !== '1') return;
+        const ratingParam = Number(searchParams?.get('rating') || '');
+        const rating =
+            Number.isInteger(ratingParam) && ratingParam >= 1 && ratingParam <= 5 ? ratingParam : 5;
+        const source = searchParams?.get('source');
+        const applicationId =
+            searchParams?.get('applicationId') ||
+            (source === 'campaign' ? searchParams?.get('proposalId') : null);
+
+        if (source === 'campaign' || applicationId) {
+            const item = pendingCollabReviews.find(
+                (row) =>
+                    (row.source || 'proposal') === 'campaign' &&
+                    (String(row.applicationId || row.proposalId) === String(applicationId))
+            );
+            if (!item?.brandEmail) return;
+            setActiveTab('campaigns');
+            setBrandReviewTarget({ brand_name: item.brandName, brand_email: item.brandEmail });
+            setBrandReviewRating(rating);
+            setBrandReviewText('');
+            setShowBrandReviewModal(true);
+            return;
+        }
+
+        if (!proposalsLoaded) return;
         const proposalId = searchParams?.get('proposalId');
         if (!proposalId) return;
         const prop = proposals.find((p) => String(p.id) === String(proposalId));
         if (!prop) return;
         if (!(prop.influencer_agreement_accepted && prop.brand_agreement_accepted)) return;
         setActiveTab('proposals');
-        setBrandReviewTarget(prop);
-        const ratingParam = Number(searchParams?.get('rating') || '');
-        setBrandReviewRating(
-            Number.isInteger(ratingParam) && ratingParam >= 1 && ratingParam <= 5 ? ratingParam : 5
-        );
+        setBrandReviewTarget({ brand_name: prop.brand_name || '', brand_email: prop.brand_email || '' });
+        setBrandReviewRating(rating);
         setBrandReviewText('');
         setShowBrandReviewModal(true);
-    }, [proposalsLoaded, proposals, searchParams]);
+    }, [proposalsLoaded, proposals, pendingCollabReviews, searchParams]);
 
     useEffect(() => {
         if (!proposalsLoaded || cancelFocusDone.current) return;
@@ -2905,9 +2925,17 @@ export default function DashboardContent({ profile: initialProfile }: { profile:
                         void reloadPendingCollabReviews();
                     }}
                     onOpenReview={(item) => {
+                        if (item.source === 'campaign') {
+                            if (!item.brandEmail) return;
+                            setBrandReviewTarget({ brand_name: item.brandName, brand_email: item.brandEmail });
+                            setBrandReviewRating(5);
+                            setBrandReviewText('');
+                            setShowBrandReviewModal(true);
+                            return;
+                        }
                         const prop = proposals.find((p) => String(p.id) === String(item.proposalId));
                         if (!prop) return;
-                        setBrandReviewTarget(prop);
+                        setBrandReviewTarget({ brand_name: prop.brand_name || '', brand_email: prop.brand_email || '' });
                         setBrandReviewRating(5);
                         setBrandReviewText('');
                         setShowBrandReviewModal(true);
@@ -3389,7 +3417,7 @@ export default function DashboardContent({ profile: initialProfile }: { profile:
                                                                         <button
                                                                             type="button"
                                                                             onClick={() => {
-                                                                                setBrandReviewTarget(prop);
+                                                                                setBrandReviewTarget({ brand_name: prop.brand_name || '', brand_email: prop.brand_email || '' });
                                                                                 setBrandReviewRating(5);
                                                                                 setBrandReviewText('');
                                                                                 setShowBrandReviewModal(true);

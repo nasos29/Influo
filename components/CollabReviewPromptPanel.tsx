@@ -20,6 +20,7 @@ export type PendingCollabReview = {
   source?: "proposal" | "campaign";
   applicationId?: string;
   brandName: string;
+  brandEmail?: string | null;
   creatorName?: string | null;
   profileUrl?: string | null;
   needsReview: boolean;

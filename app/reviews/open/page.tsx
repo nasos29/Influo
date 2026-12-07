@@ -26,7 +26,7 @@ function ReviewOpenInner() {
         return;
       }
 
-      const res = await fetch(`/api/reviews/open?t=${encodeURIComponent(t)}`);
+      const res = await fetch(`/api/reviews/open?t=${encodeURIComponent(t)}&lang=${lang}`);
       const data = await res.json().catch(() => ({}));
       if (cancelled) return;
       if (!res.ok || !data?.ok || !data?.destination) {

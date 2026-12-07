@@ -111,6 +111,10 @@ type CampaignReviewRow = {
 const CAMPAIGN_REVIEW_SELECT =
   "id, influencer_id, status, proposed_price, delivery_confirmed_at, auto_completed_at, deliverable_status, reviewed_at, review_reminder_sent_at, review_reminder_second_sent_at, brand_review_reminder_sent_at, influencer_review_reminder_sent_at, brand_review_reminder_second_sent_at, influencer_review_reminder_second_sent_at, brand_review_prompts_declined_at, influencer_review_prompts_declined_at, brand_campaigns ( title, deadline, brands ( brand_name, contact_email ) )";
 
+/** Used when per-side stamp columns have not been migrated yet. */
+const CAMPAIGN_REVIEW_SELECT_LEGACY =
+  "id, influencer_id, status, proposed_price, delivery_confirmed_at, auto_completed_at, deliverable_status, reviewed_at, review_reminder_sent_at, review_reminder_second_sent_at, brand_review_prompts_declined_at, influencer_review_prompts_declined_at, brand_campaigns ( title, deadline, brands ( brand_name, contact_email ) )";
+
 /** Page size for reminder scans; every page is read (no per-run scan cap). */
 const SCAN_PAGE = 500;
 
@@ -175,12 +179,24 @@ async function stampProposalSideReminder(
     .is(col, null)
     .select("id")
     .maybeSingle();
-  if (error) {
-    if (/schema cache|column|PGRST204|42703/i.test(error.message || "")) return false;
+  if (!error) return !!data?.id;
+  if (!/schema cache|column|PGRST204|42703/i.test(error.message || "")) {
     console.error("[review-reminder] stamp failed", proposalId, col, error.message);
     return false;
   }
-  return !!data?.id;
+  const legacyCol = wave === "first" ? "review_reminder_sent_at" : "review_reminder_second_sent_at";
+  const legacy = await admin
+    .from("proposals")
+    .update({ [legacyCol]: sentAt })
+    .eq("id", proposalId)
+    .is(legacyCol, null)
+    .select("id")
+    .maybeSingle();
+  if (legacy.error) {
+    console.error("[review-reminder] stamp failed", proposalId, legacyCol, legacy.error.message);
+    return false;
+  }
+  return !!legacy.data?.id;
 }
 
 async function stampCampaignSideReminder(
@@ -198,11 +214,25 @@ async function stampCampaignSideReminder(
     .is(col, null)
     .select("id")
     .maybeSingle();
-  if (error) {
+  if (!error) return !!data?.id;
+  if (!/schema cache|column|PGRST204|42703/i.test(error.message || "")) {
     console.error("[review-reminder] campaign stamp failed", applicationId, col, error.message);
     return false;
   }
-  return !!data?.id;
+  // Prod may still lack per-side columns; stamp the legacy combined column so we do not resend daily.
+  const legacyCol = wave === "first" ? "review_reminder_sent_at" : "review_reminder_second_sent_at";
+  const legacy = await admin
+    .from("campaign_applications")
+    .update({ [legacyCol]: sentAt })
+    .eq("id", applicationId)
+    .is(legacyCol, null)
+    .select("id")
+    .maybeSingle();
+  if (legacy.error) {
+    console.error("[review-reminder] campaign stamp failed", applicationId, legacyCol, legacy.error.message);
+    return false;
+  }
+  return !!legacy.data?.id;
 }
 
 /** Stamp both sides after merged completion email (legacy helper). */
@@ -651,12 +681,29 @@ export async function runReviewReminders(
           .order("id", { ascending: true })
           .range(from, to) as unknown as PromiseLike<{ data: CampaignReviewRow[] | null; error: { message: string } | null }>
     );
-    if (error) {
-      if (!/review_reminder|review_prompts_declined|schema cache|column|PGRST204|42703/i.test(error.message || "")) {
-        errors.push(`campaign review: ${error.message}`);
+    let campaignRows = data;
+    let campaignError = error;
+    if (campaignError && /review_reminder|review_prompts_declined|schema cache|column|PGRST204|42703/i.test(campaignError.message || "")) {
+      const legacy = await fetchAllPages<CampaignReviewRow>(
+        (from, to) =>
+          admin
+            .from("campaign_applications")
+            .select(CAMPAIGN_REVIEW_SELECT_LEGACY)
+            .or("delivery_confirmed_at.not.is.null,auto_completed_at.not.is.null,deliverable_status.eq.approved")
+            .is("review_reminder_sent_at", null)
+            .neq("status", "cancelled")
+            .order("id", { ascending: true })
+            .range(from, to) as unknown as PromiseLike<{ data: CampaignReviewRow[] | null; error: { message: string } | null }>
+      );
+      campaignRows = legacy.rows;
+      campaignError = legacy.error;
+    }
+    if (campaignError) {
+      if (!/review_reminder|review_prompts_declined|schema cache|column|PGRST204|42703/i.test(campaignError.message || "")) {
+        errors.push(`campaign review: ${campaignError.message}`);
       }
     } else {
-      for (const row of data) {
+      for (const row of campaignRows) {
         if (isCollabEmailExcludedInfluencer(row.influencer_id)) {
           skipped += 1;
           continue;
@@ -770,12 +817,29 @@ export async function runReviewReminders(
           .order("id", { ascending: true })
           .range(from, to) as unknown as PromiseLike<{ data: CampaignReviewRow[] | null; error: { message: string } | null }>
     );
-    if (error) {
-      if (!/review_reminder|review_prompts_declined|schema cache|column|PGRST204|42703/i.test(error.message || "")) {
-        errors.push(`campaign review second: ${error.message}`);
+    let campaignSecondRows = data;
+    let campaignSecondError = error;
+    if (campaignSecondError && /review_reminder|review_prompts_declined|schema cache|column|PGRST204|42703/i.test(campaignSecondError.message || "")) {
+      const legacy = await fetchAllPages<CampaignReviewRow>(
+        (from, to) =>
+          admin
+            .from("campaign_applications")
+            .select(CAMPAIGN_REVIEW_SELECT_LEGACY)
+            .not("review_reminder_sent_at", "is", null)
+            .is("review_reminder_second_sent_at", null)
+            .neq("status", "cancelled")
+            .order("id", { ascending: true })
+            .range(from, to) as unknown as PromiseLike<{ data: CampaignReviewRow[] | null; error: { message: string } | null }>
+      );
+      campaignSecondRows = legacy.rows;
+      campaignSecondError = legacy.error;
+    }
+    if (campaignSecondError) {
+      if (!/review_reminder|review_prompts_declined|schema cache|column|PGRST204|42703/i.test(campaignSecondError.message || "")) {
+        errors.push(`campaign review second: ${campaignSecondError.message}`);
       }
     } else {
-      for (const row of data) {
+      for (const row of campaignSecondRows) {
         if (isCollabEmailExcludedInfluencer(row.influencer_id)) continue;
         const stampRow = row as ReminderStampRow;
         const secondGate = {
