@@ -130,6 +130,7 @@ export function matchedFollowerTotals(
 /**
  * Pick a 15-day baseline that ignores lost/removed accounts.
  * Prefers per-account matching; otherwise skips composition-break cliffs in totals.
+ * There is no shorter fallback: a baseline younger than `windowDays` hides the metric.
  */
 export function computeFollowerGrowth(
   snapshots: FollowerSnapshotPoint[],
@@ -145,7 +146,6 @@ export function computeFollowerGrowth(
   if (!(currentTotal > 0)) return null;
 
   const windowMs = windowDays * 24 * 60 * 60 * 1000;
-  const minFallbackAgeMs = 7 * 24 * 60 * 60 * 1000;
 
   const ascending = [...snapshots]
     .filter((s) => Number.isFinite(s.at) && Number.isFinite(s.total) && s.total > 0)
@@ -156,10 +156,7 @@ export function computeFollowerGrowth(
     const withAccounts = [...ascending]
       .reverse()
       .filter((s) => Array.isArray(s.accounts) && s.accounts!.length > 0);
-    const matchedBaseline =
-      withAccounts.find((s) => now - s.at >= windowMs) ||
-      withAccounts.find((s) => now - s.at >= minFallbackAgeMs) ||
-      null;
+    const matchedBaseline = withAccounts.find((s) => now - s.at >= windowMs) ?? null;
     // Snapshots store accounts but none is old enough: no valid baseline yet → hide the metric.
     if (withAccounts.length && !matchedBaseline) return null;
     if (matchedBaseline?.accounts?.length) {
@@ -199,9 +196,7 @@ export function computeFollowerGrowth(
     }
   }
   const era = aligned.slice(eraStartIdx);
-  const baselineWindow = [...era].reverse().find((s) => now - s.at >= windowMs);
-  const fallback = [...era].reverse().find((s) => now - s.at >= minFallbackAgeMs) || null;
-  const baseline = baselineWindow || fallback;
+  const baseline = [...era].reverse().find((s) => now - s.at >= windowMs) ?? null;
   if (!baseline || !(baseline.total > 0)) return null;
 
   // 1120 → later stored as "1.1k" (1100) is scrape rounding, not real loss.

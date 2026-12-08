@@ -8,13 +8,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { totalFollowersFromAccounts } from '@/lib/parseFollowers';
 import { getServerSupabaseUrl } from "@/lib/supabaseServerUrl";
-import {
-  buildFollowerGrowthSeries,
-  computeFollowerGrowth,
-  snapshotAccountsFromProfile,
-  type FollowerSnapshotPoint,
-  type SnapshotAccountFollowers,
-} from '@/lib/followerGrowth';
+import { snapshotAccountsFromProfile, type FollowerSnapshotPoint } from '@/lib/followerGrowth';
+import { computeGraceFollowerChange, parseSnapshotAccounts } from '@/lib/followerGrace';
 
 const supabaseAdmin = createClient(getServerSupabaseUrl(),
   process.env.SUPABASE_SERVICE_ROLE_KEY!,
@@ -24,42 +19,23 @@ const supabaseAdmin = createClient(getServerSupabaseUrl(),
 type InfluencerGrowthRow = {
   id: string;
   accounts?: unknown;
+  created_at?: string | null;
   last_social_refresh_at?: string | null;
 };
-
-function parseStoredAccounts(raw: unknown): SnapshotAccountFollowers[] | null {
-  if (!Array.isArray(raw) || !raw.length) return null;
-  const out: SnapshotAccountFollowers[] = [];
-  for (const row of raw) {
-    if (!row || typeof row !== 'object') continue;
-    const platform = String((row as { platform?: unknown }).platform || '')
-      .trim()
-      .toLowerCase()
-      .replace(/\s+/g, '');
-    const username = String((row as { username?: unknown }).username || '')
-      .trim()
-      .replace(/^@+/, '')
-      .toLowerCase();
-    const followers = Number((row as { followers?: unknown }).followers);
-    if (!platform || !username || !Number.isFinite(followers) || !(followers > 0)) continue;
-    out.push({ platform, username, followers: Math.round(followers) });
-  }
-  return out.length ? out : null;
-}
 
 async function loadInfluencerForGrowth(
   id: string
 ): Promise<{ ok: true; data: InfluencerGrowthRow } | { ok: false; status: number }> {
   const full = await supabaseAdmin
     .from('influencers')
-    .select('id, accounts, last_social_refresh_at')
+    .select('id, accounts, created_at, last_social_refresh_at')
     .eq('id', id)
     .maybeSingle();
 
   if (full.error && /last_social_refresh_at|column/i.test(full.error.message)) {
     const bare = await supabaseAdmin
       .from('influencers')
-      .select('id, accounts')
+      .select('id, accounts, created_at')
       .eq('id', id)
       .maybeSingle();
     if (bare.error || !bare.data) return { ok: false, status: 404 };
@@ -133,6 +109,7 @@ export async function GET(
         growth: null,
         growthPct: null,
         series: [],
+        growthAvailableFrom: null,
         statsUpdatedAt: lastSocialRefreshAt ?? undefined,
         message: 'Snapshots table not set up',
       });
@@ -150,25 +127,28 @@ export async function GET(
       rows.push({
         total: raw,
         at,
-        accounts: parseStoredAccounts(s.accounts),
+        accounts: parseSnapshotAccounts(s.accounts),
       });
     }
 
-    const growthResult = computeFollowerGrowth(rows, currentAccounts, currentTotal);
-    const series = buildFollowerGrowthSeries(
-      growthResult?.seriesSource || rows,
-      growthResult?.currentTotal ?? currentTotal
-    );
+    const createdAtMs = influencer.created_at ? new Date(influencer.created_at).getTime() : Number.NaN;
+    const change = computeGraceFollowerChange({
+      profileCreatedAt: createdAtMs,
+      snapshots: rows,
+      currentAccounts,
+      currentTotalRaw: currentTotal,
+    });
     const latestSnapshotAt =
       typeof snapshots[0]?.snapshot_at === 'string' ? snapshots[0].snapshot_at : null;
     const statsUpdatedAt = lastSocialRefreshAt || latestSnapshotAt || null;
 
     return NextResponse.json({
-      currentTotal: growthResult?.currentTotal ?? currentTotal,
-      oldTotal: growthResult?.oldTotal,
-      growth: growthResult?.growth,
-      growthPct: growthResult?.growthPct,
-      series,
+      currentTotal: change.currentTotal,
+      oldTotal: change.oldTotal,
+      growth: change.growth,
+      growthPct: change.growthPct,
+      series: change.series,
+      growthAvailableFrom: change.growthAvailableFrom,
       statsUpdatedAt: statsUpdatedAt ?? undefined,
     });
   } catch (err) {

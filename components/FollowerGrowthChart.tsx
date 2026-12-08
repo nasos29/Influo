@@ -107,8 +107,8 @@ export default function FollowerGrowthChart({ lang, points }: Props) {
       {!canChart ? (
         <p className="px-5 sm:px-8 py-10 text-sm text-slate-500">
           {el
-            ? "Θα εμφανιστεί μόλις υπάρχουν τουλάχιστον δύο μετρήσεις followers."
-            : "This chart appears once at least two follower measurements exist."}
+            ? "Η μεταβολή followers εμφανίζεται μετά τις πρώτες ημέρες του προφίλ."
+            : "Follower change appears after the profile's first days."}
         </p>
       ) : (
         <div className="px-2 sm:px-4 pb-4 pt-2">

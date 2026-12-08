@@ -13,7 +13,8 @@ import { hasAudienceDemographics } from "@/lib/audience";
 import { buildChannelScore } from '@/lib/channelScore';
 import { resolveCompletionRate } from '@/lib/completionRate';
 import { creatorHasHardErOnMainAccount, displayErFlag, isHardErFlag, parseErPercent } from '@/lib/engagementFlags';
-import { computeFollowerGrowth, type FollowerSnapshotPoint } from '@/lib/followerGrowth';
+import { computeGraceFollowerChange } from '@/lib/followerGrace';
+import { type FollowerSnapshotPoint, type SnapshotAccountFollowers } from '@/lib/followerGrowth';
 import { parseFollowerString, totalFollowersFromAccounts } from '@/lib/parseFollowers';
 import { listedPriceMin } from '@/lib/parsePrice';
 import { getBadges, type BadgeType } from '@/lib/badges';
@@ -488,19 +489,19 @@ export function applyIncumbentPenalty(composite: number, isIncumbent: boolean): 
 }
 
 /**
- * 15-day growth % from snapshot rows (same idea as /api/influencer/[id]/growth).
- * Ignores cliffs from removed/lost social accounts.
+ * 15-day growth % for Top 10. Same grace and like-for-like rules as the profile card.
  */
 export function growthPctFromSnapshots(
-  currentTotal: number,
+  currentAccounts: SnapshotAccountFollowers[],
   snapshots: Array<{ total: number; at: number; accounts?: FollowerSnapshotPoint['accounts'] }>,
+  profileCreatedAt: number,
   now = Date.now()
 ): number | null {
-  const result = computeFollowerGrowth(
-    snapshots as FollowerSnapshotPoint[],
-    [],
-    currentTotal,
-    now
-  );
-  return result?.growthPct ?? null;
+  if (!Number.isFinite(profileCreatedAt)) return null;
+  return computeGraceFollowerChange({
+    profileCreatedAt,
+    snapshots: snapshots as FollowerSnapshotPoint[],
+    currentAccounts,
+    now,
+  }).growthPct;
 }

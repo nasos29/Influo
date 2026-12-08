@@ -88,7 +88,7 @@ const tr = {
     growthTitle: "Ακόλουθοι (εκτίμηση)",
     growthCurrent: "Τρέχον σύνολο",
     growth15d: "Μεταβολή 15 ημ.",
-    growthNA: "Δεν υπάρχει ιστορικό snapshots",
+    growthNA: "Η μεταβολή followers εμφανίζεται μετά τις πρώτες ημέρες του προφίλ.",
     noDaily: "Δεν υπάρχουν ημερήσιες τιμές για αυτή την περίοδο.",
   },
   en: {
@@ -137,7 +137,7 @@ const tr = {
     growthTitle: "Followers (estimate)",
     growthCurrent: "Current total",
     growth15d: "15-day change",
-    growthNA: "No snapshot history",
+    growthNA: "Follower change appears after the profile's first days.",
     noDaily: "No daily values for this period.",
   },
 };
@@ -504,7 +504,9 @@ export default function AdminInfluencerStatsTab({
                 )}
               </div>
             </div>
-            {growth?.series?.length ? <FollowerGrowthChart lang={lang} points={growth.series} /> : null}
+            {growth && growth.series.length >= 2 ? (
+              <FollowerGrowthChart lang={lang} points={growth.series} />
+            ) : null}
           </div>
 
           {(payload.platformAccounts.length > 0 || Object.keys(payload.analytics.socialOutboundByPlatform).length > 0) && (

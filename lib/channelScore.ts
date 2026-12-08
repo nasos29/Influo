@@ -339,6 +339,6 @@ export const COOP_HINT = {
 } as const;
 
 export const GROWTH_MISSING_HINT = {
-  el: "Χρειάζονται μετρήσεις τουλάχιστον 7 ημερών",
-  en: "Needs at least 7 days of measurements",
+  el: "Η μεταβολή followers εμφανίζεται μετά τις πρώτες ημέρες του προφίλ.",
+  en: "Follower change appears after the profile's first days.",
 } as const;

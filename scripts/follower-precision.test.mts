@@ -45,7 +45,7 @@ test("growth ignores lost Instagram account cliff for Dimitrios-like history", (
     28100,
     now
   );
-  // Era after the lost-account cliff is younger than 7 days: no valid baseline, metric hidden.
+  // Era after the lost-account cliff is younger than 15 days: no valid baseline, metric hidden.
   assert.equal(result, null);
 });
 
@@ -74,7 +74,7 @@ test("growth ignores 1.1k rounding noise like Pinelopi 1120→1100", () => {
     1100,
     now
   );
-  // Baseline younger than 7 days: hidden rather than a noisy %.
+  // Baseline younger than 15 days: hidden rather than a noisy %.
   assert.equal(result, null);
   assert.equal(isSameFollowerDisplayBucket(1120, 1100), true);
   assert.equal(isSameFollowerDisplayBucket(13300, 13000), false);

@@ -6,10 +6,8 @@ import { unstable_cache } from 'next/cache';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { getServerSupabaseUrl } from '@/lib/supabaseServerUrl';
 import { getPastBrandsByInfluencerIds } from '@/lib/pastBrands';
-import {
-  alignFollowerSnapshotToCurrent,
-  totalFollowersFromAccounts,
-} from '@/lib/parseFollowers';
+import { parseSnapshotAccounts } from '@/lib/followerGrace';
+import { snapshotAccountsFromProfile, type FollowerSnapshotPoint } from '@/lib/followerGrowth';
 import {
   applyIncumbentPenalty,
   applyTopTrustPenalty,
@@ -368,16 +366,34 @@ async function loadActiveTop10BoostIds(sb: SupabaseClient): Promise<string[]> {
 async function loadSnapshotsByInfluencer(
   sb: SupabaseClient,
   ids: string[]
-): Promise<Record<string, Array<{ total: number; at: number }>>> {
-  const byId: Record<string, Array<{ total: number; at: number }>> = {};
+): Promise<Record<string, FollowerSnapshotPoint[]>> {
+  const byId: Record<string, FollowerSnapshotPoint[]> = {};
   if (!ids.length) return byId;
 
-  const { data, error } = await sb
+  const full = await sb
     .from('influencer_follower_snapshots')
-    .select('influencer_id, total_followers, snapshot_at')
+    .select('influencer_id, total_followers, snapshot_at, accounts')
     .in('influencer_id', ids)
     .order('snapshot_at', { ascending: false })
     .limit(Math.max(90, ids.length * 20));
+
+  let data = full.data as Array<{
+    influencer_id: unknown;
+    total_followers: unknown;
+    snapshot_at: string;
+    accounts?: unknown;
+  }> | null;
+  let error = full.error;
+  if (error && /accounts|column/i.test(error.message || '')) {
+    const bare = await sb
+      .from('influencer_follower_snapshots')
+      .select('influencer_id, total_followers, snapshot_at')
+      .in('influencer_id', ids)
+      .order('snapshot_at', { ascending: false })
+      .limit(Math.max(90, ids.length * 20));
+    data = (bare.data || null) as typeof data;
+    error = bare.error;
+  }
 
   if (error) {
     if (!/relation|table|does not exist/i.test(error.message)) {
@@ -392,7 +408,11 @@ async function loadSnapshotsByInfluencer(
     const raw = Number(row.total_followers);
     if (!Number.isFinite(at) || !(raw > 0)) continue;
     if (!byId[id]) byId[id] = [];
-    byId[id].push({ total: raw, at });
+    byId[id].push({
+      total: raw,
+      at,
+      accounts: parseSnapshotAccounts(row.accounts),
+    });
   }
   return byId;
 }
@@ -496,7 +516,7 @@ async function computeTopInfluencersUncached(
     const fallback = await sb
       .from('influencers')
       .select(
-        'id, display_name, avatar_url, bio, videos, accounts, category, location, analytics_verified, verified, approved, min_rate'
+        'id, display_name, avatar_url, bio, videos, accounts, category, location, analytics_verified, verified, approved, min_rate, created_at'
       )
       .eq('approved', true)
       .in('id', candidateIds);
@@ -522,15 +542,12 @@ async function computeTopInfluencersUncached(
 
   const scored = rows.map((inf) => {
     const id = idKey(String(inf.id));
-    const currentTotal = totalFollowersFromAccounts(inf.accounts || []);
-    const rawSnaps = snapshotsById[id] || [];
-    const aligned = rawSnaps
-      .map((s) => {
-        const total = alignFollowerSnapshotToCurrent(s.total, currentTotal);
-        return total != null ? { total, at: s.at } : null;
-      })
-      .filter((s): s is { total: number; at: number } => s != null);
-    const growthPct = growthPctFromSnapshots(currentTotal, aligned, now);
+    const growthPct = growthPctFromSnapshots(
+      snapshotAccountsFromProfile(inf.accounts || []),
+      snapshotsById[id] || [],
+      Date.parse(String(inf.created_at || '')),
+      now
+    );
     const demand = demandNorm[id] ?? 0;
     const channelScore = computeChannelScore100(inf, growthPct);
     const reachScore = computeReachScore(inf);

@@ -9,13 +9,8 @@ import {
 } from "@/lib/adminInfluencerStats";
 import { avgOf } from "@/lib/adminPlatformStats";
 import { totalFollowersFromAccounts } from "@/lib/parseFollowers";
-import {
-  buildFollowerGrowthSeries,
-  computeFollowerGrowth,
-  snapshotAccountsFromProfile,
-  type FollowerSnapshotPoint,
-  type SnapshotAccountFollowers,
-} from "@/lib/followerGrowth";
+import { snapshotAccountsFromProfile, type FollowerGrowthPoint, type FollowerSnapshotPoint } from "@/lib/followerGrowth";
+import { computeGraceFollowerChange, parseSnapshotAccounts } from "@/lib/followerGrace";
 import {
   boundInfluencerAllTimeRange,
   fetchCapped,
@@ -48,39 +43,23 @@ function cacheKey(id: string, start: string | null, end: string | null, allTime:
   return JSON.stringify({ id, start, end, allTime });
 }
 
-function parseStoredSnapshotAccounts(raw: unknown): SnapshotAccountFollowers[] | null {
-  if (!Array.isArray(raw) || !raw.length) return null;
-  const out: SnapshotAccountFollowers[] = [];
-  for (const row of raw) {
-    if (!row || typeof row !== "object") continue;
-    const platform = String((row as { platform?: unknown }).platform || "")
-      .trim()
-      .toLowerCase()
-      .replace(/\s+/g, "");
-    const username = String((row as { username?: unknown }).username || "")
-      .trim()
-      .replace(/^@+/, "")
-      .toLowerCase();
-    const followers = Number((row as { followers?: unknown }).followers);
-    if (!platform || !username || !Number.isFinite(followers) || !(followers > 0)) continue;
-    out.push({ platform, username, followers: Math.round(followers) });
-  }
-  return out.length ? out : null;
-}
-
 async function loadFollowerGrowth(admin: SupabaseClient, influencerId: string) {
   const full = await admin
     .from("influencers")
-    .select("id, accounts, last_social_refresh_at")
+    .select("id, accounts, created_at, last_social_refresh_at")
     .eq("id", influencerId)
     .maybeSingle();
 
   let influencer:
-    | { id: string; accounts?: unknown; last_social_refresh_at?: string | null }
+    | { id: string; accounts?: unknown; created_at?: string | null; last_social_refresh_at?: string | null }
     | null
     | undefined = full.data;
   if (full.error && /last_social_refresh_at|column/i.test(full.error.message)) {
-    const bare = await admin.from("influencers").select("id, accounts").eq("id", influencerId).maybeSingle();
+    const bare = await admin
+      .from("influencers")
+      .select("id, accounts, created_at")
+      .eq("id", influencerId)
+      .maybeSingle();
     influencer = bare.data;
   }
   if (!influencer) {
@@ -88,7 +67,8 @@ async function loadFollowerGrowth(admin: SupabaseClient, influencerId: string) {
       currentTotal: 0,
       growth: null as number | null,
       growthPct: null as number | null,
-      series: [] as ReturnType<typeof buildFollowerGrowthSeries>,
+      series: [] as FollowerGrowthPoint[],
+      growthAvailableFrom: null as string | null,
     };
   }
 
@@ -131,7 +111,7 @@ async function loadFollowerGrowth(admin: SupabaseClient, influencerId: string) {
   }
 
   if (snapErr && /relation|table|does not exist/i.test(snapErr.message || "")) {
-    return { currentTotal, growth: null, growthPct: null, series: [] };
+    return { currentTotal, growth: null, growthPct: null, series: [] as FollowerGrowthPoint[], growthAvailableFrom: null };
   }
 
   const rows: FollowerSnapshotPoint[] = [];
@@ -139,17 +119,23 @@ async function loadFollowerGrowth(admin: SupabaseClient, influencerId: string) {
     const raw = Number(s.total_followers);
     const at = s.snapshot_at ? new Date(s.snapshot_at).getTime() : NaN;
     if (!(raw > 0) || !Number.isFinite(at)) continue;
-    rows.push({ total: raw, at, accounts: parseStoredSnapshotAccounts(s.accounts) });
+    rows.push({ total: raw, at, accounts: parseSnapshotAccounts(s.accounts) });
   }
 
-  const growthResult = computeFollowerGrowth(rows, currentAccounts, currentTotal);
-  const series = buildFollowerGrowthSeries(growthResult?.seriesSource || rows, growthResult?.currentTotal ?? currentTotal);
+  const createdAtMs = influencer.created_at ? new Date(influencer.created_at).getTime() : Number.NaN;
+  const change = computeGraceFollowerChange({
+    profileCreatedAt: createdAtMs,
+    snapshots: rows,
+    currentAccounts,
+    currentTotalRaw: currentTotal,
+  });
 
   return {
-    currentTotal: growthResult?.currentTotal ?? currentTotal,
-    growth: growthResult?.growth ?? null,
-    growthPct: growthResult?.growthPct ?? null,
-    series,
+    currentTotal: change.currentTotal,
+    growth: change.growth,
+    growthPct: change.growthPct,
+    series: change.series,
+    growthAvailableFrom: change.growthAvailableFrom,
   };
 }
 
