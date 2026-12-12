@@ -81,7 +81,7 @@ type MyApplication = {
     deliverables_en?: string | null;
     platforms?: string[] | null;
     compensation_type?: string | null;
-    brands: { brand_name: string; contact_email?: string | null } | null;
+    brands: { brand_name: string } | null;
   } | null;
 };
 
@@ -352,7 +352,7 @@ export default function InfluencerCampaignsPanel({
           title,
           title_en,
           status,
-          brands ( brand_name, contact_email )
+          brands ( brand_name )
         )
       `;
           const mineSelectBasic = `
@@ -370,7 +370,7 @@ export default function InfluencerCampaignsPanel({
           title,
           title_en,
           status,
-          brands ( brand_name, contact_email )
+          brands ( brand_name )
         )
       `;
           const mineWithSeen = await supabase
@@ -943,7 +943,7 @@ export default function InfluencerCampaignsPanel({
                         {uiLang === "el" ? "Ακύρωση συμφωνίας" : "Cancel agreement"}
                       </button>
                     )}
-                    {m.status === "accepted" && m.brand_campaigns?.brands?.contact_email ? (
+                    {m.status === "accepted" ? (
                       <button
                         type="button"
                         disabled={messageOpeningId === m.id}
