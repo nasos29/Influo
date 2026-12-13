@@ -1981,6 +1981,7 @@ interface Proposal {
   auto_completed_at?: string | null;
   deliverable_status?: string | null;
   deliverable_review_note?: string | null;
+  initiated_by?: string | null;
 }
 
 type CampaignDealCountRow = {
@@ -3336,6 +3337,8 @@ export default function DashboardContent({ profile: initialProfile }: { profile:
                                                             )}
                                                             {prop.status === 'pending' && !prop.counter_proposal_budget && (
                                                                 <>
+                                                                    {String(prop.initiated_by || '').toLowerCase() !== 'creator' ? (
+                                                                      <>
                                                                     <button
                                                                         onClick={async () => {
                                                                             try {
@@ -3384,6 +3387,12 @@ export default function DashboardContent({ profile: initialProfile }: { profile:
                                                                     >
                                                                         💰 {T("Αντιπρόταση", "Counter-offer")}
                                                                     </button>
+                                                                      </>
+                                                                    ) : (
+                                                                      <div className="px-3 py-2 bg-amber-50 text-amber-900 font-medium rounded-lg text-xs whitespace-nowrap text-center">
+                                                                        {T("Αναμονή απάντησης επιχείρησης", "Waiting for brand response")}
+                                                                      </div>
+                                                                    )}
                                                                     <button
                                                                         onClick={async () => {
                                                                             try {

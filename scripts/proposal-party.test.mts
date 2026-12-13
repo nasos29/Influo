@@ -61,6 +61,18 @@ test("influencer can accept, reject, or counter only while the offer is still op
   assert.equal(actionAllowed("influencer", "accept", { ...pending, status: "rejected" }), false);
 });
 
+test("creator-initiated offers: brand accepts/rejects; influencer cannot counter", () => {
+  const creatorOffer: ProposalGate = { ...pending, initiated_by: "creator" };
+  assert.equal(actionAllowed("brand", "accept", creatorOffer), true);
+  assert.equal(actionAllowed("brand", "reject", creatorOffer), true);
+  assert.equal(actionAllowed("influencer", "accept", creatorOffer), false);
+  assert.equal(actionAllowed("influencer", "reject", creatorOffer), false);
+  assert.equal(actionAllowed("influencer", "counter", creatorOffer), false);
+  assert.equal(actionAllowed("brand", "counter", creatorOffer), false);
+  assert.equal(actionAllowed("brand", "withdraw", creatorOffer), false);
+  assert.equal(actionAllowed("brand", "accept", { ...creatorOffer, status: "rejected" }), false);
+});
+
 test("only the brand answers a pending counter", () => {
   const countered: ProposalGate = { ...pending, counter_proposal_status: "pending" };
   assert.equal(actionAllowed("brand", "accept_counter", countered), true);

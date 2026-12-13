@@ -52,10 +52,11 @@ export type ProposalRow = {
   auto_cancelled_at?: string | null;
   self_reported_views?: number | null;
   self_reported_reach?: number | null;
+  initiated_by?: string | null;
 };
 
 const LIST_COLUMNS =
-  "id, influencer_id, brand_name, brand_email, brand_id, service_type, budget, message, status, created_at, counter_proposal_budget, counter_proposal_message, counter_proposal_status, counter_proposal_created_at, influencer_agreement_accepted, brand_agreement_accepted, agreement_accepted_at, influencer_agreement_accepted_at, brand_agreement_accepted_at, brand_added_to_past_brands, selected_extras, publish_deadline, brand_showcase_consent, influencer_showcase_consent, published_post_url, published_post_pending_approval, self_reported_views, self_reported_reach, delivery_mode, delivery_note, delivery_proof_url, delivery_submitted_at, delivery_confirmed_at, auto_completed_at, deliverable_status, deliverable_review_note, cancelled_by, cancel_reason, cancelled_at, auto_cancelled_at";
+  "id, influencer_id, brand_name, brand_email, brand_id, service_type, budget, message, status, created_at, counter_proposal_budget, counter_proposal_message, counter_proposal_status, counter_proposal_created_at, influencer_agreement_accepted, brand_agreement_accepted, agreement_accepted_at, influencer_agreement_accepted_at, brand_agreement_accepted_at, brand_added_to_past_brands, selected_extras, publish_deadline, brand_showcase_consent, influencer_showcase_consent, published_post_url, published_post_pending_approval, self_reported_views, self_reported_reach, delivery_mode, delivery_note, delivery_proof_url, delivery_submitted_at, delivery_confirmed_at, auto_completed_at, deliverable_status, deliverable_review_note, cancelled_by, cancel_reason, cancelled_at, auto_cancelled_at, initiated_by";
 
 const SHOWCASE_COLUMNS =
   ", brand_showcase_consent, influencer_showcase_consent, published_post_url, published_post_pending_approval, self_reported_views, self_reported_reach";
@@ -64,10 +65,14 @@ async function selectProposals(
   build: (columns: string) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>
 ): Promise<Record<string, unknown>[]> {
   let columns = LIST_COLUMNS;
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt < 4; attempt++) {
     const result = await build(columns);
     if (!result.error) return (result.data || []) as Record<string, unknown>[];
     const msg = result.error.message || "";
+    if (/initiated_by/i.test(msg) && columns.includes("initiated_by")) {
+      columns = columns.replace(", initiated_by", "");
+      continue;
+    }
     if (/brand_id/i.test(msg) && columns.includes("brand_id")) {
       columns = columns.replace(", brand_id", "");
       continue;

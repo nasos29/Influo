@@ -31,7 +31,13 @@ export type ProposalGate = {
   brand_agreement_accepted?: boolean | null;
   delivery_confirmed_at?: string | null;
   auto_completed_at?: string | null;
+  /** 'brand' (default) or 'creator'. Missing/null treated as brand. */
+  initiated_by?: string | null;
 };
+
+export function isCreatorInitiated(row: { initiated_by?: string | null } | null | undefined): boolean {
+  return String(row?.initiated_by || "").toLowerCase() === "creator";
+}
 
 export function normEmail(value: unknown): string {
   return typeof value === "string" ? value.toLowerCase().trim() : "";
@@ -86,33 +92,80 @@ export function proposalParty(
   return null;
 }
 
+function pendingOpen(status: string, counter: string): boolean {
+  return status === "pending" && counter !== "pending";
+}
+
+function acceptRejectAllowed(
+  party: ProposalParty,
+  status: string,
+  counter: string,
+  creatorOffer: boolean
+): boolean {
+  if (!pendingOpen(status, counter)) return false;
+  return creatorOffer ? party === "brand" : party === "influencer";
+}
+
+function counterAllowed(
+  party: ProposalParty,
+  status: string,
+  counter: string,
+  creatorOffer: boolean,
+  agreementStarted: boolean
+): boolean {
+  if (creatorOffer) return false;
+  return party === "influencer" && pendingOpen(status, counter) && !agreementStarted;
+}
+
+function counterReplyAllowed(party: ProposalParty, status: string, counter: string): boolean {
+  return party === "brand" && counter === "pending" && status !== "rejected";
+}
+
+function agreeAllowed(party: ProposalParty, row: ProposalGate, status: string): boolean {
+  const open = status === "accepted" || status === "completed";
+  const already =
+    party === "influencer" ? row.influencer_agreement_accepted : row.brand_agreement_accepted;
+  return open && !already;
+}
+
+function withdrawAllowed(party: ProposalParty, row: ProposalGate, creatorOffer: boolean): boolean {
+  if (creatorOffer) return false;
+  return party === "brand" && canWithdrawPendingProposal(row);
+}
+
 export function actionAllowed(party: ProposalParty | null, action: ProposalAction, row: ProposalGate): boolean {
   if (!party) return false;
   const status = (row.status || "").toLowerCase();
   const counter = counterState(row.counter_proposal_status);
   const agreementStarted = !!(row.influencer_agreement_accepted || row.brand_agreement_accepted);
+  const creatorOffer = isCreatorInitiated(row);
 
   if (action === "accept" || action === "reject") {
-    return party === "influencer" && status === "pending" && counter !== "pending";
+    return acceptRejectAllowed(party, status, counter, creatorOffer);
   }
   if (action === "counter") {
-    return party === "influencer" && status === "pending" && counter !== "pending" && !agreementStarted;
+    return counterAllowed(party, status, counter, creatorOffer, agreementStarted);
   }
   if (action === "accept_counter" || action === "reject_counter") {
-    return party === "brand" && counter === "pending" && status !== "rejected";
+    return counterReplyAllowed(party, status, counter);
   }
   if (action === "agree") {
-    const open = status === "accepted" || status === "completed";
-    const already = party === "influencer" ? row.influencer_agreement_accepted : row.brand_agreement_accepted;
-    return open && !already;
+    return agreeAllowed(party, row, status);
   }
   if (action === "cancel") {
     return (party === "brand" || party === "influencer") && canCancelDeal(row);
   }
   if (action === "withdraw") {
-    return party === "brand" && canWithdrawPendingProposal(row);
+    return withdrawAllowed(party, row, creatorOffer);
   }
   return false;
+}
+
+/** Preferred party for accept/reject guards, from who opened the proposal. */
+export function acceptRejectPreferredParty(
+  row: { initiated_by?: string | null } | null | undefined
+): ProposalParty {
+  return isCreatorInitiated(row) ? "brand" : "influencer";
 }
 
 /** A guest may file a proposal only when that email is not already a brand account. */
@@ -148,6 +201,7 @@ const PARTY_FIELDS = [
   "cancelled_by",
   "cancel_reason",
   "cancelled_at",
+  "initiated_by",
 ] as const;
 
 export function partyProposalView(row: Record<string, unknown>): Record<string, unknown> {
