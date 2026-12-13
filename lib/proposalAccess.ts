@@ -130,6 +130,50 @@ export async function influencerContact(influencerId: string): Promise<{ name: s
   };
 }
 
+export type BrandAccount = {
+  brandId: string;
+  brandEmail: string;
+  brandName: string;
+};
+
+export async function resolveBrandAccount(email: string): Promise<BrandAccount | null> {
+  const normalized = normEmail(email);
+  if (!normalized) return null;
+  const admin = supabaseService();
+  const priv = await admin
+    .from("brand_private")
+    .select("brand_id, contact_email")
+    .ilike("contact_email", normalized)
+    .maybeSingle();
+  if (!priv.error && priv.data?.brand_id) {
+    const brand = await admin
+      .from("brands")
+      .select("id, brand_name")
+      .eq("id", priv.data.brand_id)
+      .maybeSingle();
+    if (brand.data?.id) {
+      return {
+        brandId: String(brand.data.id),
+        brandEmail: normalized,
+        brandName: brand.data.brand_name || normalized,
+      };
+    }
+  }
+  const legacy = await admin
+    .from("brands")
+    .select("id, brand_name, contact_email")
+    .ilike("contact_email", normalized)
+    .maybeSingle();
+  if (!legacy.error && legacy.data?.id) {
+    return {
+      brandId: String(legacy.data.id),
+      brandEmail: normalized,
+      brandName: legacy.data.brand_name || normalized,
+    };
+  }
+  return null;
+}
+
 export async function brandHasAccount(email: string): Promise<boolean> {
   const normalized = normEmail(email);
   if (!normalized) return false;

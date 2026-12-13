@@ -2353,22 +2353,11 @@ export default function Messaging({
     let cancelled = false;
     void (async () => {
       try {
-        const { data: priv } = await supabase
-          .from('brand_private')
-          .select('brand_id')
-          .ilike('contact_email', email)
-          .maybeSingle();
-        if (cancelled) return;
-        if (priv?.brand_id) {
-          setBrandAccountForThread(true);
-          return;
-        }
-        const { data: brand } = await supabase
-          .from('brands')
-          .select('id')
-          .ilike('contact_email', email)
-          .maybeSingle();
-        if (!cancelled) setBrandAccountForThread(!!brand?.id);
+        const response = await sessionFetch(
+          `/api/proposals/creator-offer?conversationId=${encodeURIComponent(selectedConversation)}`
+        );
+        const data = response.ok ? ((await response.json()) as { available?: unknown }) : null;
+        if (!cancelled) setBrandAccountForThread(data?.available === true);
       } catch {
         if (!cancelled) setBrandAccountForThread(false);
       }
