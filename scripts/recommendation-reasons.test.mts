@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildMatchReasons, placesMatch, recommendInfluencers, type InfluencerProfile } from "../lib/recommendations.ts";
+import { buildMatchReasons, placesMatch, recommendInfluencers, visibleMatchReasons, type InfluencerProfile } from "../lib/recommendations.ts";
 
 const brand = {
   id: "brand-1",
@@ -47,7 +47,7 @@ test("athens and αθήνα are the same place", () => {
 
 test("reasons are specific facts and skip audit copy", () => {
   const reasons = buildMatchReasons(brand, creator, ["ugc"], "el");
-  assert.equal(reasons.length, 3);
+  assert.equal(reasons.length, 2);
   assert.ok(reasons.some((line) => line.includes("Μόδα & Στυλ")));
   assert.ok(reasons.some((line) => line.includes("Athens") || line.includes("Αθήνα") || line.includes("Ίδια περιοχή")));
   assert.equal(reasons.some((line) => line.includes("Δυνατό κοινό")), false);
@@ -90,17 +90,53 @@ test("language, skills, platforms and a past collaboration are stated only when 
     ["ugc"],
     "el"
   );
+  assert.equal(together.length, 2);
   assert.ok(together.some((line) => line.includes("Έχετε ήδη συνεργαστεί")));
-  assert.ok(together.some((line) => line.includes("Ελληνικά")));
   assert.ok(together.some((line) => line.includes("UGC")));
   assert.equal(together.some((line) => /instagram/i.test(line) && line.includes("καμπάνιες")), false);
+
+  const spoken = buildMatchReasons(
+    {
+      ...brand,
+      brand_name: "Other",
+      industry: "Food & Drink",
+      category: "Food & Drink",
+      brief: "Greek creators",
+      location: null,
+      campaigns: [],
+    },
+    { ...creator, location: "Paris", from_price: null, min_rate: null, engagement_rate: null, past_brands: [], skills: [] },
+    [],
+    "el"
+  );
+  assert.ok(spoken.some((line) => line.includes("Ελληνικά")));
+});
+
+test("visibleMatchReasons drops follower-count lines and keeps two", () => {
+  assert.deepEqual(
+    visibleMatchReasons([
+      "12K ακόλουθοι στο Instagram",
+      "Same area: Athens",
+      "Matching skills: UGC",
+      "12K followers on Instagram",
+      "Strong audience on Instagram",
+    ]),
+    ["Same area: Athens", "Matching skills: UGC"]
+  );
+});
+
+test("recommendInfluencers does not add a follower-count reason", () => {
+  const matches = recommendInfluencers(brand, [creator], { minScore: 0, lang: "en" });
+  assert.equal(matches.length, 1);
+  assert.ok(matches[0].reasons.length <= 2);
+  assert.equal(matches[0].reasons.some((line) => /follower|audience|ακόλουθ/i.test(line)), false);
 });
 
 test("recommendInfluencers does not invent a reason when nothing matches", () => {
   const matches = recommendInfluencers(
     { id: "b", brand_name: "Other", industry: "Tech & Gadgets", category: "Tech & Gadgets", contact_email: "a@b.c" },
     [{ id: "c", display_name: "No data", category: "Food & Drink", location: "Paris" }],
-    { minScore: 0, lang: "en" }
+    { minScore: 1, lang: "en" }
   );
   assert.equal(matches.length, 1);
   assert.equal(matches[0].reasons.some((line) => /good fit|verified|value/i.test(line)), false);

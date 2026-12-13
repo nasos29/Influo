@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { isBrandUser, supabaseService, userFromBearer } from "@/lib/apiAuth";
 import {
   brandProfileHash,
+  geminiRankForClient,
   rankWithGemini,
   rememberRanking,
   type BrandRecommendationInput,
@@ -132,7 +133,7 @@ export async function POST(request: NextRequest) {
       rememberRanking(brandId, hash, ranking);
       const visible = ranking.filter((row) => ids.includes(row.id)).slice(0, 8);
       if (!visible.length) return NextResponse.json({ source: "rules", ranking: [] });
-      return NextResponse.json({ source: "gemini", ranking: visible.map(toJson) });
+      return NextResponse.json({ source: "gemini", ranking: visible.map(geminiRankForClient) });
     }
   } else if (cached.error && !missingCacheTable(cached.error)) {
     console.error("[brand-recommendations] cache read failed");
@@ -165,7 +166,7 @@ export async function POST(request: NextRequest) {
   if (saved.error && !missingCacheTable(saved.error)) {
     console.error("[brand-recommendations] cache write failed");
   }
-  return NextResponse.json({ source: "gemini", ranking: payload.ranking });
+  return NextResponse.json({ source: "gemini", ranking: ranking.map(geminiRankForClient) });
 }
 
 function toJson(row: GeminiRank) {

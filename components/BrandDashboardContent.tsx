@@ -10,7 +10,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import InfluoLogo from '@/components/InfluoLogo';
 import { formatFollowerCompact, parseFollowerString } from '@/lib/parseFollowers';
-import { recommendInfluencers, sharedCategoryKeys, type InfluencerProfile, type BrandProfile, type BrandCampaignHint } from '@/lib/recommendations';
+import { recommendInfluencers, sharedCategoryKeys, visibleMatchReasons, type InfluencerProfile, type BrandProfile, type BrandCampaignHint } from '@/lib/recommendations';
 import {
   EMPTY_RECOMMENDATION_FILTERS,
   RECOMMENDATION_MIN_SCORE,
@@ -939,9 +939,10 @@ export default function BrandDashboardContent() {
         if (!allowed.has(id)) continue;
         const match = byId.get(id);
         const lines = lang === "en" ? row?.reasons_en : row?.reasons_el;
-        if (!match || !Array.isArray(lines) || lines.length !== 3) continue;
-        if (lines.some((line) => typeof line !== "string" || !line.trim())) continue;
-        ranked.push({ ...match, reasons: lines.map((line: string) => line.trim()) });
+        if (!match || !Array.isArray(lines) || lines.length < 1) continue;
+        const reasons = visibleMatchReasons(lines);
+        if (!reasons.length) continue;
+        ranked.push({ ...match, reasons });
       }
       if (ranked.length) return ranked.slice(0, 8);
     }
@@ -2997,7 +2998,7 @@ export default function BrandDashboardContent() {
                 const cats = (Array.isArray(inf.categories) ? inf.categories : inf.category ? [inf.category] : [])
                   .filter((cat: unknown): cat is string => typeof cat === "string" && cat.length > 0);
                 const orderedCats = [...cats.filter((cat: string) => shared.has(cat)), ...cats.filter((cat: string) => !shared.has(cat))].slice(0, 3);
-                const reasons = (Array.isArray(match.reasons) ? match.reasons : []).slice(0, 3);
+                const reasons = visibleMatchReasons(Array.isArray(match.reasons) ? match.reasons : []);
                 const fromPrice = typeof inf.from_price === "number" && inf.from_price > 0 ? inf.from_price : null;
                 const priceLabel = fromPrice != null ? formatFromPriceLabel(fromPrice, lang) : null;
                 const shownName = displayNameForLang(inf.display_name, lang);

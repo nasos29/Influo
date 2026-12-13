@@ -7,6 +7,7 @@
 import { createHash } from "node:crypto";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import { isGeminiPaused } from "@/lib/geminiPause";
+import { visibleMatchReasons } from "@/lib/recommendations";
 
 export type RecommendationCandidate = {
   id: string;
@@ -92,6 +93,15 @@ export function parseGeminiRecommendation(raw: unknown, allowedIds: Iterable<str
   return out;
 }
 
+/** After a valid 3+3 cache/model row: drop follower/audience lines and keep at most two. */
+export function geminiRankForClient(row: GeminiRank): { id: string; reasons_el: string[]; reasons_en: string[] } {
+  return {
+    id: row.id,
+    reasons_el: visibleMatchReasons(row.reasonsEl),
+    reasons_en: visibleMatchReasons(row.reasonsEn),
+  };
+}
+
 function promptFor(brand: BrandRecommendationInput, candidates: RecommendationCandidate[]): string {
   return `You rank influencer candidates for one brand. Reply with JSON only:
 {"influencers":[{"id":"...","reasons_el":["...","...","..."],"reasons_en":["...","...","..."]}]}
@@ -100,6 +110,7 @@ Rules:
 - Every chosen influencer has exactly 3 reasons_el and exactly 3 reasons_en.
 - reasons_el are Greek. reasons_en are English. Each reason is one short sentence.
 - Base every reason on the brand profile and that influencer's categories, skills, packages, prices, location, or languages. Do not invent followers, past work, or prices.
+- Do not mention follower counts, audience size, ακόλουθοι, or how large the audience is.
 - Skip a weak candidate instead of writing a vague reason.
 
 Brand:

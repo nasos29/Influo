@@ -2,7 +2,7 @@
 
 import { categoryLabel, categoryTranslations, isGeneralCategory, parseStoredCategories } from "./categories.ts";
 import { formatEuro } from "./formatEuro.ts";
-import { formatFollowerCompact, parseFollowerString } from "./parseFollowers.ts";
+import { parseFollowerString } from "./parseFollowers.ts";
 import { INFLUENCER_LANGUAGES } from "./languages.ts";
 import { listedPriceMin } from "./parsePrice.ts";
 import { sanitizeSkills, skillLabel } from "./skills.ts";
@@ -564,9 +564,24 @@ function pastBrandNames(value: InfluencerProfile["past_brands"]): string[] {
   return value.map((item) => asText(item)).filter(Boolean);
 }
 
+const FOLLOWER_AUDIENCE_REASON_RE = /ακόλουθ|followers?|audience/i;
+
+export function isFollowerCountReason(text: string): boolean {
+  return FOLLOWER_AUDIENCE_REASON_RE.test(text);
+}
+
+/** At most two reasons; skip follower/audience size (shown via PlatformFollowers). */
+export function visibleMatchReasons(reasons: readonly unknown[]): string[] {
+  return reasons
+    .filter((line): line is string => typeof line === "string")
+    .map((line) => line.replace(/\s+/g, " ").trim())
+    .filter((line) => line && !isFollowerCountReason(line))
+    .slice(0, 2);
+}
+
 /**
- * Exactly three reasons when at least three facts match this brand.
- * Fewer only when there are not three true facts. No audit prose and no filler.
+ * At most two reasons when at least two facts match this brand.
+ * Fewer only when there are not two true facts. No audit prose, no follower-count filler.
  */
 export function buildMatchReasons(
   brand: BrandProfile,
@@ -578,7 +593,7 @@ export function buildMatchReasons(
   const reasons: string[] = [];
   const add = (text: string | null | undefined) => {
     const clean = clipReason(asText(text), 140);
-    if (!clean || reasons.includes(clean) || reasons.length >= 3) return;
+    if (!clean || reasons.includes(clean) || reasons.length >= 2) return;
     reasons.push(clean);
   };
 
@@ -688,12 +703,12 @@ export function buildMatchReasons(
     );
   }
 
-  if (!workedTogether && past.length && reasons.length < 3) {
+  if (!workedTogether && past.length && reasons.length < 2) {
     const names = past.slice(0, 2).join(", ");
     add(isEn ? `Previous collaborations: ${names}` : `Προηγούμενες συνεργασίες: ${names}`);
   }
 
-  return reasons.slice(0, 3);
+  return reasons.slice(0, 2);
 }
 
 /**
@@ -853,19 +868,15 @@ export function recommendInfluencers(
       score = Math.min(score, 100);
 
       const reasons = buildMatchReasons(brand, influencer, matchedSkills, lang);
-      if (!overlap.length && nearOverlap.length && reasons.length < 3) {
+      if (!overlap.length && nearOverlap.length && reasons.length < 2) {
         const label = nearOverlap.map((c) => categoryLabel(c, lang) || c).slice(0, 2).join(", ");
         reasons.unshift(lang === "en" ? `Related category: ${label}` : `Σχετική κατηγορία: ${label}`);
-      }
-      if (best && best.followers >= 1000 && reasons.length < 3) {
-        const n = formatFollowerCompact(best.followers);
-        reasons.push(lang === "en" ? `${n} followers on ${platformLabel(best.platform)}` : `${n} ακόλουθοι στο ${platformLabel(best.platform)}`);
       }
 
       return [{
         influencer: original,
         score: Math.round(score),
-        reasons: reasons.slice(0, 3),
+        reasons: visibleMatchReasons(reasons),
         auditWhyLine: null,
         strengths: { categoryMatch, nicheMatch: categoryMatch, engagementQuality, ratingQuality, valuePrice, locationMatch, verifiedStatus: influencer.verified ? 1 : 0.5, brandSafe: audit?.brandSafe === true ? 1 : 0.5 },
       }];
