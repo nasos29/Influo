@@ -640,6 +640,12 @@ textarea:focus-visible {
   object-position: center center;
 }
 
+/* Brand dashboard recommendation cards only: slightly shorter photo for 4-up grid. */
+.brand-recs-grid .brand-rec-card-media {
+  aspect-ratio: 5 / 6;
+  border-radius: 0.75rem;
+}
+
 /* Influencer carousel card widths: ~2 on mobile, 4 on md–xl, settings-driven at 2xl. */
 .influencer-carousel-card {
   width: 45%;

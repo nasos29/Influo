@@ -2456,6 +2456,7 @@ export default function BrandDashboardContent() {
                 [
                   { id: 'overview' as const, label: lang === 'el' ? 'Επισκόπηση' : 'Overview', icon: LayoutDashboard, count: 0 },
                   { id: 'recommendations' as const, label: lang === 'el' ? 'Προτάσεις' : 'Recommendations', icon: Sparkles, count: 0 },
+                  { id: 'messages' as const, label: lang === 'el' ? 'Μηνύματα' : 'Messages', icon: MessageSquare, count: unreadMessageCount },
                   { id: 'shortlist' as const, label: lang === 'el' ? 'Οι influencers μου' : 'My influencers', icon: Bookmark, count: shortlist.length },
                   { id: 'campaigns' as const, label: lang === 'el' ? 'Καμπάνιες' : 'Campaigns', icon: Megaphone, count: unseenApplicationCount },
                   { id: 'proposals' as const, label: lang === 'el' ? 'Προσφορές' : 'Proposals', icon: FileText, count: unseenProposalCount },
@@ -2463,7 +2464,6 @@ export default function BrandDashboardContent() {
                   { id: 'tools' as const, label: lang === 'el' ? 'Εργαλεία' : 'Tools', icon: Wrench, count: 0 },
                   { id: 'announcements' as const, label: lang === 'el' ? 'Ανακοινώσεις' : 'Announcements', icon: Bell, count: unreadAnnouncementsCount },
                   { id: 'notifications' as const, label: lang === 'el' ? 'Ειδοποιήσεις' : 'Notifications', icon: Settings, count: 0 },
-                  { id: 'messages' as const, label: lang === 'el' ? 'Μηνύματα' : 'Messages', icon: MessageSquare, count: unreadMessageCount },
                 ]
               ).map((tab) => {
                 const selected = activeTab === tab.id;
@@ -2971,11 +2971,11 @@ export default function BrandDashboardContent() {
               </button>
             </div>
           ) : recommendationsLoading || !recommendationsReady ? (
-            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3" aria-busy="true">
+            <div className="brand-recs-grid grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" aria-busy="true">
               {Array.from({ length: 4 }, (_, i) => (
                 <div key={i} className="bg-white rounded-xl border border-slate-200 overflow-hidden animate-pulse">
-                  <div className="creator-card-media bg-slate-200" />
-                  <div className="p-4 space-y-3">
+                  <div className="creator-card-media brand-rec-card-media bg-slate-200" />
+                  <div className="p-3 space-y-2">
                     <div className="h-3 bg-slate-200 rounded w-2/3" />
                     <div className="h-3 bg-slate-200 rounded w-1/2" />
                     <div className="h-3 bg-slate-100 rounded w-5/6" />
@@ -2989,7 +2989,7 @@ export default function BrandDashboardContent() {
               <p className="text-slate-600">{txt.recommendations_empty}</p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
+            <div className="brand-recs-grid grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {recommendations.map((match) => {
                 const inf = match.influencer;
                 const creatorCats = Array.isArray(inf.categories) && inf.categories.length ? inf.categories : inf.category;
@@ -3006,7 +3006,7 @@ export default function BrandDashboardContent() {
                     key={inf.id}
                     className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition-shadow hover:shadow-md"
                   >
-                    <div className="creator-card-media">
+                    <div className="creator-card-media brand-rec-card-media">
                       <CreatorPhoto
                         src={getCreatorCardPhotoUrl(inf.avatar_url) ?? inf.avatar_url}
                         name={shownName}
@@ -3021,10 +3021,10 @@ export default function BrandDashboardContent() {
                       </span>
                     </div>
 
-                    <div className="flex flex-1 flex-col p-4">
-                      <h3 className="text-lg font-bold leading-tight text-slate-900">{shownName}</h3>
+                    <div className="flex flex-1 flex-col p-3">
+                      <h3 className="text-base font-bold leading-tight text-slate-900">{shownName}</h3>
                       {orderedCats.length ? (
-                        <div className="mt-2 flex flex-wrap gap-1.5">
+                        <div className="mt-1.5 flex flex-wrap gap-1.5">
                           {orderedCats.map((cat: string) => (
                             <span
                               key={cat}
@@ -3038,16 +3038,16 @@ export default function BrandDashboardContent() {
                         </div>
                       ) : null}
 
-                      <PlatformFollowers accounts={inf.accounts} lang={lang} className="mt-3" />
+                      <PlatformFollowers accounts={inf.accounts} lang={lang} className="mt-2" />
 
                       {priceLabel ? (
-                        <div className="mt-3 text-xl font-bold tabular-nums text-slate-900">{priceLabel}</div>
+                        <div className="mt-2 text-lg font-bold tabular-nums text-slate-900">{priceLabel}</div>
                       ) : null}
 
                       {reasons.length ? (
-                        <div className="mt-3">
+                        <div className="mt-2">
                           <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{txt.why_match}</p>
-                          <ul className="mt-1.5 space-y-1">
+                          <ul className="mt-1 space-y-1">
                             {reasons.map((reason: string) => (
                               <li key={reason} className="flex items-start gap-2 text-sm leading-snug text-slate-700">
                                 <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-blue-600" aria-hidden />
@@ -3058,7 +3058,7 @@ export default function BrandDashboardContent() {
                         </div>
                       ) : null}
                       
-                      <div className="mt-auto flex gap-2 pt-4">
+                      <div className="mt-auto flex gap-2 pt-3">
                         <Link
                           href={`${publicProfilePath(inf.profile_slug, inf.id)}?from=brand-recs`}
                           onClick={async () => {
