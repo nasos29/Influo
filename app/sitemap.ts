@@ -237,45 +237,39 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       id: string
       profile_slug?: string | null
       created_at?: string | null
-      updated_at?: string | null
+      last_social_refresh_at?: string | null
     }
 
-    const selectWithUpdated = 'id, profile_slug, created_at, updated_at'
     const { data: influencers, error } = await supabase
       .from('influencers')
-      .select(selectWithUpdated)
+      .select('id, profile_slug, created_at, last_social_refresh_at')
       .eq('approved', true)
       .order('created_at', { ascending: false })
       .limit(10000)
 
     if (error) {
       console.error('Sitemap: Error fetching influencers:', error.message)
-      const fallback = await supabase
-        .from('influencers')
-        .select('id, profile_slug, created_at')
-        .eq('approved', true)
-        .order('created_at', { ascending: false })
-        .limit(10000)
-      if (fallback.data?.length) {
-        influencerPages = fallback.data.map((influencer) => ({
-          url: influencer.profile_slug
-            ? `${baseUrl}/in/${influencer.profile_slug}`
-            : `${baseUrl}/influencer/${influencer.id}`,
-          lastModified: influencer.created_at
-            ? new Date(influencer.created_at)
-            : currentDate,
-          changeFrequency: 'weekly' as const,
-          priority: 0.7,
-        }))
-      }
     } else if (influencers && influencers.length > 0) {
       influencerPages = (influencers as InfluencerSitemapRow[]).map((influencer) => {
-        const rawLast = influencer.updated_at || influencer.created_at
+        const refreshAt = influencer.last_social_refresh_at
+          ? new Date(influencer.last_social_refresh_at)
+          : null
+        const createdAt = influencer.created_at ? new Date(influencer.created_at) : null
+        const refreshTime = refreshAt && !Number.isNaN(refreshAt.getTime()) ? refreshAt.getTime() : null
+        const createdTime = createdAt && !Number.isNaN(createdAt.getTime()) ? createdAt.getTime() : null
+        const lastModified =
+          refreshTime !== null && createdTime !== null
+            ? new Date(Math.max(refreshTime, createdTime))
+            : refreshTime !== null
+              ? new Date(refreshTime)
+              : createdTime !== null
+                ? new Date(createdTime)
+                : currentDate
         return {
           url: influencer.profile_slug
             ? `${baseUrl}/in/${influencer.profile_slug}`
             : `${baseUrl}/influencer/${influencer.id}`,
-          lastModified: rawLast ? new Date(rawLast) : currentDate,
+          lastModified,
           changeFrequency: 'weekly' as const,
           priority: 0.7,
         }
