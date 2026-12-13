@@ -60,7 +60,15 @@ import MissingPostLinkNotice from '@/components/MissingPostLinkNotice';
 import Link from 'next/link';
 import { ReportUserButton } from '@/components/ReportUserModal';
 import ChatProposalDialog from '@/components/ChatProposalDialog';
+import ProposalDecisionButtons from '@/components/ProposalDecisionButtons';
+import {
+  proposalDecisionFailMessage,
+  proposalDecisionSuccessMessage,
+  proposalErrorPrefix,
+  proposalSentMessage,
+} from '@/lib/proposalActionCopy';
 import { isCreatorInitiated } from '@/lib/proposalParty';
+import { proposalStatusLabel, proposalStatusTone } from '@/lib/proposalStatusBadge';
 
 const EmojiPicker = dynamic(() => import('@/components/EmojiPicker'), { ssr: false });
 
@@ -1574,6 +1582,7 @@ export default function Messaging({
 
   const answerProposal = async (action: 'accept' | 'reject') => {
     if (!proposalInfo?.id || proposalActionBusy) return;
+    const locale = lang === 'en' ? 'en' : 'el';
     setProposalActionBusy(true);
     try {
       const response = await sessionFetch(`/api/proposals/${action}`, {
@@ -1583,35 +1592,23 @@ export default function Messaging({
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok || !result.success) {
-        throw new Error(
-          result.error ||
-            (lang === 'el'
-              ? action === 'accept'
-                ? 'Αποτυχία αποδοχής'
-                : 'Αποτυχία απόρριψης'
-              : action === 'accept'
-                ? 'Could not accept'
-                : 'Could not decline')
-        );
+        throw new Error(result.error || proposalDecisionFailMessage(locale, action));
       }
       setShowRejectConfirm(false);
       await refreshAfterProposalChange(proposalInfo.id);
-      notify(
-        lang === 'el'
-          ? action === 'accept'
-            ? 'Η προσφορά έγινε αποδεκτή.'
-            : 'Η προσφορά απορρίφθηκε.'
-          : action === 'accept'
-            ? 'The offer was accepted.'
-            : 'The offer was declined.',
-        'success'
-      );
+      notify(proposalDecisionSuccessMessage(locale, action), 'success');
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
-      notify((lang === 'el' ? 'Σφάλμα: ' : 'Error: ') + message, 'error');
+      notify(proposalErrorPrefix(locale) + message, 'error');
     } finally {
       setProposalActionBusy(false);
     }
+  };
+
+  const openProposalDialog = (nextMode: 'brand' | 'creator') => {
+    setProposalDialogMode(nextMode);
+    setShowProposalDialog(true);
+    setShowActionsMenu(false);
   };
 
   const submitCancelDeal = async (reason: string) => {
@@ -2354,7 +2351,7 @@ export default function Messaging({
       return;
     }
     let cancelled = false;
-    (async () => {
+    void (async () => {
       try {
         const { data: priv } = await supabase
           .from('brand_private')
@@ -2387,7 +2384,7 @@ export default function Messaging({
       return;
     }
     let cancelled = false;
-    (async () => {
+    void (async () => {
       try {
         const email = brandEmail.toLowerCase().trim();
         let brandId: string | null = null;
@@ -2488,13 +2485,7 @@ export default function Messaging({
         onSuccess={(nextId) => {
           void refreshAfterProposalChange(nextId);
           notify(
-            lang === 'el'
-              ? proposalDialogMode === 'brand'
-                ? 'Η πρόταση στάλθηκε.'
-                : 'Η προσφορά στάλθηκε.'
-              : proposalDialogMode === 'brand'
-                ? 'Proposal sent.'
-                : 'Offer sent.',
+            proposalSentMessage(lang === 'en' ? 'en' : 'el', proposalDialogMode),
             'success'
           );
         }}
@@ -2703,11 +2694,7 @@ export default function Messaging({
                     {canSendBrandProposal ? (
                       <button
                         type="button"
-                        onClick={() => {
-                          setProposalDialogMode('brand');
-                          setShowProposalDialog(true);
-                          setShowActionsMenu(false);
-                        }}
+                        onClick={() => openProposalDialog('brand')}
                         className={`rounded-lg bg-slate-900 font-semibold text-white hover:bg-black ${
                           compact ? 'px-2 py-1.5 text-[10px]' : 'px-2.5 py-2 text-xs'
                         }`}
@@ -2718,11 +2705,7 @@ export default function Messaging({
                     {canSendCreatorOffer ? (
                       <button
                         type="button"
-                        onClick={() => {
-                          setProposalDialogMode('creator');
-                          setShowProposalDialog(true);
-                          setShowActionsMenu(false);
-                        }}
+                        onClick={() => openProposalDialog('creator')}
                         className={`rounded-lg bg-slate-900 font-semibold text-white hover:bg-black ${
                           compact ? 'px-2 py-1.5 text-[10px]' : 'px-2.5 py-2 text-xs'
                         }`}
@@ -2751,11 +2734,7 @@ export default function Messaging({
                             type="button"
                             role="menuitem"
                             className="w-full text-left px-3 min-h-11 py-2.5 text-sm text-slate-700 hover:bg-slate-50"
-                            onClick={() => {
-                              setProposalDialogMode('brand');
-                              setShowProposalDialog(true);
-                              setShowActionsMenu(false);
-                            }}
+                            onClick={() => openProposalDialog('brand')}
                           >
                             {txt.sendProposal}
                           </button>
@@ -2765,11 +2744,7 @@ export default function Messaging({
                             type="button"
                             role="menuitem"
                             className="w-full text-left px-3 min-h-11 py-2.5 text-sm text-slate-700 hover:bg-slate-50"
-                            onClick={() => {
-                              setProposalDialogMode('creator');
-                              setShowProposalDialog(true);
-                              setShowActionsMenu(false);
-                            }}
+                            onClick={() => openProposalDialog('creator')}
                           >
                             {txt.sendOffer}
                           </button>
@@ -2908,22 +2883,14 @@ export default function Messaging({
                       <p className="text-[11px] font-semibold text-slate-700">{txt.proposalCardTitle}</p>
                       <span
                         className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium ${
-                          String(proposalInfo.status).toLowerCase() === 'accepted'
-                            ? 'bg-green-100 text-green-800'
-                            : String(proposalInfo.status).toLowerCase() === 'rejected'
-                              ? 'bg-red-100 text-red-800'
-                              : String(proposalInfo.status).toLowerCase() === 'pending'
-                                ? 'bg-amber-100 text-amber-900'
-                                : 'bg-slate-100 text-slate-600'
+                          proposalStatusTone(proposalInfo.status).className
                         }`}
                       >
-                        {String(proposalInfo.status).toLowerCase() === 'accepted'
-                          ? txt.proposalStatusAccepted
-                          : String(proposalInfo.status).toLowerCase() === 'rejected'
-                            ? txt.proposalStatusRejected
-                            : String(proposalInfo.status).toLowerCase() === 'pending'
-                              ? txt.proposalStatusPending
-                              : proposalInfo.status}
+                        {proposalStatusLabel(proposalInfo.status, {
+                          accepted: txt.proposalStatusAccepted,
+                          rejected: txt.proposalStatusRejected,
+                          pending: txt.proposalStatusPending,
+                        })}
                       </span>
                     </div>
                     <p className="text-xs text-slate-600">
@@ -2943,49 +2910,22 @@ export default function Messaging({
                       </p>
                     ) : null}
                     {proposalRecipient ? (
-                      showRejectConfirm ? (
-                        <div className="mt-2 rounded-lg border border-red-200 bg-red-50 p-2">
-                          <p className="text-xs font-medium text-red-900">{txt.proposalRejectConfirm}</p>
-                          <p className="mt-0.5 text-[11px] text-red-700">{txt.proposalRejectConfirmBody}</p>
-                          <div className="mt-1.5 flex flex-wrap gap-1.5">
-                            <button
-                              type="button"
-                              disabled={proposalActionBusy}
-                              onClick={() => void answerProposal('reject')}
-                              className="rounded-lg bg-red-600 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-red-700 disabled:opacity-50"
-                            >
-                              {txt.proposalRejectConfirmYes}
-                            </button>
-                            <button
-                              type="button"
-                              disabled={proposalActionBusy}
-                              onClick={() => setShowRejectConfirm(false)}
-                              className="rounded-lg px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 hover:bg-white"
-                            >
-                              {txt.proposalRejectConfirmNo}
-                            </button>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="mt-2 flex flex-wrap gap-1.5">
-                          <button
-                            type="button"
-                            disabled={proposalActionBusy}
-                            onClick={() => void answerProposal('accept')}
-                            className="rounded-lg bg-green-600 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-green-700 disabled:opacity-50"
-                          >
-                            {txt.proposalAccept}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={proposalActionBusy}
-                            onClick={() => setShowRejectConfirm(true)}
-                            className="rounded-lg bg-red-600 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-red-700 disabled:opacity-50"
-                          >
-                            {txt.proposalReject}
-                          </button>
-                        </div>
-                      )
+                      <ProposalDecisionButtons
+                        busy={proposalActionBusy}
+                        confirmingReject={showRejectConfirm}
+                        onAccept={() => void answerProposal('accept')}
+                        onReject={() => void answerProposal('reject')}
+                        onAskReject={() => setShowRejectConfirm(true)}
+                        onCancelReject={() => setShowRejectConfirm(false)}
+                        copy={{
+                          accept: txt.proposalAccept,
+                          reject: txt.proposalReject,
+                          rejectConfirm: txt.proposalRejectConfirm,
+                          rejectConfirmBody: txt.proposalRejectConfirmBody,
+                          rejectConfirmYes: txt.proposalRejectConfirmYes,
+                          rejectConfirmNo: txt.proposalRejectConfirmNo,
+                        }}
+                      />
                     ) : null}
                     {proposalInfo.status === 'completed' &&
                     !String(proposalInfo.published_post_url || '').trim() ? (

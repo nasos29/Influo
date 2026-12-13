@@ -35,23 +35,28 @@ export type ComposerExtra = {
 
 const FALLBACK_SERVICES = ["Story", "Post", "Reel"] as const;
 
+function normalizePackage(item: unknown): ComposerPackage | null {
+  if (!item || typeof item !== "object") return null;
+  const row = item as Record<string, unknown>;
+  const id = typeof row.id === "string" && row.id.trim() ? row.id.trim() : "";
+  if (!id) return null;
+  return {
+    id,
+    platform: typeof row.platform === "string" ? row.platform : null,
+    type: typeof row.type === "string" ? row.type : null,
+    quantity: typeof row.quantity === "number" ? row.quantity : 1,
+    price: row.price ?? row.from_price,
+    title: typeof row.title === "string" ? row.title : null,
+    from_price: typeof row.from_price === "number" ? row.from_price : null,
+  };
+}
+
 function asPackages(value: unknown): ComposerPackage[] {
   if (!Array.isArray(value)) return [];
   const out: ComposerPackage[] = [];
   for (const item of value) {
-    if (!item || typeof item !== "object") continue;
-    const row = item as Record<string, unknown>;
-    const id = typeof row.id === "string" && row.id.trim() ? row.id.trim() : "";
-    if (!id) continue;
-    out.push({
-      id,
-      platform: typeof row.platform === "string" ? row.platform : null,
-      type: typeof row.type === "string" ? row.type : null,
-      quantity: typeof row.quantity === "number" ? row.quantity : 1,
-      price: row.price ?? row.from_price,
-      title: typeof row.title === "string" ? row.title : null,
-      from_price: typeof row.from_price === "number" ? row.from_price : null,
-    });
+    const pkg = normalizePackage(item);
+    if (pkg) out.push(pkg);
   }
   return out;
 }

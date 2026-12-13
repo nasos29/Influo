@@ -13,7 +13,8 @@ type ThreadArgs = {
   alreadyNotified: boolean;
 };
 
-async function insertMessage(row: Record<string, unknown>): Promise<void> {
+/** Insert a messages row, dropping optional columns that older schemas lack. */
+export async function insertMessage(row: Record<string, unknown>): Promise<void> {
   const admin = supabaseService();
   const payload: Record<string, unknown> = { ...row };
   for (let attempt = 0; attempt < 5; attempt++) {

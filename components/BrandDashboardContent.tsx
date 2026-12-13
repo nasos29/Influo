@@ -1,7 +1,7 @@
 "use client";
 
 import { useImageCrop, LOGO_CROP, LOGO_HINT } from "@/components/ImageCropDialog";
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { supabase } from '@/lib/supabaseClient';
 import { sessionFetch } from '@/lib/sessionFetch';
 import { formatEuroAmount } from '@/lib/formatEuro';
@@ -62,6 +62,13 @@ import {
   isActiveCampaignDealRow,
   isActiveCollaborationDisplayKey,
 } from "@/lib/proposalDisplayStatus";
+import {
+  proposalDecisionFailMessage,
+  proposalDecisionSuccessMessage,
+  proposalErrorPrefix,
+  type ProposalDecision,
+} from "@/lib/proposalActionCopy";
+import ProposalDecisionButtons from "@/components/ProposalDecisionButtons";
 import {
   addBrandShortlist,
   fetchBrandShortlist,
@@ -2031,6 +2038,75 @@ export default function BrandDashboardContent() {
       </button>
     ) : null;
 
+  const locale = lang === "en" ? "en" : "el";
+
+  const answerIncomingOffer = async (proposalId: Proposal["id"], action: ProposalDecision) => {
+    try {
+      const response = await sessionFetch(`/api/proposals/${action}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ proposalId }),
+      });
+      const result = await response.json();
+      if (result.success) {
+        await loadData();
+        notify(proposalDecisionSuccessMessage(locale, action), "success");
+        return;
+      }
+      notify(
+        proposalErrorPrefix(locale) + (result.error || proposalDecisionFailMessage(locale, action)),
+        "error"
+      );
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      notify(proposalErrorPrefix(locale) + message, "error");
+    }
+  };
+
+  const pendingProposalCard = (
+    proposal: Proposal,
+    options?: { badgeExtra?: ReactNode; footer?: ReactNode }
+  ) => {
+    const influencer = influencers[proposal.influencer_id];
+    const display = deriveProposalDisplayStatus(proposal, lang, "brand");
+    return (
+      <div
+        key={proposal.id}
+        className="bg-white rounded-xl p-6 border border-slate-200 hover:shadow-md transition-shadow"
+      >
+        <h3 className="text-lg font-bold text-slate-900 mb-2">
+          {displayNameForLang(influencer?.display_name, lang) || "Unknown Influencer"}
+        </h3>
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <span className={`rounded-full px-2 py-1 text-xs font-medium ${display.badgeClass}`}>
+            {display.label}
+          </span>
+          {options?.badgeExtra}
+        </div>
+        <div className="grid grid-cols-2 gap-4 text-sm">
+          <div>
+            <span className="text-slate-500">{txt.service}:</span>{" "}
+            <span className="font-medium text-slate-900">
+              {displayServiceType(proposal.service_type, lang)}
+            </span>
+          </div>
+          <div>
+            <span className="text-slate-500">{txt.budget}:</span>{" "}
+            <span className="font-medium text-slate-900">
+              {formatEuroAmount(proposal.budget, lang)}
+            </span>
+          </div>
+        </div>
+        {formatProposalExtrasLine(proposal.selected_extras, lang) ? (
+          <p className="mt-2 text-sm text-slate-700">
+            {formatProposalExtrasLine(proposal.selected_extras, lang)}
+          </p>
+        ) : null}
+        {options?.footer}
+      </div>
+    );
+  };
+
   // Get pending counter proposals (where influencer sent counter proposal and brand hasn't responded)
   const pendingCounterProposals = proposals.filter(
     p => p.counter_proposal_status === 'pending' && p.counter_proposal_budget
@@ -3150,112 +3226,29 @@ export default function BrandDashboardContent() {
                 {lang === "el" ? "Προσφορές από creators" : "Offers from creators"}
               </h2>
               <div className="space-y-4">
-                {incomingCreatorOffers.map((proposal) => {
-                  const influencer = influencers[proposal.influencer_id];
-                  const display = deriveProposalDisplayStatus(proposal, lang, "brand");
-                  return (
-                    <div
-                      key={proposal.id}
-                      className="bg-white rounded-xl p-6 border border-slate-200 hover:shadow-md transition-shadow"
-                    >
-                      <h3 className="text-lg font-bold text-slate-900 mb-2">
-                        {displayNameForLang(influencer?.display_name, lang) || "Unknown Influencer"}
-                      </h3>
-                      <div className="mb-3 flex flex-wrap items-center gap-2">
-                        <span className={`rounded-full px-2 py-1 text-xs font-medium ${display.badgeClass}`}>
-                          {display.label}
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-2 gap-4 text-sm">
-                        <div>
-                          <span className="text-slate-500">{txt.service}:</span>{" "}
-                          <span className="font-medium text-slate-900">
-                            {displayServiceType(proposal.service_type, lang)}
-                          </span>
-                        </div>
-                        <div>
-                          <span className="text-slate-500">{txt.budget}:</span>{" "}
-                          <span className="font-medium text-slate-900">
-                            {formatEuroAmount(proposal.budget, lang)}
-                          </span>
-                        </div>
-                      </div>
-                      {formatProposalExtrasLine(proposal.selected_extras, lang) ? (
-                        <p className="mt-2 text-sm text-slate-700">
-                          {formatProposalExtrasLine(proposal.selected_extras, lang)}
-                        </p>
-                      ) : null}
-                      <div className="mt-4 flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            try {
-                              const response = await sessionFetch("/api/proposals/accept", {
-                                method: "POST",
-                                headers: { "Content-Type": "application/json" },
-                                body: JSON.stringify({ proposalId: proposal.id }),
-                              });
-                              const result = await response.json();
-                              if (result.success) {
-                                await loadData();
-                                notify(
-                                  lang === "el" ? "Η προσφορά έγινε αποδεκτή." : "Offer accepted.",
-                                  "success"
-                                );
-                              } else {
-                                notify(
-                                  (lang === "el" ? "Σφάλμα: " : "Error: ") +
-                                    (result.error ||
-                                      (lang === "el" ? "Αποτυχία αποδοχής" : "Could not accept")),
-                                  "error"
-                                );
-                              }
-                            } catch (error: unknown) {
-                              const message = error instanceof Error ? error.message : String(error);
-                              notify((lang === "el" ? "Σφάλμα: " : "Error: ") + message, "error");
-                            }
-                          }}
-                          className="inline-flex min-h-11 items-center px-4 bg-green-600 hover:bg-green-700 text-white font-semibold rounded-lg text-sm"
-                        >
-                          {lang === "el" ? "Αποδοχή" : "Accept"}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            try {
-                              const response = await sessionFetch("/api/proposals/reject", {
-                                method: "POST",
-                                headers: { "Content-Type": "application/json" },
-                                body: JSON.stringify({ proposalId: proposal.id }),
-                              });
-                              const result = await response.json();
-                              if (result.success) {
-                                await loadData();
-                                notify(
-                                  lang === "el" ? "Η προσφορά απορρίφθηκε." : "Offer declined.",
-                                  "success"
-                                );
-                              } else {
-                                notify(
-                                  (lang === "el" ? "Σφάλμα: " : "Error: ") +
-                                    (result.error ||
-                                      (lang === "el" ? "Αποτυχία απόρριψης" : "Could not decline")),
-                                  "error"
-                                );
-                              }
-                            } catch (error: unknown) {
-                              const message = error instanceof Error ? error.message : String(error);
-                              notify((lang === "el" ? "Σφάλμα: " : "Error: ") + message, "error");
-                            }
-                          }}
-                          className="inline-flex min-h-11 items-center px-4 bg-red-600 hover:bg-red-700 text-white font-semibold rounded-lg text-sm"
-                        >
-                          {lang === "el" ? "Απόρριψη" : "Decline"}
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
+                {incomingCreatorOffers.map((proposal) =>
+                  pendingProposalCard(proposal, {
+                    footer: (
+                      <ProposalDecisionButtons
+                        busy={false}
+                        confirmingReject={false}
+                        size="md"
+                        onAccept={() => void answerIncomingOffer(proposal.id, "accept")}
+                        onReject={() => void answerIncomingOffer(proposal.id, "reject")}
+                        onAskReject={() => void answerIncomingOffer(proposal.id, "reject")}
+                        onCancelReject={() => undefined}
+                        copy={{
+                          accept: lang === "el" ? "Αποδοχή" : "Accept",
+                          reject: lang === "el" ? "Απόρριψη" : "Decline",
+                          rejectConfirm: "",
+                          rejectConfirmBody: "",
+                          rejectConfirmYes: "",
+                          rejectConfirmNo: "",
+                        }}
+                      />
+                    ),
+                  })
+                )}
               </div>
             </div>
           )}
@@ -3266,45 +3259,11 @@ export default function BrandDashboardContent() {
                 {lang === "el" ? "Προτάσεις που έχετε στείλει" : "Proposals you have sent"}
               </h2>
               <div className="space-y-4">
-                {sentPendingProposals.map((proposal) => {
-                  const influencer = influencers[proposal.influencer_id];
-                  const display = deriveProposalDisplayStatus(proposal, lang, "brand");
-                  return (
-                    <div
-                      key={proposal.id}
-                      className="bg-white rounded-xl p-6 border border-slate-200 hover:shadow-md transition-shadow"
-                    >
-                      <h3 className="text-lg font-bold text-slate-900 mb-2">
-                        {displayNameForLang(influencer?.display_name, lang) || "Unknown Influencer"}
-                      </h3>
-                      <div className="mb-3 flex flex-wrap items-center gap-2">
-                        <span className={`rounded-full px-2 py-1 text-xs font-medium ${display.badgeClass}`}>
-                          {display.label}
-                        </span>
-                        {withdrawProposalButton(proposal)}
-                      </div>
-                      <div className="grid grid-cols-2 gap-4 text-sm">
-                        <div>
-                          <span className="text-slate-500">{txt.service}:</span>{" "}
-                          <span className="font-medium text-slate-900">
-                            {displayServiceType(proposal.service_type, lang)}
-                          </span>
-                        </div>
-                        <div>
-                          <span className="text-slate-500">{txt.budget}:</span>{" "}
-                          <span className="font-medium text-slate-900">
-                            {formatEuroAmount(proposal.budget, lang)}
-                          </span>
-                        </div>
-                      </div>
-                      {formatProposalExtrasLine(proposal.selected_extras, lang) ? (
-                        <p className="mt-2 text-sm text-slate-700">
-                          {formatProposalExtrasLine(proposal.selected_extras, lang)}
-                        </p>
-                      ) : null}
-                    </div>
-                  );
-                })}
+                {sentPendingProposals.map((proposal) =>
+                  pendingProposalCard(proposal, {
+                    badgeExtra: withdrawProposalButton(proposal),
+                  })
+                )}
               </div>
             </div>
           )}

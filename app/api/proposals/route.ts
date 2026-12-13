@@ -2,10 +2,11 @@ import { NextResponse } from "next/server";
 import { supabaseService } from "@/lib/apiAuth";
 import { requireActor, influencerContact, brandHasAccount, listForRole, loadProposal, partyOf } from "@/lib/proposalAccess";
 import { ensureProposalThread } from "@/lib/proposalChat";
+import { proposalChatMessageContent } from "@/lib/proposalChatContent";
+import { insertProposal } from "@/lib/proposalInsert";
 import { mailNewProposal } from "@/lib/proposalMail";
 import { deferAfterResponse, pushParty } from "@/lib/proposalNotify";
 import { formatEuroAmount } from "@/lib/formatEuro";
-import { proposalExtrasChatLine } from "@/lib/proposalFloor";
 import { validateProposalFloor } from "@/lib/proposalCreateValidate";
 import { parsePublishDeadline } from "@/lib/publishDeadline";
 import {
@@ -69,31 +70,6 @@ export async function GET(request: Request) {
     const message = error instanceof Error ? error.message : "Could not load proposals";
     return proposalJson({ error: message }, 500);
   }
-}
-
-async function insertProposal(row: Record<string, unknown>): Promise<{ id: string | number } | { error: string }> {
-  const admin = supabaseService();
-  const payload: Record<string, unknown> = { ...row };
-  let lastError = "Could not save the proposal";
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const result = await admin.from("proposals").insert([payload]).select("id").single();
-    if (!result.error && result.data) return { id: result.data.id as string | number };
-    lastError = result.error?.message || lastError;
-    if (/initiated_by/i.test(lastError) && "initiated_by" in payload) {
-      delete payload.initiated_by;
-      continue;
-    }
-    if (/brand_id/i.test(lastError) && "brand_id" in payload) {
-      delete payload.brand_id;
-      continue;
-    }
-    if (/counter_proposal_status/i.test(lastError) && "counter_proposal_status" in payload) {
-      delete payload.counter_proposal_status;
-      continue;
-    }
-    break;
-  }
-  return { error: lastError };
 }
 
 export async function POST(request: Request) {
@@ -276,7 +252,13 @@ export async function POST(request: Request) {
     });
     if ("error" in saved) return NextResponse.json({ error: saved.error }, { status: 500 });
 
-    const content = `Νέα πρόταση: ${service} | Budget: ${formatEuroAmount(budget) || budget}${proposalExtrasChatLine(selectedExtras)}${message ? `\n\n${message}` : ""}`;
+    const content = proposalChatMessageContent({
+      kind: "proposal",
+      service,
+      budget,
+      extras: selectedExtras,
+      message,
+    });
     let conversationId: string | null = null;
     try {
       conversationId = await ensureProposalThread({

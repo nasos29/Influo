@@ -92,6 +92,47 @@ export function proposalParty(
   return null;
 }
 
+function pendingOpen(status: string, counter: string): boolean {
+  return status === "pending" && counter !== "pending";
+}
+
+function acceptRejectAllowed(
+  party: ProposalParty,
+  status: string,
+  counter: string,
+  creatorOffer: boolean
+): boolean {
+  if (!pendingOpen(status, counter)) return false;
+  return creatorOffer ? party === "brand" : party === "influencer";
+}
+
+function counterAllowed(
+  party: ProposalParty,
+  status: string,
+  counter: string,
+  creatorOffer: boolean,
+  agreementStarted: boolean
+): boolean {
+  if (creatorOffer) return false;
+  return party === "influencer" && pendingOpen(status, counter) && !agreementStarted;
+}
+
+function counterReplyAllowed(party: ProposalParty, status: string, counter: string): boolean {
+  return party === "brand" && counter === "pending" && status !== "rejected";
+}
+
+function agreeAllowed(party: ProposalParty, row: ProposalGate, status: string): boolean {
+  const open = status === "accepted" || status === "completed";
+  const already =
+    party === "influencer" ? row.influencer_agreement_accepted : row.brand_agreement_accepted;
+  return open && !already;
+}
+
+function withdrawAllowed(party: ProposalParty, row: ProposalGate, creatorOffer: boolean): boolean {
+  if (creatorOffer) return false;
+  return party === "brand" && canWithdrawPendingProposal(row);
+}
+
 export function actionAllowed(party: ProposalParty | null, action: ProposalAction, row: ProposalGate): boolean {
   if (!party) return false;
   const status = (row.status || "").toLowerCase();
@@ -100,29 +141,22 @@ export function actionAllowed(party: ProposalParty | null, action: ProposalActio
   const creatorOffer = isCreatorInitiated(row);
 
   if (action === "accept" || action === "reject") {
-    if (creatorOffer) {
-      return party === "brand" && status === "pending" && counter !== "pending";
-    }
-    return party === "influencer" && status === "pending" && counter !== "pending";
+    return acceptRejectAllowed(party, status, counter, creatorOffer);
   }
   if (action === "counter") {
-    if (creatorOffer) return false;
-    return party === "influencer" && status === "pending" && counter !== "pending" && !agreementStarted;
+    return counterAllowed(party, status, counter, creatorOffer, agreementStarted);
   }
   if (action === "accept_counter" || action === "reject_counter") {
-    return party === "brand" && counter === "pending" && status !== "rejected";
+    return counterReplyAllowed(party, status, counter);
   }
   if (action === "agree") {
-    const open = status === "accepted" || status === "completed";
-    const already = party === "influencer" ? row.influencer_agreement_accepted : row.brand_agreement_accepted;
-    return open && !already;
+    return agreeAllowed(party, row, status);
   }
   if (action === "cancel") {
     return (party === "brand" || party === "influencer") && canCancelDeal(row);
   }
   if (action === "withdraw") {
-    if (creatorOffer) return false;
-    return party === "brand" && canWithdrawPendingProposal(row);
+    return withdrawAllowed(party, row, creatorOffer);
   }
   return false;
 }
