@@ -2,7 +2,7 @@
 
 import { categoryLabel, categoryTranslations, isGeneralCategory, parseStoredCategories } from "./categories.ts";
 import { formatEuro } from "./formatEuro.ts";
-import { formatFollowerCompact, parseFollowerString } from "./parseFollowers.ts";
+import { parseFollowerString } from "./parseFollowers.ts";
 import { INFLUENCER_LANGUAGES } from "./languages.ts";
 import { listedPriceMin } from "./parsePrice.ts";
 import { sanitizeSkills, skillLabel } from "./skills.ts";
@@ -77,6 +77,12 @@ export interface InfluencerProfile {
   /** Brand dashboard: email for messaging (not shown publicly). */
   contact_email?: string | null;
   skills?: string[] | null;
+  /** «Στατιστικά ελεγμένα» tick. Distinct from the legacy `verified` column. */
+  analytics_verified?: boolean | null;
+  /** Hours. Unmeasured creators default to 24; only a measured fast reply counts. */
+  avg_response_time?: number | null;
+  /** Percent 0–100 when the creator has terminal Influo collaborations. */
+  completion_rate?: number | null;
 }
 
 export interface MatchScore {
@@ -534,6 +540,12 @@ function mentionedLanguageCodes(text: string): string[] {
   }).map((lang) => lang.code);
 }
 
+/**
+ * Same band as calculateEngagementQuality "Very Good" and the directory "good" ER filter.
+ * Only engagement at or above this % is called high.
+ */
+export const HIGH_ENGAGEMENT_RATE = 3;
+
 function platformLabel(platform: string): string {
   const key = platform.toLowerCase();
   if (key === "instagram") return "Instagram";
@@ -550,13 +562,13 @@ function bestEngagement(rate: InfluencerProfile["engagement_rate"]): { rate: num
     let best: { rate: number; platform: string } | null = null;
     for (const [platform, raw] of Object.entries(rate)) {
       const value = parseEngagementRate(raw);
-      if (!(value >= 2)) continue;
+      if (value < HIGH_ENGAGEMENT_RATE) continue;
       if (!best || value > best.rate) best = { rate: value, platform };
     }
     return best;
   }
   const value = parseEngagementRate(rate);
-  return value >= 2 ? { rate: value, platform: null } : null;
+  return value >= HIGH_ENGAGEMENT_RATE ? { rate: value, platform: null } : null;
 }
 
 function pastBrandNames(value: InfluencerProfile["past_brands"]): string[] {
@@ -564,37 +576,146 @@ function pastBrandNames(value: InfluencerProfile["past_brands"]): string[] {
   return value.map((item) => asText(item)).filter(Boolean);
 }
 
+const FOLLOWER_AUDIENCE_REASON_RE = /ακόλουθ|followers?|audience/i;
+
+export function isFollowerCountReason(text: string): boolean {
+  return FOLLOWER_AUDIENCE_REASON_RE.test(text);
+}
+
+/** At most two reasons; skip follower/audience size (shown via PlatformFollowers). */
+export const MATCH_REASON_MAX = 2;
+
 /**
- * Exactly three reasons when at least three facts match this brand.
- * Fewer only when there are not three true facts. No audit prose and no filler.
+ * Same cutoff as FAST_RESPONSE_MAX_HOURS in extraBadges.ts (fast-responder badge).
+ * Duplicated here so client recommendation code does not import the badge cache.
+ */
+export const FAST_RESPONSE_REASON_MAX_HOURS = 4;
+
+/**
+ * Stored avg_response_time is 24h for most creators with no measured replies.
+ * Fast-reply reasons need a measured value: > 0 and below this default.
+ */
+export const UNMEASURED_RESPONSE_HOURS = 24;
+
+/** completion_rate is a percent; mention Influo collabs only when a real positive rate exists. */
+export const MIN_COMPLETION_RATE_FOR_REASON = 1;
+
+export function visibleMatchReasons(reasons: readonly unknown[]): string[] {
+  return reasons
+    .filter((line): line is string => typeof line === "string")
+    .map((line) => line.replace(/\s+/g, " ").trim())
+    .filter((line) => line && !isFollowerCountReason(line))
+    .slice(0, MATCH_REASON_MAX);
+}
+
+function isMeasuredFastResponse(hours: unknown): boolean {
+  const n = typeof hours === "number" ? hours : Number(hours);
+  return Number.isFinite(n) && n > 0 && n < UNMEASURED_RESPONSE_HOURS && n < FAST_RESPONSE_REASON_MAX_HOURS;
+}
+
+function creatorListedPrice(influencer: InfluencerProfile): number | null {
+  if (influencer.from_price != null && influencer.from_price > 0) return influencer.from_price;
+  return listedPriceMin(influencer.min_rate) ?? null;
+}
+
+function relatedCategoryReason(
+  brand: BrandProfile,
+  influencer: InfluencerProfile,
+  relatedCategories: string[] | null | undefined,
+  lang: "el" | "en"
+): string | null {
+  const related = (relatedCategories || []).filter(Boolean);
+  if (!related.length) return null;
+  const cats = influencer.categories?.length ? influencer.categories : influencer.category;
+  if (sharedCategoryKeys(brand.category || brand.industry, cats).length) return null;
+  const near = related.filter((key) => sharedCategoryKeys(key, cats).length > 0);
+  if (!near.length) return null;
+  const label = near.map((key) => categoryLabel(key, lang) || key).slice(0, 2).join(", ");
+  return lang === "en" ? `Related category: ${label}` : `Σχετική κατηγορία: ${label}`;
+}
+
+function budgetFitReason(brand: BrandProfile, influencer: InfluencerProfile, lang: "el" | "en"): string | null {
+  const isEn = lang === "en";
+  const fromPrice = creatorListedPrice(influencer);
+  const fitting = (brand.campaigns || [])
+    .map((campaign) => ({
+      title: asText(campaign.title),
+      budget: typeof campaign.budget === "number" ? campaign.budget : Number(campaign.budget),
+    }))
+    .filter((campaign) => Number.isFinite(campaign.budget) && campaign.budget > 0 && fromPrice != null && fromPrice <= campaign.budget)
+    .sort((a, b) => a.budget - b.budget);
+  if (fromPrice == null || !fitting[0]) return null;
+  const amount = formatEuro(fromPrice, lang);
+  const budget = formatEuro(fitting[0].budget, lang);
+  const title = fitting[0].title;
+  if (title) {
+    return isEn
+      ? `From ${amount}, within the “${title}” budget (${budget})`
+      : `Από ${amount}, μέσα στο budget της «${title}» (${budget})`;
+  }
+  return isEn
+    ? `From ${amount}, within a campaign budget (${budget})`
+    : `Από ${amount}, μέσα σε budget καμπάνιας (${budget})`;
+}
+
+function highEngagementReason(influencer: InfluencerProfile, lang: "el" | "en"): string | null {
+  const engagement = bestEngagement(influencer.engagement_rate);
+  if (!engagement) return null;
+  const shown = lang === "el" ? engagement.rate.toFixed(1).replace(".", ",") : engagement.rate.toFixed(1);
+  const where = engagement.platform ? platformLabel(engagement.platform) : "";
+  if (where) {
+    return lang === "en" ? `Engagement ${shown}% on ${where}` : `Engagement ${shown}% στο ${where}`;
+  }
+  return `Engagement ${shown}%`;
+}
+
+/**
+ * At most two reasons, ranked by product priority. Fewer only when fewer facts apply.
+ * No audit prose, no follower-count filler, no Gemini text.
  */
 export function buildMatchReasons(
   brand: BrandProfile,
   influencer: InfluencerProfile,
   matchedSkills: string[],
-  lang: "el" | "en"
+  lang: "el" | "en",
+  context?: { relatedCategories?: string[] | null }
 ): string[] {
   const isEn = lang === "en";
-  const reasons: string[] = [];
+  const candidates: string[] = [];
   const add = (text: string | null | undefined) => {
     const clean = clipReason(asText(text), 140);
-    if (!clean || reasons.includes(clean) || reasons.length >= 3) return;
-    reasons.push(clean);
+    if (!clean || isFollowerCountReason(clean) || candidates.includes(clean)) return;
+    candidates.push(clean);
   };
 
   const brandName = foldPlace(asText(brand.brand_name));
   const past = pastBrandNames(influencer.past_brands);
   const workedTogether = brandName.length >= 2 && past.some((name) => foldPlace(name) === brandName);
+
+  // 1. Worked together before
   if (workedTogether) {
     add(isEn ? "You have worked together before" : "Έχετε ήδη συνεργαστεί");
   }
 
+  // 2. Price fits a campaign budget
+  add(budgetFitReason(brand, influencer, lang));
+
+  // 3. Shared category, else related-category fallback
   add(sharedCategoryReason(
     brand.category || brand.industry,
     influencer.categories?.length ? influencer.categories : influencer.category,
     lang
   ));
+  add(relatedCategoryReason(brand, influencer, context?.relatedCategories, lang));
 
+  // 4. Audience vs brand target — skipped: brands / brand_campaigns store no target audience.
+
+  // 5. Verified stats tick
+  if (influencer.analytics_verified === true) {
+    add(isEn ? "Stats verified by Influo" : "Στατιστικά ελεγμένα από το Influo");
+  }
+
+  // 6. Same area
   const creatorPlace = asText(influencer.location);
   const brandPlaces = [brand.location, ...(brand.campaigns || []).map((campaign) => campaign.location)]
     .map((place) => asText(place))
@@ -603,31 +724,24 @@ export function buildMatchReasons(
     add(isEn ? `Same area: ${creatorPlace}` : `Ίδια περιοχή: ${creatorPlace}`);
   }
 
-  const fromPrice = influencer.from_price != null && influencer.from_price > 0
-    ? influencer.from_price
-    : listedPriceMin(influencer.min_rate);
-  const fitting = (brand.campaigns || [])
-    .map((campaign) => ({
-      title: asText(campaign.title),
-      budget: typeof campaign.budget === "number" ? campaign.budget : Number(campaign.budget),
-    }))
-    .filter((campaign) => Number.isFinite(campaign.budget) && campaign.budget > 0 && fromPrice != null && fromPrice <= campaign.budget)
-    .sort((a, b) => a.budget - b.budget);
-  if (fromPrice != null && fitting[0]) {
-    const amount = formatEuro(fromPrice, lang);
-    const budget = formatEuro(fitting[0].budget, lang);
-    const title = fitting[0].title;
-    add(
-      title
-        ? isEn
-          ? `From ${amount}, within the “${title}” budget (${budget})`
-          : `Από ${amount}, μέσα στο budget της «${title}» (${budget})`
-        : isEn
-          ? `From ${amount}, within a campaign budget (${budget})`
-          : `Από ${amount}, μέσα σε budget καμπάνιας (${budget})`
-    );
+  // 7. High engagement (Influo Score needs snapshots / extra axes — not loaded here)
+  add(highEngagementReason(influencer, lang));
+
+  // 8. Completed Influo collabs or measured fast replies
+  let completion = Number.NaN;
+  if (typeof influencer.completion_rate === "number") {
+    completion = influencer.completion_rate;
+  } else if (influencer.completion_rate != null) {
+    completion = Number(influencer.completion_rate);
+  }
+  if (Number.isFinite(completion) && completion >= MIN_COMPLETION_RATE_FOR_REASON) {
+    add(isEn ? "Completed collaborations on Influo" : "Ολοκληρωμένες συνεργασίες στο Influo");
+  }
+  if (isMeasuredFastResponse(influencer.avg_response_time)) {
+    add(isEn ? "Replies quickly in chat" : "Απαντάει γρήγορα στο chat");
   }
 
+  // 9. Platforms, skills, language, previous collaborations (follower growth skipped: no snapshots)
   const wantedPlatforms = new Set(
     (brand.campaigns || [])
       .flatMap((campaign) => (Array.isArray(campaign.platforms) ? campaign.platforms : []))
@@ -673,27 +787,12 @@ export function buildMatchReasons(
     }
   }
 
-  const engagement = bestEngagement(influencer.engagement_rate);
-  if (engagement) {
-    const shown = lang === "el" ? engagement.rate.toFixed(1).replace(".", ",") : engagement.rate.toFixed(1);
-    const where = engagement.platform ? platformLabel(engagement.platform) : "";
-    add(
-      where
-        ? isEn
-          ? `Engagement ${shown}% on ${where}`
-          : `Engagement ${shown}% στο ${where}`
-        : isEn
-          ? `Engagement ${shown}%`
-          : `Engagement ${shown}%`
-    );
-  }
-
-  if (!workedTogether && past.length && reasons.length < 3) {
+  if (!workedTogether && past.length) {
     const names = past.slice(0, 2).join(", ");
     add(isEn ? `Previous collaborations: ${names}` : `Προηγούμενες συνεργασίες: ${names}`);
   }
 
-  return reasons.slice(0, 3);
+  return visibleMatchReasons(candidates);
 }
 
 /**
@@ -774,7 +873,7 @@ export function recommendInfluencers(
   }
 ): MatchScore[] {
   const limit = options?.limit || 10;
-  const minScore = options?.minScore || 50;
+  const minScore = options?.minScore ?? 50;
   const lang = options?.lang || 'el';
   const ctx = options?.context || {};
   const wantPlatforms = (ctx.platforms || []).map((p) => p.toLowerCase()).filter(Boolean);
@@ -852,20 +951,14 @@ export function recommendInfluencers(
       if (matchedSkills.length) score += Math.min(4, matchedSkills.length * 2);
       score = Math.min(score, 100);
 
-      const reasons = buildMatchReasons(brand, influencer, matchedSkills, lang);
-      if (!overlap.length && nearOverlap.length && reasons.length < 3) {
-        const label = nearOverlap.map((c) => categoryLabel(c, lang) || c).slice(0, 2).join(", ");
-        reasons.unshift(lang === "en" ? `Related category: ${label}` : `Σχετική κατηγορία: ${label}`);
-      }
-      if (best && best.followers >= 1000 && reasons.length < 3) {
-        const n = formatFollowerCompact(best.followers);
-        reasons.push(lang === "en" ? `${n} followers on ${platformLabel(best.platform)}` : `${n} ακόλουθοι στο ${platformLabel(best.platform)}`);
-      }
+      const reasons = buildMatchReasons(brand, influencer, matchedSkills, lang, {
+        relatedCategories: related,
+      });
 
       return [{
         influencer: original,
         score: Math.round(score),
-        reasons: reasons.slice(0, 3),
+        reasons: visibleMatchReasons(reasons),
         auditWhyLine: null,
         strengths: { categoryMatch, nicheMatch: categoryMatch, engagementQuality, ratingQuality, valuePrice, locationMatch, verifiedStatus: influencer.verified ? 1 : 0.5, brandSafe: audit?.brandSafe === true ? 1 : 0.5 },
       }];
