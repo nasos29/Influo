@@ -7,8 +7,10 @@ import {
   STALE_UPLOAD_INTERRUPTED_ERROR,
   UPLOAD_CHUNK_BYTES,
   UPLOAD_PARALLEL_CHUNKS,
+  bytesForChunkIndexes,
   chunkCount,
   isPortfolioPickableFile,
+  shouldFailUploadRetries,
   validateUploadRequest,
 } from "@/lib/portfolioUpload";
 import {
@@ -17,6 +19,7 @@ import {
   markChunkComplete,
   markChunkFailed,
   pickNextChunkIndex,
+  syncPumpWithChunksReceived,
 } from "@/lib/portfolioUploadChunkPump";
 import { shouldRunTransferJob } from "@/lib/portfolioUploadQueue";
 
@@ -213,10 +216,10 @@ export function usePortfolioMediaUpload({
           (u) => u.status === "uploaded" || u.status === "processing" || u.status === "failed" || u.status === "uploading"
         );
         if (!open.length) return;
-        const pickAgain = T(
+        const pickSameAgain = T(
           lang,
-          "Το ανέβασμα διακόπηκε. Επίλεξε ξανά το αρχείο.",
-          "Upload interrupted. Please pick the file again."
+          "Η σύνδεση διακόπηκε. Διάλεξε ξανά το ΙΔΙΟ αρχείο για να συνεχίσει από εκεί που έμεινε.",
+          "Connection interrupted. Pick the SAME file again to continue where it left off."
         );
         setItems((prev) => [
           ...prev,
@@ -232,8 +235,8 @@ export function usePortfolioMediaUpload({
                   name: u.fileName || (u.mediaType === "video" ? "video" : "photo"),
                   percent: pct,
                   phase: "failed",
-                  // No File after a fresh load — Retry cannot resume; user must pick again.
-                  message: pickAgain,
+                  // No File after a fresh load — pick the same file to resume via server match.
+                  message: pickSameAgain,
                 };
               }
               const failedMsg =
@@ -292,33 +295,70 @@ export function usePortfolioMediaUpload({
       controllers.current.set(key, ctrl);
       let current = upload;
       let failures = 0;
-      update(key, { phase: "sending", upload: current, message: undefined });
+      let lastSuccessAt = Date.now();
+      const retryFailMsg = T(
+        lang,
+        "Το ανέβασμα σταμάτησε. Πάτα «Ξανά» για να συνεχίσει.",
+        "Upload stopped. Tap Retry to continue."
+      );
       try {
         const chunkBytes = current.chunkBytes || UPLOAD_CHUNK_BYTES;
         const totalChunks = chunkCount(current.totalBytes, chunkBytes);
         const inflight = new Map<number, Promise<void>>();
-        const pumpState = createChunkPumpState(
-          totalChunks,
-          UPLOAD_PARALLEL_CHUNKS,
-          Math.floor(current.receivedBytes / chunkBytes)
-        );
+        const pumpState = createChunkPumpState(totalChunks, UPLOAD_PARALLEL_CHUNKS, 0);
+
+        const progressFromCompleted = () => {
+          const fromChunks = bytesForChunkIndexes(pumpState.completed, current.totalBytes, chunkBytes);
+          const bytes = Math.max(current.receivedBytes, fromChunks);
+          return current.totalBytes > 0 ? Math.min(99, Math.floor((bytes / current.totalBytes) * 100)) : 0;
+        };
+
+        const syncFromServer = async () => {
+          const st = await sessionFetch(`/api/portfolio-media/uploads/${current.id}?${activeQs}`, {
+            cache: "no-store",
+          }).catch(() => null);
+          if (!st?.ok) return;
+          const body = (await st.json()) as { upload: ServerUpload; chunksReceived?: number[] };
+          current = body.upload;
+          const received = Array.isArray(body.chunksReceived)
+            ? body.chunksReceived
+            : Array.from({ length: Math.floor(current.receivedBytes / chunkBytes) }, (_, i) => i);
+          syncPumpWithChunksReceived(pumpState, received);
+        };
+
+        await syncFromServer();
+        update(key, {
+          phase: "sending",
+          upload: current,
+          percent: progressFromCompleted(),
+          message: undefined,
+        });
 
         const sendChunk = async (index: number) => {
           const offset = index * chunkBytes;
           const end = Math.min(offset + chunkBytes, current.totalBytes);
           const token = await authHeader();
+          const baseDone = bytesForChunkIndexes(
+            [...pumpState.completed].filter((i) => i !== index),
+            current.totalBytes,
+            chunkBytes
+          );
           const { status, json } = await putChunk(
             `/api/portfolio-media/uploads/${current.id}?${activeQs}&offset=${offset}`,
             file.slice(offset, end),
             token,
-            (sent) => update(key, { percent: Math.floor(((offset + sent) / current.totalBytes) * 100) }),
+            (sent) =>
+              update(key, {
+                percent: Math.min(99, Math.floor(((baseDone + sent) / current.totalBytes) * 100)),
+              }),
             ctrl.signal
           );
           if (status === 200 && json.upload) {
             current = json.upload;
             failures = 0;
+            lastSuccessAt = Date.now();
             markChunkComplete(pumpState, index);
-            update(key, { upload: current, percent: Math.floor((current.receivedBytes / current.totalBytes) * 100) });
+            update(key, { upload: current, percent: progressFromCompleted() });
             return;
           }
           if (status === 409 && json.upload) {
@@ -342,25 +382,27 @@ export function usePortfolioMediaUpload({
                 markChunkFailed(pumpState, idx);
                 if ((err as Error).name === "AbortError" || (err as { fatal?: boolean }).fatal) throw err;
                 failures += 1;
-                if (failures > 8) throw err;
+                if (shouldFailUploadRetries(lastSuccessAt)) {
+                  throw Object.assign(new Error(retryFailMsg), { fatal: true });
+                }
                 update(key, {
                   phase: "paused",
                   message: T(lang, "Η σύνδεση διακόπηκε, συνεχίζω αυτόματα…", "Connection dropped, resuming automatically…"),
                 });
-                await sleep(Math.min(30000, 1000 * 2 ** failures));
+                await sleep(Math.min(30000, 1000 * 2 ** Math.min(failures, 5)));
                 if (typeof navigator !== "undefined" && !navigator.onLine) {
+                  const offlineSince = Date.now();
                   await new Promise<void>((r) => window.addEventListener("online", () => r(), { once: true }));
+                  // Offline waits should not burn the no-progress retry budget.
+                  lastSuccessAt += Date.now() - offlineSince;
                 }
-                const st = await sessionFetch(`/api/portfolio-media/uploads/${current.id}?${activeQs}`, { cache: "no-store" }).catch(() => null);
-                if (st?.ok) {
-                  current = ((await st.json()) as { upload: ServerUpload }).upload;
-                  const synced = Math.floor(current.receivedBytes / chunkBytes);
-                  for (let i = 0; i < synced && i < totalChunks; i++) {
-                    if (!pumpState.completed.has(i)) pumpState.completed.add(i);
-                  }
-                  if (synced > pumpState.nextIndex) pumpState.nextIndex = synced;
-                }
-                update(key, { phase: "sending", message: undefined });
+                await syncFromServer();
+                update(key, {
+                  phase: "sending",
+                  upload: current,
+                  percent: progressFromCompleted(),
+                  message: undefined,
+                });
                 throw err;
               })
               .finally(() => {
@@ -370,18 +412,23 @@ export function usePortfolioMediaUpload({
           }
         };
 
-        while ((current.receivedBytes < current.totalBytes || inflight.size > 0) && chunksRemaining(pumpState)) {
+        while (chunksRemaining(pumpState) || inflight.size > 0) {
           try {
             await pump();
             if (inflight.size === 0) {
-              if (current.receivedBytes < current.totalBytes && chunksRemaining(pumpState)) await sleep(50);
-              else if (!chunksRemaining(pumpState)) break;
-              else continue;
+              if (chunksRemaining(pumpState)) {
+                await sleep(50);
+                continue;
+              }
+              break;
             }
             await Promise.race(inflight.values());
             if (current.status !== "uploading") break;
           } catch (err) {
             if ((err as Error).name === "AbortError" || (err as { fatal?: boolean }).fatal) throw err;
+            if (shouldFailUploadRetries(lastSuccessAt)) {
+              throw Object.assign(new Error(retryFailMsg), { fatal: true });
+            }
             if (inflight.size === 0) await pump();
           }
         }
@@ -402,7 +449,7 @@ export function usePortfolioMediaUpload({
           phase: "failed",
           message: (err as Error).message && (err as Error).message !== "network" && (err as Error).message !== "server"
             ? (err as Error).message
-            : T(lang, "Το ανέβασμα σταμάτησε. Πάτα «Ξανά» για να συνεχίσει.", "Upload stopped. Tap Retry to continue."),
+            : retryFailMsg,
         });
       } finally {
         controllers.current.delete(key);
@@ -436,7 +483,9 @@ export function usePortfolioMediaUpload({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(startBody),
       }).catch(() => null);
-      const data = res ? ((await res.json().catch(() => ({}))) as { upload?: ServerUpload; error?: string }) : {};
+      const data = res
+        ? ((await res.json().catch(() => ({}))) as { upload?: ServerUpload; error?: string; resumed?: boolean })
+        : {};
       if (!res || !res.ok || !data.upload) {
         update(key, {
           phase: "failed",
@@ -444,6 +493,15 @@ export function usePortfolioMediaUpload({
         });
         return;
       }
+      if (data.resumed) {
+        const resumedId = data.upload.id;
+        setItems((prev) => prev.filter((p) => !(p.upload?.id === resumedId && p.key !== key)));
+      }
+      const startPercent =
+        data.upload.totalBytes > 0
+          ? Math.min(99, Math.floor((data.upload.receivedBytes / data.upload.totalBytes) * 100))
+          : 0;
+      update(key, { upload: data.upload, percent: startPercent });
       await send(key, file, data.upload, activeId);
     },
     [lang, send, startUpload, update]
