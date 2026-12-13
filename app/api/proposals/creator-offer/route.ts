@@ -1,20 +1,20 @@
 import { NextResponse } from "next/server";
 import { supabaseService } from "@/lib/apiAuth";
-import { requireActor } from "@/lib/proposalAccess";
+import { requireActor, resolveBrandAccount, type BrandAccount } from "@/lib/proposalAccess";
 import { insertMessage } from "@/lib/proposalChat";
 import { proposalChatMessageContent } from "@/lib/proposalChatContent";
 import { validateProposalFloor } from "@/lib/proposalCreateValidate";
 import { duplicatePendingProposalResponse, insertProposal } from "@/lib/proposalInsert";
 import { deferAfterResponse, pushParty } from "@/lib/proposalNotify";
 import { parsePublishDeadline } from "@/lib/publishDeadline";
-import { cleanBudget, clipText, normEmail } from "@/lib/proposalParty";
+import { cleanBudget, clipText } from "@/lib/proposalParty";
 import { formatEuroAmount } from "@/lib/formatEuro";
 
-type BrandAccount = {
-  brandId: string;
-  brandEmail: string;
-  brandName: string;
-};
+const CREATOR_OFFER_NO_STORE = { "Cache-Control": "private, no-store" } as const;
+
+function jsonNoStore(body: Record<string, unknown>, status: number) {
+  return NextResponse.json(body, { status, headers: CREATOR_OFFER_NO_STORE });
+}
 
 function bilingualJson(
   el: string,
@@ -26,44 +26,6 @@ function bilingualJson(
     { error: el, message: { el, en }, ...extra },
     { status }
   );
-}
-
-async function resolveBrandAccount(email: string): Promise<BrandAccount | null> {
-  const normalized = normEmail(email);
-  if (!normalized) return null;
-  const admin = supabaseService();
-  const priv = await admin
-    .from("brand_private")
-    .select("brand_id, contact_email")
-    .ilike("contact_email", normalized)
-    .maybeSingle();
-  if (!priv.error && priv.data?.brand_id) {
-    const brand = await admin
-      .from("brands")
-      .select("id, brand_name")
-      .eq("id", priv.data.brand_id)
-      .maybeSingle();
-    if (brand.data?.id) {
-      return {
-        brandId: String(brand.data.id),
-        brandEmail: normalized,
-        brandName: brand.data.brand_name || normalized,
-      };
-    }
-  }
-  const legacy = await admin
-    .from("brands")
-    .select("id, brand_name, contact_email")
-    .ilike("contact_email", normalized)
-    .maybeSingle();
-  if (!legacy.error && legacy.data?.id) {
-    return {
-      brandId: String(legacy.data.id),
-      brandEmail: normalized,
-      brandName: legacy.data.brand_name || normalized,
-    };
-  }
-  return null;
 }
 
 async function findPendingProposalId(
@@ -136,6 +98,37 @@ function parseOfferBody(body: Record<string, unknown>) {
   const message = clipText(body.message, 4000);
   const deadline = parsePublishDeadline(body.publishDeadline);
   return { conversationId, service, budget, message, deadline, body };
+}
+
+export async function GET(request: Request) {
+  try {
+    const session = await requireActor(request);
+    if (!session) return jsonNoStore({ error: "Unauthorized" }, 401);
+    if (!session.actor.influencerId) return jsonNoStore({ error: "Forbidden" }, 403);
+
+    const conversationId = clipText(new URL(request.url).searchParams.get("conversationId"), 80);
+    if (!conversationId) return jsonNoStore({ error: "conversationId required" }, 400);
+
+    const admin = supabaseService();
+    const { data: conversation, error: convError } = await admin
+      .from("conversations")
+      .select("id, influencer_id, brand_email")
+      .eq("id", conversationId)
+      .maybeSingle();
+    if (convError || !conversation) {
+      return jsonNoStore({ error: "Conversation not found" }, 404);
+    }
+    if (String(conversation.influencer_id) !== session.actor.influencerId) {
+      return jsonNoStore({ error: "Forbidden" }, 403);
+    }
+
+    const brand = await resolveBrandAccount(String(conversation.brand_email || ""));
+    return jsonNoStore({ available: brand != null }, 200);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Could not check offer availability";
+    console.error("[creator-offer GET]", message);
+    return jsonNoStore({ error: message }, 500);
+  }
 }
 
 export async function POST(request: Request) {
