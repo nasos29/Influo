@@ -2,9 +2,8 @@
 
 Project: influo-analytics · App: Influo · Domain: influo.gr
 Redirect URI: https://www.influo.gr/api/social/youtube/callback
-Scopes (both "sensitive", not "restricted"):
+Scopes ("sensitive", not "restricted"):
 - https://www.googleapis.com/auth/youtube.readonly
-- https://www.googleapis.com/auth/yt-analytics.readonly
 
 ## 1. Scope justification (paste into the verification form, English)
 

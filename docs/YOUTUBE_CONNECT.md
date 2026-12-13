@@ -20,9 +20,8 @@ Also relies on existing `NEXT_PUBLIC_SITE_URL` for callback redirects.
 ## Scopes
 
 - `https://www.googleapis.com/auth/youtube.readonly`
-- `https://www.googleapis.com/auth/yt-analytics.readonly`
 
-Authorize uses `access_type=offline`, `prompt=consent`, `include_granted_scopes=true` so a refresh token is always returned on first consent.
+Authorize uses `access_type=offline`, `prompt=consent`, `include_granted_scopes=false` so a refresh token is always returned on first consent.
 
 ## Migration (apply manually on prod)
 

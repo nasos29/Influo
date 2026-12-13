@@ -200,6 +200,7 @@ async function fetchOfficialStatsForPlatform(
     return fetchYouTubeOfficialStats({
       accessToken,
       username: raw.username,
+      grantedScopes: raw.granted_scopes,
     });
   }
   return fetchTikTokOfficialStats({
