@@ -3,7 +3,10 @@ import { lowestListedPrice } from "./publicInfluencer.ts";
 import type { InfluencerProfile } from "./recommendations.ts";
 
 function finiteNumber(value: unknown): number | null {
-  const n = typeof value === "number" ? value : value == null || value === "" ? NaN : Number(value);
+  let n: number;
+  if (typeof value === "number") n = value;
+  else if (value == null || value === "") n = Number.NaN;
+  else n = Number(value);
   return Number.isFinite(n) ? n : null;
 }
 

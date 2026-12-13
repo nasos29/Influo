@@ -562,7 +562,7 @@ function bestEngagement(rate: InfluencerProfile["engagement_rate"]): { rate: num
     let best: { rate: number; platform: string } | null = null;
     for (const [platform, raw] of Object.entries(rate)) {
       const value = parseEngagementRate(raw);
-      if (!(value >= HIGH_ENGAGEMENT_RATE)) continue;
+      if (value < HIGH_ENGAGEMENT_RATE) continue;
       if (!best || value > best.rate) best = { rate: value, platform };
     }
     return best;
@@ -666,7 +666,7 @@ function highEngagementReason(influencer: InfluencerProfile, lang: "el" | "en"):
   if (where) {
     return lang === "en" ? `Engagement ${shown}% on ${where}` : `Engagement ${shown}% στο ${where}`;
   }
-  return lang === "en" ? `Engagement ${shown}%` : `Engagement ${shown}%`;
+  return `Engagement ${shown}%`;
 }
 
 /**
@@ -728,11 +728,12 @@ export function buildMatchReasons(
   add(highEngagementReason(influencer, lang));
 
   // 8. Completed Influo collabs or measured fast replies
-  const completion = typeof influencer.completion_rate === "number"
-    ? influencer.completion_rate
-    : influencer.completion_rate != null
-      ? Number(influencer.completion_rate)
-      : NaN;
+  let completion = Number.NaN;
+  if (typeof influencer.completion_rate === "number") {
+    completion = influencer.completion_rate;
+  } else if (influencer.completion_rate != null) {
+    completion = Number(influencer.completion_rate);
+  }
   if (Number.isFinite(completion) && completion >= MIN_COMPLETION_RATE_FOR_REASON) {
     add(isEn ? "Completed collaborations on Influo" : "Ολοκληρωμένες συνεργασίες στο Influo");
   }
