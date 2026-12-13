@@ -4,8 +4,9 @@ import { requireActor, influencerContact, brandHasAccount, listForRole, loadProp
 import { ensureProposalThread } from "@/lib/proposalChat";
 import { mailNewProposal } from "@/lib/proposalMail";
 import { deferAfterResponse, pushParty } from "@/lib/proposalNotify";
-import { formatEuroAmount, parseEuroNumber } from "@/lib/formatEuro";
-import { budgetFloorMessage, collaborationFloor, proposalExtrasChatLine } from "@/lib/proposalFloor";
+import { formatEuroAmount } from "@/lib/formatEuro";
+import { proposalExtrasChatLine } from "@/lib/proposalFloor";
+import { validateProposalFloor } from "@/lib/proposalCreateValidate";
 import { parsePublishDeadline } from "@/lib/publishDeadline";
 import {
   cleanBudget,
@@ -22,7 +23,7 @@ import {
 } from "@/lib/campaignProposalIdempotency";
 
 const PROPOSAL_COLUMNS =
-  "id, influencer_id, brand_name, brand_email, brand_id, service_type, budget, message, status, created_at, counter_proposal_budget, counter_proposal_message, counter_proposal_status, counter_proposal_created_at, influencer_agreement_accepted, brand_agreement_accepted, agreement_accepted_at, influencer_agreement_accepted_at, brand_agreement_accepted_at, brand_added_to_past_brands, selected_extras, publish_deadline, brand_showcase_consent, influencer_showcase_consent, published_post_url, self_reported_views, self_reported_reach";
+  "id, influencer_id, brand_name, brand_email, brand_id, service_type, budget, message, status, created_at, counter_proposal_budget, counter_proposal_message, counter_proposal_status, counter_proposal_created_at, influencer_agreement_accepted, brand_agreement_accepted, agreement_accepted_at, influencer_agreement_accepted_at, brand_agreement_accepted_at, brand_added_to_past_brands, selected_extras, publish_deadline, brand_showcase_consent, influencer_showcase_consent, published_post_url, self_reported_views, self_reported_reach, initiated_by";
 
 function proposalJson(body: unknown, status = 200) {
   return NextResponse.json(body, {
@@ -43,9 +44,19 @@ export async function GET(request: Request) {
       if (!proposal || !partyOf(session.actor, proposal)) {
         return proposalJson({ error: "Proposal not found" }, 404);
       }
-      const { data, error } = await supabaseService().from("proposals").select(PROPOSAL_COLUMNS).eq("id", id).maybeSingle();
-      if (error || !data) return proposalJson({ error: "Proposal not found" }, 404);
-      return proposalJson({ proposal: partyProposalView(data as Record<string, unknown>) });
+      let columns = PROPOSAL_COLUMNS;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const { data, error } = await supabaseService().from("proposals").select(columns).eq("id", id).maybeSingle();
+        if (!error && data) {
+          return proposalJson({ proposal: partyProposalView(data as unknown as Record<string, unknown>) });
+        }
+        if (error && /initiated_by/i.test(error.message || "") && columns.includes("initiated_by")) {
+          columns = columns.replace(", initiated_by", "");
+          continue;
+        }
+        return proposalJson({ error: "Proposal not found" }, 404);
+      }
+      return proposalJson({ error: "Proposal not found" }, 404);
     }
 
     const role = url.searchParams.get("role");
@@ -64,10 +75,14 @@ async function insertProposal(row: Record<string, unknown>): Promise<{ id: strin
   const admin = supabaseService();
   const payload: Record<string, unknown> = { ...row };
   let lastError = "Could not save the proposal";
-  for (let attempt = 0; attempt < 4; attempt++) {
+  for (let attempt = 0; attempt < 5; attempt++) {
     const result = await admin.from("proposals").insert([payload]).select("id").single();
     if (!result.error && result.data) return { id: result.data.id as string | number };
     lastError = result.error?.message || lastError;
+    if (/initiated_by/i.test(lastError) && "initiated_by" in payload) {
+      delete payload.initiated_by;
+      continue;
+    }
     if (/brand_id/i.test(lastError) && "brand_id" in payload) {
       delete payload.brand_id;
       continue;
@@ -122,40 +137,17 @@ export async function POST(request: Request) {
       .maybeSingle();
     if (!profile.data) return NextResponse.json({ error: "Influencer not found" }, { status: 404 });
 
-    const floor = collaborationFloor({
+    const floorCheck = validateProposalFloor({
       packages: profile.data.service_packages,
       rateCard: profile.data.rate_card,
       serviceType: service,
       packageId: typeof body.packageId === "string" ? body.packageId : null,
       extraKeys: body.extras,
       minRate: profile.data.min_rate,
+      budget,
     });
-    if (floor && !floor.ok) {
-      const unknownPackage = floor.reason === "unknown_package";
-      return NextResponse.json(
-        {
-          error: unknownPackage ? "Unknown package" : "Unknown extra",
-          message: unknownPackage
-            ? { el: "Το πακέτο δεν βρέθηκε.", en: "That package was not found." }
-            : { el: "Κάποιο extra δεν είναι διαθέσιμο.", en: "One of the extras is not available." },
-        },
-        { status: 400 }
-      );
-    }
-    if (floor && floor.ok && floor.floor > 0) {
-      const amount = parseEuroNumber(budget);
-      if (amount == null || amount < floor.floor) {
-        return NextResponse.json(
-          {
-            error: budgetFloorMessage(floor.floor, "en"),
-            message: {
-              el: budgetFloorMessage(floor.floor, "el"),
-              en: budgetFloorMessage(floor.floor, "en"),
-            },
-          },
-          { status: 400 }
-        );
-      }
+    if (!floorCheck.ok) {
+      return NextResponse.json(floorCheck.body, { status: floorCheck.status });
     }
 
     const session = await requireActor(request);
@@ -237,7 +229,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const selectedExtras = floor && floor.ok ? floor.extras : [];
+    const selectedExtras = floorCheck.extras;
 
     // Campaign invites: refuse a second active proposal for the same brand + creator + campaign label.
     if (isCampaignServiceType(service) && brandId) {
@@ -280,6 +272,7 @@ export async function POST(request: Request) {
       counter_proposal_status: "none",
       selected_extras: selectedExtras,
       publish_deadline: deadline.date,
+      initiated_by: "brand",
     });
     if ("error" in saved) return NextResponse.json({ error: saved.error }, { status: 500 });
 

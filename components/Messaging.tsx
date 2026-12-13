@@ -59,8 +59,43 @@ import {
 import MissingPostLinkNotice from '@/components/MissingPostLinkNotice';
 import Link from 'next/link';
 import { ReportUserButton } from '@/components/ReportUserModal';
+import ChatProposalDialog from '@/components/ChatProposalDialog';
+import { isCreatorInitiated } from '@/lib/proposalParty';
 
 const EmojiPicker = dynamic(() => import('@/components/EmojiPicker'), { ssr: false });
+
+const MULTICHAT_NUDGE_KEY = 'influo_multichat_nudge_dismissed';
+const MULTICHAT_NUDGE_DAYS = 7;
+const MULTICHAT_NUDGE_MIN_CREATORS = 3;
+
+function multichatNudgeHidden(): boolean {
+  if (typeof window === 'undefined') return true;
+  try {
+    const raw = localStorage.getItem(MULTICHAT_NUDGE_KEY);
+    if (!raw) return false;
+    const ts = Number(raw);
+    if (!Number.isFinite(ts)) return false;
+    return Date.now() - ts < MULTICHAT_NUDGE_DAYS * 24 * 60 * 60 * 1000;
+  } catch {
+    return false;
+  }
+}
+
+function countRecentChatCreators(conversations: { influencer_id?: string | null; last_message_at?: string | null; last_activity_brand?: string | null; last_activity_influencer?: string | null; conversation_kind?: string | null }[]): number {
+  const cutoff = Date.now() - MULTICHAT_NUDGE_DAYS * 24 * 60 * 60 * 1000;
+  const ids = new Set<string>();
+  for (const c of conversations) {
+    if (isAdminConversationKind(c.conversation_kind)) continue;
+    const id = String(c.influencer_id || '').trim();
+    if (!id) continue;
+    const stamps = [c.last_message_at, c.last_activity_brand, c.last_activity_influencer]
+      .map((v) => (v ? Date.parse(v) : NaN))
+      .filter((n) => Number.isFinite(n));
+    if (!stamps.length) continue;
+    if (Math.max(...stamps) >= cutoff) ids.add(id);
+  }
+  return ids.size;
+}
 
 function SendMessageButton({
   sending,
@@ -144,6 +179,7 @@ interface ProposalInfo {
   published_post_url?: string | null;
   delivery_confirmed_at?: string | null;
   auto_completed_at?: string | null;
+  initiated_by?: string | null;
 }
 
 interface MessagingProps {
@@ -199,6 +235,21 @@ const t = {
     proposalCardTitle: "Προσφορά συνεργασίας",
     proposalOffered: "Προσφερόμενη",
     proposalCounter: "Αντιπρόταση",
+    proposalAccept: "Αποδοχή",
+    proposalReject: "Απόρριψη",
+    proposalRejectConfirm: "Απόρριψη προσφοράς;",
+    proposalRejectConfirmBody: "Η προσφορά θα απορριφθεί οριστικά.",
+    proposalRejectConfirmYes: "Ναι, απόρριψη",
+    proposalRejectConfirmNo: "Ακύρωση",
+    proposalStatusPending: "Σε εκκρεμότητα",
+    proposalStatusAccepted: "Αποδεκτή",
+    proposalStatusRejected: "Απορρίφθηκε",
+    sendProposal: "Στείλε πρόταση",
+    sendOffer: "Στείλε προσφορά",
+    multichatNudge:
+      "Μιλάς με πολλούς creators; Άνοιξε μία καμπάνια σε 1 λεπτό για να σου κάνουν αιτήσεις",
+    multichatNudgeCta: "Δημιουργία καμπάνιας",
+    multichatNudgeDismiss: "Απόκρυψη",
     readReceipt: "Διαβάστηκε",
     seen: "Διαβάστηκε",
     sent: "Στάλθηκε",
@@ -254,6 +305,21 @@ const t = {
     proposalCardTitle: "Collaboration offer",
     proposalOffered: "Offered",
     proposalCounter: "Counter",
+    proposalAccept: "Accept",
+    proposalReject: "Decline",
+    proposalRejectConfirm: "Decline this offer?",
+    proposalRejectConfirmBody: "The offer will be declined permanently.",
+    proposalRejectConfirmYes: "Yes, decline",
+    proposalRejectConfirmNo: "Cancel",
+    proposalStatusPending: "Pending",
+    proposalStatusAccepted: "Accepted",
+    proposalStatusRejected: "Rejected",
+    sendProposal: "Send proposal",
+    sendOffer: "Send offer",
+    multichatNudge:
+      "Talking to many creators? Open a campaign in 1 minute so they apply to you.",
+    multichatNudgeCta: "Create campaign",
+    multichatNudgeDismiss: "Dismiss",
     readReceipt: "Read",
     seen: "Seen",
     sent: "Sent",
@@ -402,6 +468,16 @@ export default function Messaging({
   const [showEndConfirm, setShowEndConfirm] = useState(false);
   const [showCancelDeal, setShowCancelDeal] = useState(false);
   const [cancelDealSaving, setCancelDealSaving] = useState(false);
+  const [showProposalDialog, setShowProposalDialog] = useState(false);
+  const [proposalDialogMode, setProposalDialogMode] = useState<'brand' | 'creator'>('brand');
+  const [proposalActionBusy, setProposalActionBusy] = useState(false);
+  const [showRejectConfirm, setShowRejectConfirm] = useState(false);
+  const [brandAccountForThread, setBrandAccountForThread] = useState(false);
+  const [openCampaignCount, setOpenCampaignCount] = useState<number | null>(null);
+  const [nudgeDismissed, setNudgeDismissed] = useState(true);
+  useEffect(() => {
+    setNudgeDismissed(multichatNudgeHidden());
+  }, []);
   useEffect(() => {
     if (!showActionsMenu) return;
     const closeIfOutside = (event: Event) => {
@@ -435,6 +511,7 @@ export default function Messaging({
     const fromThread = conversations.find((c) => c.id === selectedConversation)?.proposal_id;
     const id = proposalId || fromThread || null;
     activeProposalIdRef.current = id;
+    setShowRejectConfirm(false);
     if (!id) {
       setProposalInfo(null);
       return;
@@ -1390,7 +1467,7 @@ export default function Messaging({
   }, [mode, selectedConversation]);
   applyInboxMessageRef.current = applyInboxMessage;
 
-  const loadProposalInfo = async (id = proposalId) => {
+  const loadProposalInfo = async (id: string | number | null | undefined = proposalId) => {
     if (!id) return;
     try {
       const response = await sessionFetch(`/api/proposals?id=${encodeURIComponent(String(id))}`);
@@ -1480,6 +1557,60 @@ export default function Messaging({
         : 'Error: ' + error.message, 'error');
     } finally {
       setSavingAgreement(false);
+    }
+  };
+
+  const refreshAfterProposalChange = async (nextProposalId?: string | number | null) => {
+    const id = nextProposalId ?? activeProposalIdRef.current ?? proposalInfo?.id ?? proposalId;
+    if (id) {
+      activeProposalIdRef.current = id;
+      await loadProposalInfo(id);
+    }
+    if (selectedConversation) {
+      await loadMessages(selectedConversation);
+      await loadConversations(true);
+    }
+  };
+
+  const answerProposal = async (action: 'accept' | 'reject') => {
+    if (!proposalInfo?.id || proposalActionBusy) return;
+    setProposalActionBusy(true);
+    try {
+      const response = await sessionFetch(`/api/proposals/${action}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ proposalId: proposalInfo.id }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.success) {
+        throw new Error(
+          result.error ||
+            (lang === 'el'
+              ? action === 'accept'
+                ? 'Αποτυχία αποδοχής'
+                : 'Αποτυχία απόρριψης'
+              : action === 'accept'
+                ? 'Could not accept'
+                : 'Could not decline')
+        );
+      }
+      setShowRejectConfirm(false);
+      await refreshAfterProposalChange(proposalInfo.id);
+      notify(
+        lang === 'el'
+          ? action === 'accept'
+            ? 'Η προσφορά έγινε αποδεκτή.'
+            : 'Η προσφορά απορρίφθηκε.'
+          : action === 'accept'
+            ? 'The offer was accepted.'
+            : 'The offer was declined.',
+        'success'
+      );
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : String(error);
+      notify((lang === 'el' ? 'Σφάλμα: ' : 'Error: ') + message, 'error');
+    } finally {
+      setProposalActionBusy(false);
     }
   };
 
@@ -2181,6 +2312,119 @@ export default function Messaging({
   const mobileThreadFullscreen = !compact && (!!selectedConversation || isComposingNew);
   const totalUnread = conversations.reduce((n, c) => n + (c.unread_count || 0), 0);
 
+  const threadInfluencerId =
+    (mode === 'brand'
+      ? currentConversation?.influencer_id || influencerId
+      : influencerId || currentConversation?.influencer_id) || null;
+  const canSendBrandProposal =
+    mode === 'brand' &&
+    !!selectedConversation &&
+    !!threadInfluencerId &&
+    !conversationClosed &&
+    !isAdminThread;
+  const canSendCreatorOffer =
+    mode === 'influencer' &&
+    !!selectedConversation &&
+    !!threadInfluencerId &&
+    !!currentConversation?.brand_email &&
+    brandAccountForThread &&
+    !conversationClosed &&
+    !isAdminThread;
+  const proposalRecipient =
+    !!proposalInfo &&
+    String(proposalInfo.status || '').toLowerCase() === 'pending' &&
+    String(proposalInfo.counter_proposal_status || 'none').toLowerCase() !== 'pending' &&
+    (isCreatorInitiated(proposalInfo) ? mode === 'brand' : mode === 'influencer');
+  const recentCreatorCount = mode === 'brand' ? countRecentChatCreators(conversations) : 0;
+  const showMultichatNudge =
+    mode === 'brand' &&
+    !nudgeDismissed &&
+    openCampaignCount !== null &&
+    openCampaignCount === 0 &&
+    recentCreatorCount >= MULTICHAT_NUDGE_MIN_CREATORS;
+
+  useEffect(() => {
+    if (mode !== 'influencer' || !selectedConversation) {
+      setBrandAccountForThread(false);
+      return;
+    }
+    const email = String(currentConversation?.brand_email || '').toLowerCase().trim();
+    if (!email) {
+      setBrandAccountForThread(false);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const { data: priv } = await supabase
+          .from('brand_private')
+          .select('brand_id')
+          .ilike('contact_email', email)
+          .maybeSingle();
+        if (cancelled) return;
+        if (priv?.brand_id) {
+          setBrandAccountForThread(true);
+          return;
+        }
+        const { data: brand } = await supabase
+          .from('brands')
+          .select('id')
+          .ilike('contact_email', email)
+          .maybeSingle();
+        if (!cancelled) setBrandAccountForThread(!!brand?.id);
+      } catch {
+        if (!cancelled) setBrandAccountForThread(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [mode, selectedConversation, currentConversation?.brand_email]);
+
+  useEffect(() => {
+    if (mode !== 'brand' || !brandEmail) {
+      setOpenCampaignCount(null);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const email = brandEmail.toLowerCase().trim();
+        let brandId: string | null = null;
+        const { data: priv } = await supabase
+          .from('brand_private')
+          .select('brand_id')
+          .ilike('contact_email', email)
+          .maybeSingle();
+        if (priv?.brand_id) brandId = String(priv.brand_id);
+        if (!brandId) {
+          const { data: brand } = await supabase
+            .from('brands')
+            .select('id')
+            .ilike('contact_email', email)
+            .maybeSingle();
+          if (brand?.id) brandId = String(brand.id);
+        }
+        if (cancelled) return;
+        if (!brandId) {
+          setOpenCampaignCount(0);
+          return;
+        }
+        const { count } = await supabase
+          .from('brand_campaigns')
+          .select('id', { count: 'exact', head: true })
+          .eq('brand_id', brandId)
+          .eq('status', 'open');
+        if (!cancelled) setOpenCampaignCount(typeof count === 'number' ? count : 0);
+      } catch {
+        if (!cancelled) setOpenCampaignCount(null);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [mode, brandEmail]);
+
   return (
     <div
       className={
@@ -2198,6 +2442,63 @@ export default function Messaging({
       ) : null}
 <ImageLightbox src={imageLightbox?.src || ''} alt={imageLightbox?.alt || ''} open={!!imageLightbox} onClose={() => setImageLightbox(null)} lang={lang === 'en' ? 'en' : 'el'} />
       <ToastViewport toasts={toasts} onDismiss={dismissToast} dismissLabel={lang === 'el' ? 'Κλείσιμο' : 'Dismiss'} />
+      {showMultichatNudge ? (
+        <div
+          className={`flex shrink-0 items-start gap-2 border-b border-amber-200 bg-amber-50 ${
+            compact ? 'px-2 py-1.5' : 'px-3 py-2'
+          }`}
+        >
+          <p className={`min-w-0 flex-1 text-amber-950 ${compact ? 'text-[10px] leading-snug' : 'text-xs leading-snug'}`}>
+            {txt.multichatNudge}
+          </p>
+          <a
+            href="/brand/dashboard?tab=campaigns&new=1"
+            target="_top"
+            className={`shrink-0 rounded-lg bg-slate-900 font-semibold text-white hover:bg-black ${
+              compact ? 'px-2 py-1 text-[10px]' : 'px-2.5 py-1.5 text-xs'
+            }`}
+          >
+            {txt.multichatNudgeCta}
+          </a>
+          <button
+            type="button"
+            aria-label={txt.multichatNudgeDismiss}
+            className="shrink-0 rounded-full px-1.5 text-amber-800 hover:bg-amber-100"
+            onClick={() => {
+              try {
+                localStorage.setItem(MULTICHAT_NUDGE_KEY, String(Date.now()));
+              } catch {
+                /* ignore */
+              }
+              setNudgeDismissed(true);
+            }}
+          >
+            ×
+          </button>
+        </div>
+      ) : null}
+      <ChatProposalDialog
+        open={showProposalDialog}
+        onClose={() => setShowProposalDialog(false)}
+        mode={proposalDialogMode}
+        lang={lang === 'en' ? 'en' : 'el'}
+        influencerId={String(threadInfluencerId || '')}
+        conversationId={selectedConversation}
+        counterpartyName={otherPartyName || undefined}
+        onSuccess={(nextId) => {
+          void refreshAfterProposalChange(nextId);
+          notify(
+            lang === 'el'
+              ? proposalDialogMode === 'brand'
+                ? 'Η πρόταση στάλθηκε.'
+                : 'Η προσφορά στάλθηκε.'
+              : proposalDialogMode === 'brand'
+                ? 'Proposal sent.'
+                : 'Offer sent.',
+            'success'
+          );
+        }}
+      />
       {/* Shared file picker — used by both existing-thread and compose-new composers */}
       <input
         ref={fileInputRef}
@@ -2398,7 +2699,37 @@ export default function Messaging({
                       </span>
                     </div>
                   </div>
-                  <div className="relative shrink-0" ref={actionsMenuRef}>
+                  <div className="relative shrink-0 flex items-center gap-1" ref={actionsMenuRef}>
+                    {canSendBrandProposal ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setProposalDialogMode('brand');
+                          setShowProposalDialog(true);
+                          setShowActionsMenu(false);
+                        }}
+                        className={`rounded-lg bg-slate-900 font-semibold text-white hover:bg-black ${
+                          compact ? 'px-2 py-1.5 text-[10px]' : 'px-2.5 py-2 text-xs'
+                        }`}
+                      >
+                        {txt.sendProposal}
+                      </button>
+                    ) : null}
+                    {canSendCreatorOffer ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setProposalDialogMode('creator');
+                          setShowProposalDialog(true);
+                          setShowActionsMenu(false);
+                        }}
+                        className={`rounded-lg bg-slate-900 font-semibold text-white hover:bg-black ${
+                          compact ? 'px-2 py-1.5 text-[10px]' : 'px-2.5 py-2 text-xs'
+                        }`}
+                      >
+                        {txt.sendOffer}
+                      </button>
+                    ) : null}
                     <button
                       type="button"
                       onClick={() => setShowActionsMenu((v) => !v)}
@@ -2415,6 +2746,34 @@ export default function Messaging({
                         role="menu"
                         className="absolute right-0 top-full mt-1 z-30 w-56 max-w-[calc(100vw-1.5rem)] bg-white border border-slate-200 rounded-xl shadow-lg py-1"
                       >
+                        {canSendBrandProposal ? (
+                          <button
+                            type="button"
+                            role="menuitem"
+                            className="w-full text-left px-3 min-h-11 py-2.5 text-sm text-slate-700 hover:bg-slate-50"
+                            onClick={() => {
+                              setProposalDialogMode('brand');
+                              setShowProposalDialog(true);
+                              setShowActionsMenu(false);
+                            }}
+                          >
+                            {txt.sendProposal}
+                          </button>
+                        ) : null}
+                        {canSendCreatorOffer ? (
+                          <button
+                            type="button"
+                            role="menuitem"
+                            className="w-full text-left px-3 min-h-11 py-2.5 text-sm text-slate-700 hover:bg-slate-50"
+                            onClick={() => {
+                              setProposalDialogMode('creator');
+                              setShowProposalDialog(true);
+                              setShowActionsMenu(false);
+                            }}
+                          >
+                            {txt.sendOffer}
+                          </button>
+                        ) : null}
                         {proposalInfo && needsAgreement && (
                           <button
                             type="button"
@@ -2545,7 +2904,28 @@ export default function Messaging({
 
                 {proposalInfo && (
                   <div className="mt-2 p-2.5 bg-slate-50 border border-slate-200 rounded-lg">
-                    <p className="text-[11px] font-semibold text-slate-700 mb-0.5">{txt.proposalCardTitle}</p>
+                    <div className="flex items-center justify-between gap-2 mb-0.5">
+                      <p className="text-[11px] font-semibold text-slate-700">{txt.proposalCardTitle}</p>
+                      <span
+                        className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium ${
+                          String(proposalInfo.status).toLowerCase() === 'accepted'
+                            ? 'bg-green-100 text-green-800'
+                            : String(proposalInfo.status).toLowerCase() === 'rejected'
+                              ? 'bg-red-100 text-red-800'
+                              : String(proposalInfo.status).toLowerCase() === 'pending'
+                                ? 'bg-amber-100 text-amber-900'
+                                : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        {String(proposalInfo.status).toLowerCase() === 'accepted'
+                          ? txt.proposalStatusAccepted
+                          : String(proposalInfo.status).toLowerCase() === 'rejected'
+                            ? txt.proposalStatusRejected
+                            : String(proposalInfo.status).toLowerCase() === 'pending'
+                              ? txt.proposalStatusPending
+                              : proposalInfo.status}
+                      </span>
+                    </div>
                     <p className="text-xs text-slate-600">
                       <strong>{displayServiceType(proposalInfo.service_type, lang)}</strong>
                       {' · '}
@@ -2561,6 +2941,51 @@ export default function Messaging({
                       <p className="mt-1 text-xs text-slate-600">
                         {formatProposalExtrasLine(proposalInfo.selected_extras, lang === 'en' ? 'en' : 'el')}
                       </p>
+                    ) : null}
+                    {proposalRecipient ? (
+                      showRejectConfirm ? (
+                        <div className="mt-2 rounded-lg border border-red-200 bg-red-50 p-2">
+                          <p className="text-xs font-medium text-red-900">{txt.proposalRejectConfirm}</p>
+                          <p className="mt-0.5 text-[11px] text-red-700">{txt.proposalRejectConfirmBody}</p>
+                          <div className="mt-1.5 flex flex-wrap gap-1.5">
+                            <button
+                              type="button"
+                              disabled={proposalActionBusy}
+                              onClick={() => void answerProposal('reject')}
+                              className="rounded-lg bg-red-600 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+                            >
+                              {txt.proposalRejectConfirmYes}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={proposalActionBusy}
+                              onClick={() => setShowRejectConfirm(false)}
+                              className="rounded-lg px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 hover:bg-white"
+                            >
+                              {txt.proposalRejectConfirmNo}
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          <button
+                            type="button"
+                            disabled={proposalActionBusy}
+                            onClick={() => void answerProposal('accept')}
+                            className="rounded-lg bg-green-600 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-green-700 disabled:opacity-50"
+                          >
+                            {txt.proposalAccept}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={proposalActionBusy}
+                            onClick={() => setShowRejectConfirm(true)}
+                            className="rounded-lg bg-red-600 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+                          >
+                            {txt.proposalReject}
+                          </button>
+                        </div>
+                      )
                     ) : null}
                     {proposalInfo.status === 'completed' &&
                     !String(proposalInfo.published_post_url || '').trim() ? (
