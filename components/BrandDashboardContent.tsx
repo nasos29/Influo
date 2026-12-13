@@ -938,11 +938,11 @@ export default function BrandDashboardContent() {
         const id = String(row?.id || "");
         if (!allowed.has(id)) continue;
         const match = byId.get(id);
-        const lines = lang === "en" ? row?.reasons_en : row?.reasons_el;
-        if (!match || !Array.isArray(lines) || lines.length < 1) continue;
-        const reasons = visibleMatchReasons(lines);
-        if (!reasons.length) continue;
-        ranked.push({ ...match, reasons });
+        if (!match) continue;
+        ranked.push({
+          ...match,
+          reasons: visibleMatchReasons(match.reasons),
+        });
       }
       if (ranked.length) return ranked.slice(0, 8);
     }
@@ -954,7 +954,6 @@ export default function BrandDashboardContent() {
     recommendationFallback,
     geminiRanking,
     recommendationPoolKey,
-    lang,
   ]);
 
   useEffect(() => {
@@ -1793,6 +1792,11 @@ export default function BrandDashboardContent() {
           total_reviews: inf.total_reviews || 0,
           past_brands: pastById[inf.id] || [],
           verified: inf.analytics_verified || inf.verified || false,
+          analytics_verified: Boolean(inf.analytics_verified),
+          avg_response_time:
+            typeof inf.avg_response_time === "number" ? inf.avg_response_time : Number(inf.avg_response_time) || null,
+          completion_rate:
+            typeof inf.completion_rate === "number" ? inf.completion_rate : Number(inf.completion_rate) || null,
           accounts: inf.accounts,
           avatar_url: inf.avatar_url,
           audience_male_percent: inf.audience_male_percent,

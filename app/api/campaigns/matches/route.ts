@@ -1,7 +1,8 @@
 import { presenceAllows } from "@/lib/campaignAlert";
 import { NextRequest, NextResponse } from "next/server";
 import { userFromBearer, supabaseService } from "@/lib/apiAuth";
-import { recommendInfluencers, type InfluencerProfile } from "@/lib/recommendations";
+import { recommendInfluencers, visibleMatchReasons, type InfluencerProfile } from "@/lib/recommendations";
+import { listedPriceMin } from "@/lib/parsePrice";
 import { sanitizeSkills } from "@/lib/skills";
 import { parseStoredCategories } from "@/lib/categories";
 import { statsFromAccounts, parseFollowerNumber } from "@/lib/platformStats";
@@ -28,7 +29,7 @@ export async function GET(request: NextRequest) {
   const { data: brand } = await admin.from("brands").select("industry, brand_name").eq("id", user.id).maybeSingle();
   const { data: rows } = await admin
     .from("influencers")
-    .select("id, display_name, category, accounts, avatar_url, profile_slug, location, engagement_rate, analytics_verified, verified, approved, skills")
+    .select("id, display_name, category, accounts, avatar_url, profile_slug, location, engagement_rate, analytics_verified, verified, approved, skills, languages, avg_response_time, completion_rate, min_rate")
     .eq("approved", true)
     .limit(200);
 
@@ -55,10 +56,17 @@ export async function GET(request: NextRequest) {
         profile_slug: row.profile_slug,
         engagement_rate: row.engagement_rate,
         verified: !!(row.analytics_verified || row.verified),
+        analytics_verified: !!row.analytics_verified,
+        avg_response_time: typeof row.avg_response_time === "number" ? row.avg_response_time : null,
+        completion_rate: typeof row.completion_rate === "number" ? row.completion_rate : null,
+        min_rate: typeof row.min_rate === "string" ? row.min_rate : null,
+        from_price: listedPriceMin(row.min_rate) ?? null,
+        languages: row.languages,
         skills: sanitizeSkills(row.skills),
       };
     });
 
+  const budget = Number(campaign.budget);
   const matches = recommendInfluencers(
     {
       id: user.id,
@@ -68,6 +76,16 @@ export async function GET(request: NextRequest) {
       contact_email: user.email || "",
       location: campaign.location || null,
       brief: [campaign.title, campaign.description, campaign.category].filter(Boolean).join("\n"),
+      campaigns: [
+        {
+          title: campaign.title,
+          budget: Number.isFinite(budget) && budget > 0 ? budget : null,
+          platforms: Array.isArray(campaign.platforms) ? campaign.platforms : null,
+          location: campaign.location,
+          category: campaign.category,
+          description: campaign.description,
+        },
+      ],
     },
     profiles,
     { limit: 5, minScore: 20, lang: "el" }
@@ -82,7 +100,7 @@ export async function GET(request: NextRequest) {
       categories: match.influencer.categories || [],
       accounts: match.influencer.accounts || [],
       score: match.score,
-      reasons: match.reasons.slice(0, 2),
+      reasons: visibleMatchReasons(match.reasons),
     })),
   });
 }
