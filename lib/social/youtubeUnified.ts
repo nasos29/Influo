@@ -25,10 +25,24 @@ export const YOUTUBE_REVOKE_URL = "https://oauth2.googleapis.com/revoke";
 export const YOUTUBE_DATA_API_BASE = "https://www.googleapis.com/youtube/v3";
 export const YOUTUBE_ANALYTICS_API_BASE = "https://youtubeanalytics.googleapis.com/v2";
 
-export const YOUTUBE_DEFAULT_SCOPES = [
-  "https://www.googleapis.com/auth/youtube.readonly",
-  "https://www.googleapis.com/auth/yt-analytics.readonly",
-] as const;
+export const YOUTUBE_READONLY_SCOPE =
+  "https://www.googleapis.com/auth/youtube.readonly";
+export const YOUTUBE_ANALYTICS_READONLY_SCOPE =
+  "https://www.googleapis.com/auth/yt-analytics.readonly";
+
+export const YOUTUBE_DEFAULT_SCOPES = [YOUTUBE_READONLY_SCOPE] as const;
+
+/** True when stored/granted scopes include YouTube Analytics read access. */
+export function hasYouTubeAnalyticsScope(
+  scopes: string[] | string | null | undefined
+): boolean {
+  const list = Array.isArray(scopes) ? scopes : parseGrantedScopes(scopes);
+  return list.some(
+    (s) =>
+      s === YOUTUBE_ANALYTICS_READONLY_SCOPE ||
+      s.includes("yt-analytics.readonly")
+  );
+}
 
 export {
   accessTokenNeedsRefresh,
@@ -74,7 +88,7 @@ export function buildYouTubeAuthorizeUrl(state: string, opts?: { scopes?: string
   url.searchParams.set("scope", opts?.scopes ?? youtubeScopes());
   url.searchParams.set("access_type", "offline");
   url.searchParams.set("prompt", "consent");
-  url.searchParams.set("include_granted_scopes", "true");
+  url.searchParams.set("include_granted_scopes", "false");
   url.searchParams.set("state", state);
   return url.toString();
 }

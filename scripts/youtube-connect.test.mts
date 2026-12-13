@@ -72,14 +72,14 @@ test("buildYouTubeAuthorizeUrl includes offline consent scopes and state", () =>
   assert.equal(url.searchParams.get("response_type"), "code");
   assert.equal(url.searchParams.get("access_type"), "offline");
   assert.equal(url.searchParams.get("prompt"), "consent");
-  assert.equal(url.searchParams.get("include_granted_scopes"), "true");
+  assert.equal(url.searchParams.get("include_granted_scopes"), "false");
   assert.equal(url.searchParams.get("client_id"), "yt-client-id-test");
   assert.equal(
     url.searchParams.get("redirect_uri"),
     "https://www.influo.gr/api/social/youtube/callback"
   );
   assert.ok(url.searchParams.get("scope")?.includes("youtube.readonly"));
-  assert.ok(url.searchParams.get("scope")?.includes("yt-analytics.readonly"));
+  assert.ok(!url.searchParams.get("scope")?.includes("yt-analytics.readonly"));
   assert.equal(url.searchParams.get("state"), state);
   const parsed = verifyOAuthState(state);
   assert.ok(parsed);

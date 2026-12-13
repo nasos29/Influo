@@ -29,6 +29,7 @@ import {
   fetchYouTubeMyChannel,
   fetchYouTubeUploadsPlaylistItems,
   fetchYouTubeVideosStats,
+  hasYouTubeAnalyticsScope,
   youtubeThumbnailUrl,
   youtubeWatchUrl,
   type YouTubeVideoStats,
@@ -564,9 +565,16 @@ async function loadYouTubeAnalyticsBestEffort(accessToken: string): Promise<{
   }
 }
 
+const EMPTY_YOUTUBE_ANALYTICS: {
+  audience: OfficialStatsResult["audience"];
+  countries: YouTubeOfficialExtras["countries"];
+} = { audience: null, countries: [] };
+
 export async function fetchYouTubeOfficialStats(opts: {
   accessToken: string;
   username?: string | null;
+  /** Stored OAuth scopes; Analytics API is skipped unless yt-analytics.readonly is present. */
+  grantedScopes?: string[] | string | null;
 }): Promise<{ ok: true; stats: OfficialStatsResult } | { ok: false; error: string }> {
   const accessToken = (opts.accessToken || "").trim();
   if (!accessToken) return { ok: false, error: "missing_access_token" };
@@ -588,9 +596,12 @@ export async function fetchYouTubeOfficialStats(opts: {
     (opts.username || "").replace(/^@+/, "").trim() ||
     undefined;
 
+  const canFetchAnalytics = hasYouTubeAnalyticsScope(opts.grantedScopes);
   const [loaded, analytics] = await Promise.all([
     loadYouTubeRecentVideos(accessToken, channel.uploadsPlaylistId),
-    loadYouTubeAnalyticsBestEffort(accessToken),
+    canFetchAnalytics
+      ? loadYouTubeAnalyticsBestEffort(accessToken)
+      : Promise.resolve(EMPTY_YOUTUBE_ANALYTICS),
   ]);
 
   const stats = computeYouTubeOfficialMetrics({
