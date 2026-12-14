@@ -155,3 +155,23 @@ test("primary account is the one with most followers", () => {
   assert.equal(acc?.platform, "Instagram");
   assert.equal(acc?.handle, "ig");
 });
+
+test("unreachable site keeps cached site lines", async () => {
+  const { resolvePersonalLines, sourceHash } = await import("../lib/brandNudgePersonalization.ts");
+  const cached = {
+    brand_id: "b1",
+    personal_lines_el: "Θα χαρούμε πολύ να συνεργαστούμε μαζί σας για τα χειροποίητα χαλιά σας με creators.",
+    source: "site" as const,
+    source_hash: sourceHash("site", "old", null),
+    generated_at: null,
+  };
+  const r = await resolvePersonalLines(
+    null,
+    { id: "b1", brand_name: "Drossos Carpets", website: "https://drossos-carpets.gr", bio: null },
+    cached,
+    { allowGenerate: true, writeCache: false, siteText: null }
+  );
+  assert.equal(r.source, "site");
+  assert.equal(r.lines, cached.personal_lines_el);
+  assert.equal(r.aiCalled, false);
+});
