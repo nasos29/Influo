@@ -374,6 +374,10 @@ export async function resolvePersonalLines(
     let source: "site" | "bio" | null = null;
     let text = "";
     let stableText = "";
+    // Site temporarily unreachable: keep the cached site lines instead of downgrading to bio/industry.
+    if (!siteText && cached?.source === "site" && cached.personal_lines_el && normalizeBrandWebsite(brand.website)) {
+      return { source: "site", lines: cached.personal_lines_el, hash: cached.source_hash, cached: true, aiCalled: false };
+    }
     if (siteText && siteText.text.length >= MIN_SOURCE_CHARS) {
       source = "site";
       text = siteText.text;
