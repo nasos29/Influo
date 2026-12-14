@@ -1832,7 +1832,7 @@ export default function BrandDashboardContent() {
       try {
         const { data: campaignRows, error: campaignError } = await supabase
           .from("brand_campaigns")
-          .select("title, budget, platforms, location, category, description, status")
+          .select("title, budget, platforms, location, category, description, status, required_gender")
           .eq("brand_id", brand.id)
           .in("status", ["open", "draft"]);
         if (!campaignError && Array.isArray(campaignRows)) {
@@ -1845,6 +1845,7 @@ export default function BrandDashboardContent() {
               location: typeof row.location === "string" ? row.location : null,
               category: typeof row.category === "string" ? row.category : null,
               description: typeof row.description === "string" ? row.description : null,
+              required_gender: typeof row.required_gender === "string" ? row.required_gender : null,
             };
           });
         }
