@@ -16,6 +16,7 @@ const {
   serializeCreatorSignupDraft,
   parseCreatorSignupDraft,
   primaryConnectedUsername,
+  removeCreatorSignupPrefills,
   CREATOR_SIGNUP_QUERY,
   CREATOR_SIGNUP_INFLUENCER_VALUE,
 } = await import("../lib/social/creatorSignupPrefill.ts");
@@ -260,4 +261,82 @@ test("approval trusts Instagram OAuth audience and skips insights vision path", 
   assert.equal(result.analytics_verified, true);
   assert.equal(result.passed, true);
   assert.equal(result.note, null);
+});
+
+test("removeCreatorSignupPrefills drops TikTok oauth row and prefilled name/bio", () => {
+  const pending = {
+    tiktok: { platform: "tiktok" as const, username: "influo.gr", displayName: "Influo.gr", bio: "tt bio", followers: 50 },
+  };
+  const applied = applyAllCreatorSignupPrefills(
+    {
+      displayName: "",
+      bio: "",
+      malePercent: "",
+      femalePercent: "",
+      topAge: "",
+      audienceNoAccess: false,
+      accounts: [
+        { platform: "Instagram", username: "", followers: "", engagement_rate: "", avg_likes: "" },
+      ],
+    },
+    pending
+  );
+  const cleaned = removeCreatorSignupPrefills(applied, pending);
+  assert.equal(cleaned.displayName, "");
+  assert.equal(cleaned.bio, "");
+  assert.deepEqual(cleaned.accounts, [
+    { platform: "Instagram", username: "", followers: "", engagement_rate: "", avg_likes: "" },
+  ]);
+});
+
+test("removeCreatorSignupPrefills keeps user-edited name/bio and manual rows", () => {
+  const pending = {
+    instagram: {
+      platform: "instagram" as const,
+      username: "ig_user",
+      displayName: "Ig Name",
+      bio: "ig bio",
+      followers: 10,
+      audience: { malePercent: 35, femalePercent: 65, topAge: "25-34" },
+    },
+  };
+  const cleaned = removeCreatorSignupPrefills(
+    {
+      displayName: "My own name",
+      bio: "ig bio",
+      malePercent: "35",
+      femalePercent: "50",
+      topAge: "25-34",
+      audienceNoAccess: false,
+      accounts: [
+        { platform: "Instagram", username: "ig_user", followers: "10", oauth_connected: true },
+        { platform: "TikTok", username: "manual_tt", followers: "5" },
+      ],
+    },
+    pending
+  );
+  assert.equal(cleaned.displayName, "My own name");
+  assert.equal(cleaned.bio, "");
+  assert.equal(cleaned.malePercent, "");
+  assert.equal(cleaned.femalePercent, "50");
+  assert.equal(cleaned.topAge, "");
+  assert.deepEqual(cleaned.accounts, [{ platform: "TikTok", username: "manual_tt", followers: "5" }]);
+});
+
+test("removeCreatorSignupPrefills also drops a stale row whose oauth flag was stripped", () => {
+  const cleaned = removeCreatorSignupPrefills(
+    {
+      displayName: "",
+      bio: "",
+      malePercent: "",
+      femalePercent: "",
+      topAge: "",
+      audienceNoAccess: false,
+      accounts: [{ platform: "TikTok", username: "influo.gr", followers: "50" }],
+    },
+    { tiktok: { platform: "tiktok", username: "influo.gr", followers: 50 } }
+  );
+  assert.equal(cleaned.accounts.length, 1);
+  assert.equal(cleaned.accounts[0]!.platform, "Instagram");
+  assert.equal(cleaned.accounts[0]!.username, "");
 });

@@ -71,6 +71,7 @@ import {
   otherConnectablePlatforms,
   parseCreatorSignupDraft,
   primaryConnectedUsername,
+  removeCreatorSignupPrefills,
   serializeCreatorSignupDraft,
   signupInsightsAudienceMode,
   stripCreatorSignupSocialQueryParams,
@@ -423,16 +424,54 @@ export default function InfluencerSignupForm({
     } catch (err) {
       console.error("[Signup] clear pending failed", err);
     }
+    // Remove everything the OAuth prefill wrote (unless the user edited it),
+    // so a later connect (e.g. YouTube) does not restore stale data from the draft.
+    const cleaned = removeCreatorSignupPrefills(
+      {
+        displayName,
+        bio,
+        malePercent,
+        femalePercent,
+        topAge,
+        audienceNoAccess,
+        accounts,
+      },
+      pendingPrefill
+    );
     setPendingPrefill({});
     setSocialConnectError(null);
-    setAccounts((prev) =>
-      prev.map((a) => {
-        if (!a.oauth_connected) return a;
-        const next = { ...a };
-        delete next.oauth_connected;
-        return next;
-      })
-    );
+    setAccounts(cleaned.accounts);
+    setDisplayName(cleaned.displayName);
+    setBio(cleaned.bio);
+    setMalePercent(cleaned.malePercent);
+    setFemalePercent(cleaned.femalePercent);
+    setTopAge(cleaned.topAge);
+    if (avatarFile && /^social-avatar-(instagram|tiktok|youtube)\./.test(avatarFile.name)) {
+      if (avatarPreview?.startsWith("blob:")) URL.revokeObjectURL(avatarPreview);
+      setAvatarFile(null);
+      setAvatarPreview(null);
+    }
+    try {
+      const draft = parseCreatorSignupDraft(
+        sessionStorage.getItem(CREATOR_SIGNUP_DRAFT_STORAGE_KEY)
+      );
+      if (draft) {
+        sessionStorage.setItem(
+          CREATOR_SIGNUP_DRAFT_STORAGE_KEY,
+          serializeCreatorSignupDraft({
+            ...draft,
+            displayName: cleaned.displayName,
+            bio: cleaned.bio,
+            malePercent: cleaned.malePercent,
+            femalePercent: cleaned.femalePercent,
+            topAge: cleaned.topAge,
+            accounts: cleaned.accounts,
+          })
+        );
+      }
+    } catch {
+      // sessionStorage may be unavailable
+    }
   };
 
   // After OAuth return (or remount): restore draft, load pending prefills, strip social query.

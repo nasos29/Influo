@@ -323,6 +323,51 @@ export function applyAllCreatorSignupPrefills(
   return next;
 }
 
+/**
+ * Undo OAuth prefills when the user presses «Αποσύνδεση» during signup.
+ * - Drops oauth-connected account rows (and rows matching a pending platform username,
+ *   e.g. a row whose flag was already stripped); falls back to the default empty Instagram row.
+ * - Clears displayName / bio / audience fields only if they still equal a value the
+ *   pending prefills would have written. User-typed values are kept.
+ */
+export function removeCreatorSignupPrefills(
+  current: SignupPrefillFields,
+  pending: PendingPrefillMap
+): SignupPrefillFields {
+  const pendingList = CREATOR_PLATFORMS.map((p) => pending[p]).filter(
+    (p): p is CreatorSocialPrefill => !!p?.username
+  );
+
+  const fromOauth = (a: SignupAccountDraft): boolean => {
+    if (a.oauth_connected === true) return true;
+    return pendingList.some((p) => {
+      if (!platformsMatch(a.platform, p.platform)) return false;
+      const uname = normalizeAccountUsername(p.platform, p.username).toLowerCase();
+      const rowName = normalizeAccountUsername(p.platform, a.username).toLowerCase();
+      return !!uname && uname === rowName;
+    });
+  };
+  let accounts = current.accounts.filter((a) => !fromOauth(a));
+  if (accounts.length === 0) accounts = [emptyManualInstagramAccount()];
+
+  const eq = (value: string, candidate: string) =>
+    !!candidate && String(value || "").trim() === candidate;
+
+  const names = pendingList.map((p) => String(p.displayName || "").trim());
+  const bios = pendingList.map((p) => String(p.bio || "").trim());
+  const auds = pendingList
+    .filter((p) => (p.platform === "instagram" || p.platform === "youtube") && hasAudienceSummary(p.audience))
+    .map((p) => p.audience!);
+
+  const next: SignupPrefillFields = { ...current, accounts };
+  if (names.some((n) => eq(current.displayName, n))) next.displayName = "";
+  if (bios.some((b) => eq(current.bio, b))) next.bio = "";
+  if (auds.some((a) => eq(current.malePercent, String(Math.round(a.malePercent))))) next.malePercent = "";
+  if (auds.some((a) => eq(current.femalePercent, String(Math.round(a.femalePercent))))) next.femalePercent = "";
+  if (auds.some((a) => eq(current.topAge, String(a.topAge).trim()))) next.topAge = "";
+  return next;
+}
+
 /** Serialize draft for sessionStorage (never includes password or File blobs). */
 export function serializeCreatorSignupDraft(draft: CreatorSignupFormDraft): string {
   const safe: CreatorSignupFormDraft = { ...draft, v: 1 };
