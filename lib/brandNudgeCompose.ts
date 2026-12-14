@@ -227,7 +227,7 @@ export function creatorsListHtml(creators: NudgeCreator[]): string {
 }
 
 /** Unsubscribe footer identical to the standard Resend nudge (imported indirectly through the standard mail). */
-function standardBodyHtml(brandName: string): string {
+function standardBodyHtml(): string {
   return (
     "<p>Δεν έχετε ενεργή ανοιχτή καμπάνια αυτή τη στιγμή. Με μια καμπάνια στο Influo μπορείτε να λάβετε αιτήσεις από creators που ταιριάζουν στο brand σας — χωρίς να κυνηγάτε χειροκίνητα profiles.</p>\n" +
     '       <p><strong>Τι κερδίζετε</strong></p>\n' +
@@ -243,7 +243,6 @@ function standardBodyHtml(brandName: string): string {
     "         <li>Πατήστε Δημοσίευση — οι creators μπορούν να κάνουν αίτηση</li>\n" +
     "       </ol>"
   );
-  void brandName;
 }
 
 export function personalizedNudgeMail(input: {
@@ -261,7 +260,7 @@ export function personalizedNudgeMail(input: {
     "<p>Γεια σας " + escapeHtml(input.brandName) + ",</p>\n" +
     "<p>" + escapeHtml(input.lines) + "</p>\n" +
     creatorsListHtml(input.creators) + "\n" +
-    standardBodyHtml(input.brandName) + "\n" +
+    standardBodyHtml() + "\n" +
     buttonHtml(newCampaignLink(input.brandEmail), "Δημιουργία καμπάνιας") + "\n" +
     emailNextSteps("brand_reminder_no_campaign") + "\n" +
     tipsHtml(["Αν δεν σας ενδιαφέρουν πλέον αυτές οι υπενθυμίσεις, χρησιμοποιήστε τον σύνδεσμο διαγραφής παρακάτω."]) + "\n" +
@@ -337,7 +336,7 @@ export function mailToText(html: string): string {
   return html
     .replace(/<(script|style)[\s\S]*?<\/\1>/gi, " ")
     .replace(/<\/(p|li|h1|ul|ol)>/gi, "\n")
-    .replace(/<[^>]+>/g, " ")
+    .replace(/<[^<>]+>/g, " ")
     .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'")
     .split("\n")
     .map((l) => l.replace(/\s+/g, " ").trim())

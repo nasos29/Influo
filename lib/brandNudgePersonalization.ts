@@ -9,7 +9,7 @@ import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { GoogleGenerativeAI } from "@google/generative-ai";
-import { categoryLabel, isGeneralCategory, parseStoredCategories } from "@/lib/categories";
+import { isGeneralCategory, parseStoredCategories } from "@/lib/categories";
 import { isGeminiPaused } from "@/lib/geminiPause";
 
 export type NudgePersonalSource = "site" | "bio" | "industry";
@@ -132,7 +132,7 @@ export function extractSiteText(html: string): string {
     .replace(/<!--[\s\S]*?-->/g, " ")
     .replace(/<(script|style|noscript|svg|iframe|template|head)\b[\s\S]*?<\/\1>/gi, " ")
     .replace(/<(nav|footer|header)\b[\s\S]*?<\/\1>/gi, " ")
-    .replace(/<[^>]+>/g, " ");
+    .replace(/<[^<>]+>/g, " ");
   const seen = new Set<string>();
   const parts: string[] = [];
   for (const chunk of [...head, ...decodeEntities(body).split(/\s{2,}|\n+/)]) {
@@ -257,7 +257,7 @@ export function buildNudgeLinesPrompt(input: { brandName: string; source: "site"
 /** Accept only safe, Greek, plural-polite lines. */
 export function validatePersonalLines(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
-  const text = raw.replace(/\s+/g, " ").trim().replace(/^["«]+|["»]+$/g, "").trim();
+  const text = raw.replace(/\s+/g, " ").trim().replace(/^["«]+/, "").replace(/["»]+$/, "").trim();
   if (text.length < 40 || text.length > 380) return null;
   if (!/[α-ωάέήίόύώϊϋΐΰ]/i.test(text)) return null;
   if (/https?:|www\.|@|#|<|>|\{|\}/i.test(text)) return null;
@@ -290,7 +290,7 @@ export async function generatePersonalLines(
       opts.usage.outputTokens += Number(u?.candidatesTokenCount || 0) + Number((u as { thoughtsTokenCount?: number } | undefined)?.thoughtsTokenCount || 0);
     }
     const raw = result.response.text?.()?.trim() || "";
-    const parsed = JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/g, "")) as { lines?: unknown };
+    const parsed = JSON.parse(raw.replace(/^```(?:json)?/, "").replace(/```$/, "").trim()) as { lines?: unknown };
     return validatePersonalLines(parsed?.lines);
   } catch {
     return null;
@@ -327,7 +327,6 @@ export function industryPersonalLine(industry: string | null | undefined): strin
   const keys = parseStoredCategories(industry).filter((k) => k && !isGeneralCategory(k) && INDUSTRY_PHRASE_EL[k]);
   if (!keys.length) return null;
   const phrase = INDUSTRY_PHRASE_EL[keys[0]];
-  void categoryLabel;
   return "Στον χώρο " + phrase + " οι creators μπορούν να παρουσιάσουν την επιχείρησή σας με αυθεντικό περιεχόμενο στο κοινό τους. Παρακάτω θα βρείτε μερικούς creators που ταιριάζουν με την κατηγορία σας.";
 }
 
