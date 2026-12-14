@@ -7,6 +7,7 @@ import {
   extractSiteText,
   extractSiteStableText,
   validatePersonalLines,
+  sanitizePersonalLines,
   industryPersonalLine,
   sourceHash,
   cleanBio,
@@ -62,6 +63,53 @@ test("personal lines validation: Greek, plural, no links, bounded length", () =>
   assert.equal(validatePersonalLines("Γεια σου, δες τα προϊόντα σου με τους creators μας σήμερα κιόλας εδώ."), null);
   assert.equal(validatePersonalLines("μικρό"), null);
   assert.equal(validatePersonalLines(null), null);
+});
+
+test("sanitize strips stiff Influo openers and keeps a direct address", () => {
+  const cases: [string, string][] = [
+    [
+      "Ως Influo, σας προσκαλούμε να δημιουργήσετε μια καμπάνια με creators για τα ελαστικά σας.",
+      "Σας προσκαλούμε να δημιουργήσετε μια καμπάνια με creators για τα ελαστικά σας.",
+    ],
+    [
+      "Ως Influo θα θέλαμε να σας προσκαλέσουμε να δημιουργήσετε καμπάνια με creators για τα προϊόντα σας.",
+      "Θα θέλαμε να σας προσκαλέσουμε να δημιουργήσετε καμπάνια με creators για τα προϊόντα σας.",
+    ],
+    [
+      "Ως το Influo, σας προσκαλούμε να δημιουργήσετε μια καμπάνια με creators, οι οποίοι θα μπορούσαν να παρουσιάσουν τις υπηρεσίες σας.",
+      "Σας προσκαλούμε να δημιουργήσετε μια καμπάνια με creators, οι οποίοι θα μπορούσαν να παρουσιάσουν τις υπηρεσίες σας.",
+    ],
+    [
+      "Ως πλατφόρμα του Influo, θα θέλαμε να σας προσκαλέσουμε να δημιουργήσετε μια καμπάνια όπου οι creators θα μπορούσαν να παρουσιάσουν τα ρούχα σας.",
+      "Θα θέλαμε να σας προσκαλέσουμε να δημιουργήσετε μια καμπάνια όπου οι creators θα μπορούσαν να παρουσιάσουν τα ρούχα σας.",
+    ],
+    [
+      "Εμείς στην Influo, θα θέλαμε να σας προσκαλέσουμε να δημιουργήσετε καμπάνια με creators για τα προϊόντα σας.",
+      "Θα θέλαμε να σας προσκαλέσουμε να δημιουργήσετε καμπάνια με creators για τα προϊόντα σας.",
+    ],
+    [
+      "Επικοινωνούμε από το Influo για να σας προσκαλέσουμε να δημιουργήσετε μια καμπάνια με creators για τα προϊόντα σας.",
+      "Σας προσκαλούμε να δημιουργήσετε μια καμπάνια με creators για τα προϊόντα σας.",
+    ],
+    [
+      "Η πλατφόρμα μας θα ήθελε να σας προσκαλέσει να δημιουργήσετε μια καμπάνια με creators για τα προϊόντα σας.",
+      "Θα θέλαμε να σας προσκαλέσουμε να δημιουργήσετε μια καμπάνια με creators για τα προϊόντα σας.",
+    ],
+  ];
+  for (const [input, expected] of cases) {
+    assert.equal(sanitizePersonalLines(input), expected);
+    assert.equal(sanitizePersonalLines(sanitizePersonalLines(input)), expected);
+    const validated = validatePersonalLines(input);
+    assert.equal(validated, expected);
+    assert.doesNotMatch(validated || "", /Ως Influo|Ως το Influo|Ως πλατφόρμα|Επικοινωνούμε από το Influo|Η πλατφόρμα μας/);
+  }
+  const good = "Μέσω του Influo, οι creators μπορούν να παρουσιάσουν τα προϊόντα σας στο κοινό τους.";
+  assert.equal(sanitizePersonalLines(good), good);
+  assert.equal(sanitizePersonalLines(sanitizePersonalLines(good)), good);
+  const latin = "Mέσω του Influo θα θέλαμε να σας προσκαλέσουμε να δημιουργήσετε καμπάνια για τα προϊόντα σας.";
+  const fixed = "Μέσω του Influo θα θέλαμε να σας προσκαλέσουμε να δημιουργήσετε καμπάνια για τα προϊόντα σας.";
+  assert.equal(sanitizePersonalLines(latin), fixed);
+  assert.equal(sanitizePersonalLines(fixed), fixed);
 });
 
 test("industry fallback line only for known non-general categories", () => {
