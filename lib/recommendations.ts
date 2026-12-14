@@ -27,6 +27,8 @@ export interface BrandCampaignHint {
   location?: string | null;
   category?: string | null;
   description?: string | null;
+  /** Campaign requirement: "Female" | "Male" | "AI" (null = any). */
+  required_gender?: string | null;
 }
 
 /** Strategic audit from Gemini (auditpr_audit) – used for better matching and reasons. */
@@ -101,6 +103,64 @@ export interface MatchScore {
     verifiedStatus?: number;
     brandSafe?: number; // 1 if audit says brand-safe, 0.5 otherwise
   };
+}
+
+
+export type CreatorGenderTarget = "Female" | "Male";
+
+function foldGreek(value: string): string {
+  return value
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .replace(/ς/g, "σ");
+}
+
+const WOMEN_RE = /(γυναικ|κοριτσ|\bwomen(?:'?s)?\b|\bwomenswear\b|\bfemale\b|\bgirls?\b|\bladies\b)/;
+const MEN_RE = /(ανδρ|αντρ|(?<!wo)\bmen(?:'?s)?\b|\bmenswear\b|\bmale\b|\bboys?\b)/;
+
+/**
+ * Gender the brand clearly asks creators to be, or null.
+ * Campaign requirement (required_gender) wins; otherwise the brand bio / brief / campaign text
+ * counts only when it names one gender and not the other.
+ */
+export function brandCreatorGenderTarget(brand: Pick<BrandProfile, "brief" | "campaigns" | "brand_name">): CreatorGenderTarget | null {
+  const required = new Set<string>();
+  for (const c of brand.campaigns || []) {
+    const g = String(c.required_gender || "").trim();
+    if (g === "Female" || g === "Male") required.add(g);
+  }
+  if (required.size === 1) return [...required][0] as CreatorGenderTarget;
+  if (required.size > 1) return null;
+  const text = foldGreek(
+    [brand.brand_name, brand.brief, ...(brand.campaigns || []).flatMap((c) => [c.title, c.description, c.category])]
+      .map((part) => asText(part))
+      .filter(Boolean)
+      .join("\n")
+  );
+  if (!text) return null;
+  const women = WOMEN_RE.test(text);
+  const men = MEN_RE.test(text);
+  if (women && !men) return "Female";
+  if (men && !women) return "Male";
+  return null;
+}
+
+function creatorGenderValue(raw: unknown): "Female" | "Male" | "AI" | null {
+  const g = String(raw || "").trim().toLowerCase();
+  if (!g) return null;
+  if (g === "male" || g === "ανδρας" || g === "άνδρας" || g === "m") return "Male";
+  if (g === "female" || g === "γυναικα" || g === "f") return "Female";
+  if (g === "ai" || g === "other") return "AI";
+  return null;
+}
+
+/** Keep creators of the asked gender; creators without a stored gender are kept. */
+export function creatorMatchesGenderTarget(gender: unknown, target: CreatorGenderTarget | null): boolean {
+  if (!target) return true;
+  const g = creatorGenderValue(gender);
+  if (g == null) return true;
+  return g === target;
 }
 
 /**
@@ -881,7 +941,10 @@ export function recommendInfluencers(
   const brandCategory = brand.category || brand.industry;
   const reachWeight = ctx.goal === "ugc" ? 4 : ctx.goal === "awareness" ? 15 : 12;
 
-  const list = Array.isArray(influencers) ? influencers : [];
+  const genderTarget = brandCreatorGenderTarget(brand);
+  const list = (Array.isArray(influencers) ? influencers : []).filter((inf) =>
+    creatorMatchesGenderTarget(inf?.gender, genderTarget)
+  );
 
   const scores: MatchScore[] = list
     .flatMap((original): MatchScore[] => {

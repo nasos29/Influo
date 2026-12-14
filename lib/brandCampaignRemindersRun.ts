@@ -28,6 +28,14 @@ import { campaignSlotInfo } from "@/lib/campaignSlots";
 import { sendPushToBrand } from "@/lib/push";
 import { zohoCampaignsCredentialsReady } from "@/lib/zohoCampaignsConfig";
 import { sendBrandWeeklyNudgeViaZoho } from "@/lib/zohoBrandWeeklyNudge";
+import { isBrandNudgePersonalized, isBrandNudgeZohoChannel } from "@/lib/brandNudgePersonalization";
+import {
+  buildPersonalizedNudge,
+  loadNudgeContext,
+  mailToText,
+  type NudgeContext,
+} from "@/lib/brandNudgeCompose";
+import type { AiUsage } from "@/lib/brandNudgePersonalization";
 
 export type ReminderCandidate = {
   kind: BrandReminderKind;
@@ -61,6 +69,11 @@ export type BrandRemindersRunResult = {
   due: ReminderCandidate[];
   /** Eligible no_campaign_nudge count (same rules; sent via Zoho when zohoWeeklyEnabled). */
   zohoNudgeDueCount: number;
+  /** "resend_personalized" (default) or "zoho" (BRAND_NUDGE_CHANNEL=zoho). */
+  nudgeChannel: "resend_personalized" | "zoho";
+  /** Dry run only: what each due brand would receive (no send). */
+  nudgePreviews?: NudgePreview[];
+  aiUsage?: AiUsage;
   zohoNudge?: {
     ok: boolean;
     campaignKey?: string;
@@ -79,9 +92,22 @@ export type BrandRemindersRunResult = {
     to: string;
     redirected: boolean;
     channel?: string;
+    tier?: string;
   }>;
   skipped: string[];
   errors: string[];
+};
+
+export type NudgePreview = {
+  brandId: string;
+  brandName: string;
+  to: string;
+  redirected: boolean;
+  tier: "site" | "bio" | "industry" | "standard";
+  subject: string;
+  lines: string | null;
+  creators: string[];
+  text: string;
 };
 
 type BrandRow = {
@@ -183,7 +209,10 @@ export async function runBrandCampaignReminders(
   const limit = Math.min(Math.max(opts?.limit ?? 40, 1), 100);
   const enabled = isBrandRemindersEnabled(env);
   const live = /^(1|true|yes)$/i.test(String(env.BRAND_CAMPAIGN_REMINDERS_LIVE || "").trim());
-  const zohoWeeklyEnabled = isBrandWeeklyNudgeZohoEnabled(env);
+  // Zoho bulk is kept only as a switch-back: BRAND_NUDGE_CHANNEL=zoho (+ its own enabled flag).
+  const zohoChannel = isBrandNudgeZohoChannel(env);
+  const zohoWeeklyEnabled = zohoChannel && isBrandWeeklyNudgeZohoEnabled(env);
+  const personalized = !zohoWeeklyEnabled && isBrandNudgePersonalized(env);
   const zohoWeeklyLive = isBrandWeeklyNudgeZohoLive(env);
   const zohoReady = zohoCampaignsCredentialsReady();
   const quietHours = !isWithinQuietSendWindow(nowMs);
@@ -198,6 +227,7 @@ export async function runBrandCampaignReminders(
     checked: { drafts: 0, brands: 0, openForSlots: 0, closed: 0 },
     due: [],
     zohoNudgeDueCount: 0,
+    nudgeChannel: zohoWeeklyEnabled ? "zoho" : "resend_personalized",
     sent: [],
     skipped: [],
     errors: [],
@@ -506,8 +536,56 @@ export async function runBrandCampaignReminders(
     ? [...eventDue, ...selectedReminders, ...selectedNudges]
     : [...queueList, ...(zohoWeeklyEnabled ? selectedNudges : [])];
 
+  // Per-brand Resend path: nudges sit in selectedReminders (legacy queue); Zoho path: selectedNudges.
+  const resendNudges = zohoWeeklyEnabled
+    ? selectedNudges
+    : [...selectedReminders, ...legacyNudgeQueue].filter(
+        (c, i, arr) => c.kind === BRAND_REMINDER_KINDS.noCampaignNudge && arr.findIndex((x) => x.brandId === c.brandId) === i
+      );
+
+  let nudgeCtx: NudgeContext | null = null;
+  const usage: AiUsage = { calls: 0, promptTokens: 0, outputTokens: 0 };
+  if (personalized && resendNudges.length > 0) {
+    try {
+      nudgeCtx = await loadNudgeContext(admin, resendNudges.map((c) => c.brandId));
+    } catch (err) {
+      console.warn("[brand-reminders] nudge personalization unavailable", err instanceof Error ? err.message : err);
+      nudgeCtx = null;
+    }
+  }
+
   if (dryRun) {
     // List only — no send / no log writes (works even when feature flags are OFF).
+    if (personalized && resendNudges.length > 0) {
+      const previews: NudgePreview[] = [];
+      for (const cand of resendNudges) {
+        const built = nudgeCtx
+          ? await buildPersonalizedNudge(
+              admin,
+              nudgeCtx,
+              { brandId: cand.brandId, brandName: cand.brandName, brandEmail: cand.brandEmail },
+              { allowGenerate: false, writeCache: false, env, usage }
+            )
+          : null;
+        const mail = built?.mail ?? mailForKind(cand.kind, { brandEmail: cand.brandEmail, brandName: cand.brandName, brandId: cand.brandId });
+        const { to, redirected } = resolveSendTo(cand.brandEmail, env);
+        previews.push({
+          brandId: cand.brandId,
+          brandName: cand.brandName,
+          to,
+          redirected,
+          tier: built?.tier ?? "standard",
+          subject: mail.subject,
+          lines: built?.lines ?? null,
+          creators: (built?.creators ?? []).map(
+            (c) => `${c.name} (@${c.handle}) · ${c.platform} · ${c.followers} · ${c.gender ?? "?"}`
+          ),
+          text: mailToText(mail.html),
+        });
+      }
+      result.nudgePreviews = previews;
+      result.aiUsage = usage;
+    }
     return result;
   }
 
@@ -636,7 +714,8 @@ export async function runBrandCampaignReminders(
       continue;
     }
 
-    const mail = mailForKind(cand.kind, {
+    let personalizedTier: string | null = null;
+    let mail = mailForKind(cand.kind, {
       brandEmail: cand.brandEmail,
       brandName: cand.brandName,
       brandId: cand.brandId,
@@ -646,6 +725,16 @@ export async function runBrandCampaignReminders(
       applicationsCount: cand.applicationsCount,
       acceptedCount: cand.acceptedCount,
     });
+    if (cand.kind === BRAND_REMINDER_KINDS.noCampaignNudge && personalized && nudgeCtx) {
+      const built = await buildPersonalizedNudge(
+        admin,
+        nudgeCtx,
+        { brandId: cand.brandId, brandName: cand.brandName, brandEmail: cand.brandEmail },
+        { allowGenerate: true, writeCache: true, env, usage }
+      );
+      mail = built.mail;
+      personalizedTier = built.tier;
+    }
     const { to, redirected } = resolveSendTo(cand.brandEmail, env);
     const subject = redirected ? `[TEST ${cand.brandEmail}] ${mail.subject}` : mail.subject;
     const html = redirected
@@ -692,8 +781,10 @@ export async function runBrandCampaignReminders(
       to,
       redirected,
       channel: "email",
-    });
+      ...(personalizedTier ? { tier: personalizedTier } : {}),
+    } as BrandRemindersRunResult["sent"][number]);
   }
+  if (usage.calls) result.aiUsage = usage;
 
   return result;
 }
