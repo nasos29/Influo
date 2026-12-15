@@ -83,6 +83,7 @@ import {
   YouTubeConnectButton,
   YouTubeConnectConsent,
 } from "@/components/social/YouTubeConnectButton";
+import { FaInstagram, FaTiktok } from "react-icons/fa";
 
 type Account = SignupAccountDraft;
 type Lang = "el" | "en";
@@ -1436,25 +1437,31 @@ export default function InfluencerSignupForm({
                 ) : null}
 
                 {showSocialSignupButtons ? (
-                  <div className="space-y-3">
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="space-y-2.5">
+                    <div className="flex flex-col gap-2 sm:flex-row">
                       {igConnectEnabled ? (
                       <button
                         type="button"
                         disabled={socialActionPlatform != null}
                         onClick={() => void startCreatorSignupOauth("instagram")}
-                        className="inline-flex min-h-12 items-center justify-center rounded-xl bg-gradient-to-r from-fuchsia-600 to-orange-500 px-4 py-3 text-sm font-bold text-white shadow-md hover:opacity-95 disabled:opacity-60"
+                        className="inline-flex min-h-10 w-full min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg bg-gradient-to-r from-fuchsia-600 to-orange-500 px-2.5 py-2 text-xs font-bold text-white shadow-md hover:opacity-95 disabled:opacity-60 sm:min-h-11 sm:gap-2 sm:px-3 sm:text-sm"
                       >
-                        {socialActionPlatform === "instagram" ? txt.socialStarting : txt.socialSignupIg}
+                        <FaInstagram aria-hidden className="h-4 w-4 shrink-0" />
+                        <span className="text-center leading-tight">
+                          {socialActionPlatform === "instagram" ? txt.socialStarting : txt.socialSignupIg}
+                        </span>
                       </button>
                       ) : null}
                       <button
                         type="button"
                         disabled={socialActionPlatform != null}
                         onClick={() => void startCreatorSignupOauth("tiktok")}
-                        className="inline-flex min-h-12 items-center justify-center rounded-xl bg-slate-900 px-4 py-3 text-sm font-bold text-white shadow-md hover:bg-slate-800 disabled:opacity-60"
+                        className="inline-flex min-h-10 w-full min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-2.5 py-2 text-xs font-bold text-white shadow-md hover:bg-slate-800 disabled:opacity-60 sm:min-h-11 sm:gap-2 sm:px-3 sm:text-sm"
                       >
-                        {socialActionPlatform === "tiktok" ? txt.socialStarting : txt.socialSignupTt}
+                        <FaTiktok aria-hidden className="h-4 w-4 shrink-0" />
+                        <span className="text-center leading-tight">
+                          {socialActionPlatform === "tiktok" ? txt.socialStarting : txt.socialSignupTt}
+                        </span>
                       </button>
                       <YouTubeConnectButton
                         enabled={ytConnectEnabled}
@@ -1467,15 +1474,15 @@ export default function InfluencerSignupForm({
                         }
                       />
                     </div>
-                    <p className="text-xs leading-relaxed text-slate-600 sm:text-sm">{txt.socialSignupNote}</p>
+                    <p className="text-xs leading-relaxed text-slate-600">{txt.socialSignupNote}</p>
                     <YouTubeConnectConsent
                       enabled={ytConnectEnabled}
                       lang={lang}
                       className="text-xs leading-relaxed text-slate-500"
                     />
-                    <div className="flex items-center gap-3 pt-1">
+                    <div className="flex items-center gap-3 pt-0.5">
                       <span className="h-px flex-1 bg-slate-200" />
-                      <span className="text-xs font-medium uppercase tracking-wide text-slate-500">
+                      <span className="text-xs font-bold uppercase tracking-wide text-slate-600">
                         {txt.socialSignupDivider}
                       </span>
                       <span className="h-px flex-1 bg-slate-200" />
