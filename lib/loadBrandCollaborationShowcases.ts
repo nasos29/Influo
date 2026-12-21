@@ -183,6 +183,36 @@ function isMusicPromotionBrand(brandId: string | null, brandName: string): boole
   return brandId === MUSIC_PROMOTION_BRAND_ID || /music\s*promotion/i.test(brandName);
 }
 
+function normalizeShowcasePersonName(name: string): string {
+  return name.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+}
+
+function isMariaMavroudiCard(card: ResolvedCard): boolean {
+  return (
+    card.applicationId === "proposal:68" ||
+    normalizeShowcasePersonName(card.influencerName) === "maria mavroudi"
+  );
+}
+
+function isVasilikiCard(card: ResolvedCard): boolean {
+  return (
+    card.applicationId === "proposal:124" ||
+    normalizeShowcasePersonName(card.influencerName) === "βασιλικη"
+  );
+}
+
+function prioritizeMusicPromotionCards(cards: ResolvedCard[]): ResolvedCard[] {
+  const maria = cards.find(isMariaMavroudiCard);
+  const vasiliki = cards.find((card) => isVasilikiCard(card) && card !== maria);
+  if (!maria && !vasiliki) return cards;
+  const rest = cards.filter((card) => card !== maria && card !== vasiliki);
+  const ordered: ResolvedCard[] = [];
+  if (maria) ordered.push(maria);
+  if (vasiliki) ordered.push(vasiliki);
+  ordered.push(...rest);
+  return ordered;
+}
+
 function decorativePhotoForBrand(
   brandId: string | null,
   brandName: string,
@@ -457,7 +487,7 @@ export async function loadBrandCollaborationShowcases(): Promise<
   for (const group of groups.values()) {
     if (group.cards.length === 0) continue;
 
-    const ordered = group.cards.slice().sort(compareCards);
+    let ordered = group.cards.slice().sort(compareCards);
     if (
       group.brandId &&
       featuredConfig.brandId &&
@@ -471,6 +501,9 @@ export async function loadBrandCollaborationShowcases(): Promise<
         const [hero] = ordered.splice(heroIndex, 1);
         ordered.unshift(hero);
       }
+    }
+    if (isMusicPromotionBrand(group.brandId, group.brandName)) {
+      ordered = prioritizeMusicPromotionCards(ordered);
     }
 
     const cards: FeaturedCollaborationCard[] = ordered.map((resolved) => ({
