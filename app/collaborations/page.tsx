@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import CollaborationsListingPage from "@/components/CollaborationsListingPage";
-import { loadRecentCollaborations } from "@/lib/loadRecentCollaborations";
+import { loadBrandCollaborationShowcases } from "@/lib/loadBrandCollaborationShowcases";
 
 export const runtime = "nodejs";
 /** Runtime fetch — build cannot reach internal Supabase; avoid baking an empty list at build time. */
@@ -12,6 +12,6 @@ export const metadata: Metadata = {
 };
 
 export default async function CollaborationsPage() {
-  const items = await loadRecentCollaborations(24, { surface: "listing" });
-  return <CollaborationsListingPage items={items} lang="el" />;
+  const showcases = await loadBrandCollaborationShowcases();
+  return <CollaborationsListingPage showcases={showcases} lang="el" />;
 }

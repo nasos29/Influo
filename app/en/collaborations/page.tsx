@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import CollaborationsListingPage from "@/components/CollaborationsListingPage";
-import { loadRecentCollaborations } from "@/lib/loadRecentCollaborations";
+import { loadBrandCollaborationShowcases } from "@/lib/loadBrandCollaborationShowcases";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,6 +11,6 @@ export const metadata: Metadata = {
 };
 
 export default async function CollaborationsPageEn() {
-  const items = await loadRecentCollaborations(24, { surface: "listing" });
-  return <CollaborationsListingPage items={items} lang="en" />;
+  const showcases = await loadBrandCollaborationShowcases();
+  return <CollaborationsListingPage showcases={showcases} lang="en" />;
 }
