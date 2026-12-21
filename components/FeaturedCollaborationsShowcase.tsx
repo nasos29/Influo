@@ -29,7 +29,6 @@ const COPY = {
     mute: "Σίγαση",
     playVideo: "Δες το βίντεο",
     seek: "Γραμμή προόδου βίντεο",
-    publicViewsLead: "Ήδη",
     publicViews: "προβολές",
     thumbsPrev: "Προηγούμενα βίντεο",
     thumbsNext: "Επόμενα βίντεο",
@@ -40,7 +39,6 @@ const COPY = {
     mute: "Mute",
     playVideo: "Play video",
     seek: "Video progress",
-    publicViewsLead: "Already",
     publicViews: "views",
     thumbsPrev: "Previous videos",
     thumbsNext: "Next videos",
@@ -868,7 +866,7 @@ export default function FeaturedCollaborationsShowcase({ data, lang }: Props) {
               )}
               {active.publicViews != null ? (
                 <p
-                  className={`${VIEWS_BADGE_CLASS} ${HERO_IDLE_HIDE_FINE} ${heroCoarseChromeHideClass(coarseChromeHidden)}`}
+                  className={`pointer-events-none ${VIEWS_BADGE_CLASS}`}
                 >
                   {formatPerVideoViews(active.publicViews, lang)}
                 </p>
@@ -1030,7 +1028,6 @@ export default function FeaturedCollaborationsShowcase({ data, lang }: Props) {
         {data.totalViews != null ? (
           <p className="mt-5 text-center text-base font-medium text-slate-600 sm:mt-6 sm:text-lg">
             <span className="group/views relative inline-block pb-1">
-              {txt.publicViewsLead}{" "}
               <CountUp
                 value={data.totalViews}
                 formatLocale={lang === "el" ? "el-GR" : "en-GB"}

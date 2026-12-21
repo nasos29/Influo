@@ -216,7 +216,6 @@ function prioritizeMusicPromotionCards(cards: ResolvedCard[]): ResolvedCard[] {
 function decorativePhotoForBrand(
   brandId: string | null,
   brandName: string,
-  coverUrl: string | null,
   athosPhoto: string
 ): string {
   if (isAthosBrand(brandId, brandName)) {
@@ -225,7 +224,7 @@ function decorativePhotoForBrand(
   if (isMusicPromotionBrand(brandId, brandName)) {
     return MUSIC_PROMOTION_DECORATIVE_PHOTO;
   }
-  return coverUrl && coverUrl.startsWith("/") ? coverUrl : "";
+  return "";
 }
 
 function compareCards(a: ResolvedCard, b: ResolvedCard): number {
@@ -530,7 +529,6 @@ export async function loadBrandCollaborationShowcases(): Promise<
       decorativePhotoUrl: decorativePhotoForBrand(
         group.brandId,
         group.brandName,
-        group.coverUrl,
         athosPhoto
       ),
       cards,
