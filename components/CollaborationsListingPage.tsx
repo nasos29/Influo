@@ -84,7 +84,7 @@ export default function CollaborationsListingPage({
     <div className="min-h-screen overflow-x-clip bg-slate-50 text-slate-900">
       <SiteHeader lang={lang} />
       <main>
-        <div className="mx-auto max-w-6xl px-4 sm:px-6">
+        <div className="mx-auto max-w-page px-6">
           <section className="relative mt-6 overflow-hidden rounded-3xl border border-slate-200/80 bg-gradient-to-b from-white to-slate-50 px-5 py-6 shadow-sm sm:mt-8 sm:px-8 sm:py-7">
             <div
               className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-indigo-200/40 blur-3xl"
@@ -133,7 +133,7 @@ export default function CollaborationsListingPage({
 
         {showcases.length > 0 ? (
           <div
-            className="mx-auto mt-12 max-w-6xl space-y-16 px-4 pt-8 sm:mt-16 sm:space-y-20 sm:px-6 sm:pt-10"
+            className="mx-auto mt-12 max-w-page space-y-16 px-6 pt-8 sm:mt-16 sm:space-y-20 sm:pt-10"
             aria-label={txt.title}
           >
             {showcases.map((showcase) => (
@@ -145,7 +145,7 @@ export default function CollaborationsListingPage({
             ))}
           </div>
         ) : (
-          <div className="mx-auto max-w-6xl px-4 sm:px-6">
+          <div className="mx-auto max-w-page px-6">
             <section className="mt-8 rounded-3xl border border-dashed border-slate-200 bg-white px-6 py-12 text-center shadow-sm sm:px-8">
               <p className="text-base font-medium text-slate-700">{txt.empty}</p>
               <p className="mt-3 text-sm leading-relaxed text-slate-500">{txt.emptyHint}</p>
@@ -153,7 +153,7 @@ export default function CollaborationsListingPage({
           </div>
         )}
 
-        <div className="mx-auto max-w-6xl px-4 sm:px-6">
+        <div className="mx-auto max-w-page px-6">
           <section className="relative mt-8 mb-16 overflow-hidden rounded-3xl bg-slate-900 px-6 py-10 text-white sm:px-10">
             <div
               className="pointer-events-none absolute inset-0 bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950"
