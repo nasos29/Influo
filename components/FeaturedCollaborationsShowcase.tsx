@@ -121,6 +121,17 @@ function formatTime(seconds: number): string {
   return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
+function brandInitials(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length >= 2) {
+    return `${words[0]!.charAt(0)}${words[1]!.charAt(0)}`.toUpperCase();
+  }
+  if (words.length === 1) {
+    return words[0]!.slice(0, 2).toUpperCase() || "IN";
+  }
+  return "IN";
+}
+
 function formatPerVideoViews(views: number, lang: Lang): string {
   const locale = lang === "el" ? "el-GR" : "en-GB";
   const formatted = new Intl.NumberFormat(locale).format(views);
@@ -448,18 +459,32 @@ function ShowcaseBrandPill({
   brandLogoUrl: string | null;
 }) {
   const logo = brandLogoUrl ? getCachedImageUrl(brandLogoUrl) ?? brandLogoUrl : null;
+  const [imgFailed, setImgFailed] = useState(false);
+  const [seenBrandLogoUrl, setSeenBrandLogoUrl] = useState(brandLogoUrl);
+  if (brandLogoUrl !== seenBrandLogoUrl) {
+    setSeenBrandLogoUrl(brandLogoUrl);
+    setImgFailed(false);
+  }
+  const showLogo = Boolean(logo) && !imgFailed;
   return (
     <span className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-sm font-semibold text-slate-900 shadow-sm sm:text-base">
-      {logo ? (
-        <Image
-          src={logo}
+      {showLogo ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={logo ?? undefined}
           alt={`${brandName} logo`}
           width={36}
           height={36}
           className="h-8 w-8 shrink-0 rounded-full object-contain sm:h-9 sm:w-9"
+          onError={() => setImgFailed(true)}
         />
       ) : (
-        <span className="h-8 w-8 shrink-0 rounded-full bg-slate-100 sm:h-9 sm:w-9" aria-hidden />
+        <span
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-slate-900 to-indigo-700 text-xs font-bold tracking-tight text-white shadow-sm sm:h-9 sm:w-9"
+          aria-hidden
+        >
+          {brandInitials(brandName)}
+        </span>
       )}
       {brandName}
     </span>
@@ -558,6 +583,15 @@ export default function FeaturedCollaborationsShowcase({ data, lang }: Props) {
     (applicationId: string) => {
       stopCurrentHeroMedia();
       setActiveId(applicationId);
+      clusterScrollerRef.current?.scrollTo({ left: 0, behavior: "smooth" });
+      thumbsScrollerRef.current?.scrollTo({ left: 0, behavior: "smooth" });
+      const hero = heroFrameRef.current;
+      if (hero) {
+        const rect = hero.getBoundingClientRect();
+        if (rect.top < 16 || rect.bottom > window.innerHeight - 16) {
+          hero.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "start" });
+        }
+      }
     },
     [stopCurrentHeroMedia]
   );
@@ -608,6 +642,8 @@ export default function FeaturedCollaborationsShowcase({ data, lang }: Props) {
     const thumbsEl = thumbsScrollerRef.current;
     clusterEl?.addEventListener("scroll", onScrollCluster, { passive: true });
     thumbsEl?.addEventListener("scroll", onScrollCluster, { passive: true });
+    clusterEl?.addEventListener("scrollend", onScrollCluster);
+    thumbsEl?.addEventListener("scrollend", onScrollCluster);
     const ro = new ResizeObserver(() => syncClusterScrollState());
     if (clusterEl) ro.observe(clusterEl);
     if (thumbsEl) ro.observe(thumbsEl);
@@ -623,6 +659,8 @@ export default function FeaturedCollaborationsShowcase({ data, lang }: Props) {
     return () => {
       clusterEl?.removeEventListener("scroll", onScrollCluster);
       thumbsEl?.removeEventListener("scroll", onScrollCluster);
+      clusterEl?.removeEventListener("scrollend", onScrollCluster);
+      thumbsEl?.removeEventListener("scrollend", onScrollCluster);
       ro.disconnect();
       mqRow.removeEventListener("change", onMq);
       mqShort.removeEventListener("change", onMq);
