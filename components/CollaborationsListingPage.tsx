@@ -133,7 +133,7 @@ export default function CollaborationsListingPage({
 
         {showcases.length > 0 ? (
           <div
-            className="mx-auto mt-12 max-w-page space-y-16 px-6 pt-8 sm:mt-16 sm:space-y-20 sm:pt-10"
+            className="mx-auto mt-12 max-w-page space-y-28 px-6 pt-8 sm:mt-16 sm:space-y-36 sm:pt-10 lg:mt-20 lg:space-y-44"
             aria-label={txt.title}
           >
             {showcases.map((showcase) => (
@@ -154,7 +154,7 @@ export default function CollaborationsListingPage({
         )}
 
         <div className="mx-auto max-w-page px-6">
-          <section className="relative mt-8 mb-16 overflow-hidden rounded-3xl bg-slate-900 px-6 py-10 text-white sm:px-10">
+          <section className="relative mt-24 mb-16 overflow-hidden rounded-3xl bg-slate-900 px-6 py-10 text-white sm:mt-28 sm:px-10">
             <div
               className="pointer-events-none absolute inset-0 bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950"
               aria-hidden
