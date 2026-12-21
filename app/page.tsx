@@ -4,6 +4,7 @@ import { loadHomeOpenCampaigns } from "@/lib/loadHomeOpenCampaigns";
 import { loadHomeTrustStats } from "@/lib/loadHomeTrustStats";
 import { loadFeaturedCollaborations } from "@/lib/loadFeaturedCollaborations";
 import { loadRecentCollaborations } from "@/lib/loadRecentCollaborations";
+import { computeCollaborationsProofMetrics } from "@/lib/collaborationsProofMetrics";
 import { loadSocialProofStats } from "@/lib/loadSocialProofStats";
 import { HOMEPAGE_FEATURED_COLLABORATION_VIEWS_CACHE_TAG } from "@/lib/homepageFeaturedCollaborationViews";
 import {
@@ -36,6 +37,13 @@ const cachedHomeRecentCollaborations = unstable_cache(
   { revalidate: 3600, tags: ["recent-collaborations"] }
 );
 
+/** Same listing loader as /collaborations — used only for homepage proof-block metrics. */
+const cachedListingCollaborations = unstable_cache(
+  () => loadRecentCollaborations(24, { surface: "listing" }),
+  ["home-listing-collaborations", "listing-surface"],
+  { revalidate: 3600, tags: ["recent-collaborations"] }
+);
+
 /** Daily social-proof numbers (DB cache inside loader + ISR). */
 const cachedSocialProofStats = unstable_cache(
   () => loadSocialProofStats(),
@@ -51,24 +59,33 @@ export default async function Page() {
   const creatorsLimit = settings.homepage_creators_count;
   const campaignsLimit = settings.homepage_campaigns_count;
 
-  const [directoryPage, openCampaigns, trustStats, featuredCollaborations, recentCollaborations, socialProofStats] =
-    await Promise.all([
-      unstable_cache(
-        () => loadPublicDirectoryCards(creatorsLimit),
-        ["home-directory-cards-page", String(creatorsLimit)],
-        { revalidate: 3600, tags: ["home-directory"] }
-      )(),
-      // All open campaigns (newest first); client pages by homepage_campaigns_count.
-      unstable_cache(
-        () => loadHomeOpenCampaigns(),
-        ["home-open-campaigns", "all"],
-        { revalidate: 3600, tags: ["home-campaigns"] }
-      )(),
-      cachedHomeTrust(),
-      cachedFeaturedCollaborations(),
-      cachedHomeRecentCollaborations(),
-      cachedSocialProofStats(),
-    ]);
+  const [
+    directoryPage,
+    openCampaigns,
+    trustStats,
+    featuredCollaborations,
+    recentCollaborations,
+    socialProofStats,
+    listingCollaborations,
+  ] = await Promise.all([
+    unstable_cache(
+      () => loadPublicDirectoryCards(creatorsLimit),
+      ["home-directory-cards-page", String(creatorsLimit)],
+      { revalidate: 3600, tags: ["home-directory"] }
+    )(),
+    // All open campaigns (newest first); client pages by homepage_campaigns_count.
+    unstable_cache(
+      () => loadHomeOpenCampaigns(),
+      ["home-open-campaigns", "all"],
+      { revalidate: 3600, tags: ["home-campaigns"] }
+    )(),
+    cachedHomeTrust(),
+    cachedFeaturedCollaborations(),
+    cachedHomeRecentCollaborations(),
+    cachedSocialProofStats(),
+    cachedListingCollaborations(),
+  ]);
+  const collaborationsProofMetrics = computeCollaborationsProofMetrics(listingCollaborations);
   return (
     <HomePage
       initialInfluencers={directoryPage.influencers}
@@ -78,6 +95,7 @@ export default async function Page() {
       featuredCollaborations={featuredCollaborations}
       recentCollaborations={recentCollaborations}
       socialProofStats={socialProofStats}
+      collaborationsProofMetrics={collaborationsProofMetrics}
       homeCreatorsLimit={creatorsLimit}
       homeNewlyApprovedLimit={settings.homepage_newly_approved_count}
       homeTopInfluencersLimit={settings.homepage_top_influencers_count}
