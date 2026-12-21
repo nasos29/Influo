@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import Footer from "@/components/Footer";
@@ -17,6 +17,20 @@ import type { RecentCollaborationCard } from "@/lib/loadRecentCollaborations";
 import type { SocialProofStats } from "@/lib/loadSocialProofStats";
 
 const ADMIN_EMAIL_FALLBACK = "nd.6@hotmail.com";
+const EMPTY_APPLIED_IDS = new Set<string>();
+
+function subscribeStoredLanguage(onStoreChange: () => void) {
+  window.addEventListener("storage", onStoreChange);
+  return () => window.removeEventListener("storage", onStoreChange);
+}
+
+function storedLanguageSnapshot(): "el" | "en" {
+  return getStoredLanguage() === "en" ? "en" : "el";
+}
+
+function storedLanguageServerSnapshot(): "el" | "en" {
+  return "el";
+}
 
 type Row = CampaignCardData & {
   status?: string | null;
@@ -41,16 +55,30 @@ export default function PublicCampaignsPage({
   openCampaignsCount?: number | null;
 }) {
   const pathname = usePathname();
-  const [lang, setLang] = useState<"el" | "en">(pathname?.startsWith("/en") ? "en" : "el");
+  const storedLang = useSyncExternalStore(
+    subscribeStoredLanguage,
+    storedLanguageSnapshot,
+    storedLanguageServerSnapshot
+  );
+  const [headerLang, setHeaderLang] = useState<"el" | "en" | null>(null);
+  const [langPath, setLangPath] = useState(pathname);
+  if (pathname !== langPath) {
+    setLangPath(pathname);
+    setHeaderLang(null);
+  }
+  const lang: "el" | "en" =
+    headerLang ?? (pathname?.startsWith("/en") ? "en" : storedLang);
   const [rows] = useState<Row[]>(() => (initialCampaigns as Row[]) || []);
   const { userKind, identityReady } = usePublicAccountNav(lang);
   const [influencerId, setInfluencerId] = useState<string | null>(null);
   const [approvedInfluencer, setApprovedInfluencer] = useState(false);
   const [appliedIds, setAppliedIds] = useState<Set<string>>(new Set());
-
-  useEffect(() => {
-    setLang(pathname?.startsWith("/en") ? "en" : getStoredLanguage() === "en" ? "en" : "el");
-  }, [pathname]);
+  const appliedOwnerKey = influencerId && approvedInfluencer ? influencerId : "";
+  const [appliedOwner, setAppliedOwner] = useState(appliedOwnerKey);
+  if (appliedOwnerKey !== appliedOwner) {
+    setAppliedOwner(appliedOwnerKey);
+    if (!appliedOwnerKey) setAppliedIds(EMPTY_APPLIED_IDS);
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -100,10 +128,7 @@ export default function PublicCampaignsPage({
   }, []);
 
   useEffect(() => {
-    if (!influencerId || !approvedInfluencer) {
-      setAppliedIds(new Set());
-      return;
-    }
+    if (!influencerId || !approvedInfluencer) return;
     let cancelled = false;
     const loadApplied = async () => {
       const { data } = await supabase
@@ -142,7 +167,7 @@ export default function PublicCampaignsPage({
 
   return (
     <div className="min-h-screen flex flex-col overflow-x-hidden bg-slate-50">
-      <SiteHeader lang={lang} onLangChange={setLang} />
+      <SiteHeader lang={lang} onLangChange={setHeaderLang} />
 
       <main className="flex-1 max-w-campaigns-page mx-auto px-4 sm:px-5 xl:px-6 py-10 w-full min-w-0">
         <h1 className="text-3xl font-bold text-slate-900">{t.title}</h1>
@@ -167,6 +192,32 @@ export default function PublicCampaignsPage({
 
         {rows.length === 0 ? (
           <p className="mt-10 text-slate-500">{t.empty}</p>
+        ) : rows.length === 1 ? (
+          <div className="mt-10 mx-auto w-full max-w-4xl">
+            <CampaignCard
+              campaign={{ ...rows[0], status: rows[0].status || "open" }}
+              lang={lang}
+              viewCta
+              layout="horizontal"
+              className="h-full"
+              footer={
+                approvedInfluencer ? (
+                  appliedIds.has(rows[0].id) ? (
+                    <p className="text-xs font-medium text-emerald-700">
+                      {lang === "el" ? "Έχετε ήδη κάνει αίτηση" : "Already applied"}
+                    </p>
+                  ) : (
+                    <Link
+                      href={`/campaigns/${rows[0].id}`}
+                      className="inline-flex text-sm font-medium text-blue-700 hover:underline"
+                    >
+                      {lang === "el" ? "Αίτηση" : "Apply"}
+                    </Link>
+                  )
+                ) : null
+              }
+            />
+          </div>
         ) : (
           <ul className="mt-10 grid-public-campaigns">
             {rows.map((c) => (

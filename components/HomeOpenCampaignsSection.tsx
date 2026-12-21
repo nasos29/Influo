@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import CampaignCard, { type CampaignCardData } from "@/components/CampaignCard";
 import PublishCampaignPromoCard from "@/components/PublishCampaignPromoCard";
 import { SECTION_TITLE_CLASS } from "@/lib/sectionTitle";
@@ -79,11 +79,14 @@ function CampaignList({
   lang,
   cols,
   promo,
+  compactSingle = false,
 }: {
   items: CampaignCardData[];
   lang: Lang;
   cols: number;
   promo: ReactNode;
+  /** Desktop-only: shorter cover crop when a single campaign sits beside the promo card. */
+  compactSingle?: boolean;
 }) {
   const style = {
     ["--home-open-campaign-cols"]: cols,
@@ -95,7 +98,13 @@ function CampaignList({
           key={campaign.id}
           className="h-full min-w-0 rounded-2xl transition-shadow duration-200 hover:shadow-lg [&>*]:h-full"
         >
-          <CampaignCard campaign={campaign} lang={lang} viewCta />
+          <CampaignCard
+            campaign={campaign}
+            lang={lang}
+            viewCta
+            coverClassName={compactSingle ? "h-64 max-h-[270px]" : undefined}
+            coverImageClassName={compactSingle ? "object-cover object-top" : undefined}
+          />
         </li>
       ))}
       {promo}
@@ -132,28 +141,28 @@ export default function HomeOpenCampaignsSection({
   const totalPages = Math.max(1, Math.ceil(campaigns.length / safePageSize));
   const showPublishPromo = campaigns.length > 0 && campaigns.length < 3;
   const showArrows = campaigns.length > safePageSize;
-
-  useEffect(() => {
-    setPage((p) => Math.min(p, totalPages - 1));
-  }, [totalPages]);
+  const currentPage = Math.min(page, totalPages - 1);
+  if (page !== currentPage) setPage(currentPage);
 
   const pageItems = useMemo(() => {
-    const start = page * safePageSize;
+    const start = currentPage * safePageSize;
     return campaigns.slice(start, start + safePageSize);
-  }, [campaigns, page, safePageSize]);
+  }, [campaigns, currentPage, safePageSize]);
 
   if (campaigns.length === 0) return null;
 
   const promoHref =
     userType === "brand" ? "/brand/dashboard?tab=campaigns" : "/brand/signup";
 
-  const renderPromo = () =>
+  const singleCampaign = campaigns.length === 1;
+  const renderPromo = (compact = false) =>
     showPublishPromo ? (
       <li className="h-full min-w-0 rounded-2xl transition-shadow duration-200 hover:shadow-lg">
         <PublishCampaignPromoCard
           lang={lang}
           href={promoHref}
           approvedInfluencers={approvedInfluencers}
+          compact={compact}
         />
       </li>
     ) : null;
@@ -164,8 +173,8 @@ export default function HomeOpenCampaignsSection({
   const desktopCols = showArrows
     ? safePageSize
     : Math.max(1, pageItems.length + (showPublishPromo ? 1 : 0));
-  const canPrev = page > 0;
-  const canNext = page < totalPages - 1;
+  const canPrev = currentPage > 0;
+  const canNext = currentPage < totalPages - 1;
 
   return (
     <section
@@ -192,8 +201,8 @@ export default function HomeOpenCampaignsSection({
               lang={lang}
               canPrev={canPrev}
               canNext={canNext}
-              onPrev={() => setPage((p) => Math.max(0, p - 1))}
-              onNext={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
+              onPrev={() => setPage(Math.max(0, currentPage - 1))}
+              onNext={() => setPage(Math.min(totalPages - 1, currentPage + 1))}
               className="absolute right-0 bottom-0"
             />
           ) : null}
@@ -203,12 +212,13 @@ export default function HomeOpenCampaignsSection({
         <div className="md:hidden">
           <CampaignList items={campaigns} lang={lang} cols={mobileCols} promo={renderPromo()} />
         </div>
-        <div className="hidden md:block">
+        <div className={`hidden md:block${singleCampaign ? " mx-auto max-w-5xl" : ""}`}>
           <CampaignList
             items={pageItems}
             lang={lang}
             cols={desktopCols}
-            promo={page === 0 ? renderPromo() : null}
+            promo={currentPage === 0 ? renderPromo(singleCampaign) : null}
+            compactSingle={singleCampaign}
           />
         </div>
 

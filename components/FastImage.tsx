@@ -131,6 +131,11 @@ export default function FastImage({
                   : /(^|\s)object-fill(\s|$)/.test(className || "")
                     ? "fill"
                     : "cover",
+                objectPosition: /(^|\s)object-top(\s|$)/.test(className || "")
+                  ? "top"
+                  : /(^|\s)object-bottom(\s|$)/.test(className || "")
+                    ? "bottom"
+                    : "center",
               }
             : undefined
         }

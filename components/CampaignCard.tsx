@@ -231,6 +231,9 @@ export default function CampaignCard({
   viewCta = false,
   onOpen,
   density = "default",
+  layout = "stack",
+  coverClassName,
+  coverImageClassName,
 }: {
   campaign: CampaignCardData;
   lang: "el" | "en";
@@ -244,10 +247,28 @@ export default function CampaignCard({
   onOpen?: () => void;
   /** Compact density for dense public grids (e.g. /campaigns at 4 columns). */
   density?: "default" | "compact";
+  /** `horizontal` is the featured single-campaign card: stacked on mobile, cover left on md+. */
+  layout?: "stack" | "horizontal";
+  /** Extra classes on CampaignCover (e.g. shorter desktop crop for a lone homepage campaign). */
+  coverClassName?: string;
+  /** Object-fit/position for the cover image. */
+  coverImageClassName?: string;
 }) {
   const settings = useSiteSettings();
   const cardStyle = campaignCardStyleFromSetting(settings.campaign_card_style);
   const compact = density === "compact";
+  const horizontal = layout === "horizontal";
+  const classicCoverAspect = compact ? "16/9" : "4/3";
+  const coverAspect = coverClassName && !horizontal ? "auto" : cardStyle === "classic" ? classicCoverAspect : "16/9";
+  const resolvedCoverClass = horizontal
+    ? `md:!aspect-auto md:absolute md:inset-0 md:h-full ${coverClassName || ""}`.trim()
+    : coverClassName || "";
+  const resolvedCoverImageClass =
+    coverImageClassName || (horizontal ? "object-cover object-center" : undefined);
+  const coverWrapClass = `pointer-events-none relative z-0 overflow-hidden [&_*]:pointer-events-none${
+    horizontal ? " md:w-[42%] md:shrink-0 md:self-stretch md:min-h-[18rem]" : ""
+  }`;
+  const articleDir = horizontal ? "flex-col md:flex-row md:items-stretch" : "flex-col";
   const defaultDays = settings.campaign_default_days;
   const localized = localizeCampaignCopy(campaign, lang);
   const brand = brandOf(campaign.brands);
@@ -319,9 +340,9 @@ export default function CampaignCard({
   if (cardStyle === "classic") {
     return (
       <article
-        className={`group relative flex h-full flex-col bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm cursor-pointer transition-[box-shadow,border-color] hover:shadow-md hover:border-slate-300 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-blue-500 has-[:focus-visible]:ring-offset-2 ${className}`}
+        className={`group relative flex h-full ${articleDir} bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm cursor-pointer transition-[box-shadow,border-color] hover:shadow-md hover:border-slate-300 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-blue-500 has-[:focus-visible]:ring-offset-2 ${className}`}
       >
-        <div className="pointer-events-none relative z-0 [&_*]:pointer-events-none">
+        <div className={coverWrapClass}>
           <CampaignCover
             coverUrl={campaign.cover_url}
             seed={campaign.id}
@@ -330,7 +351,10 @@ export default function CampaignCard({
             logoUrl={brand?.logo_url}
             category={campaign.category}
             platforms={platforms}
-            aspect={compact ? "16/9" : "4/3"}
+            aspect={horizontal ? classicCoverAspect : coverAspect === "auto" ? "auto" : classicCoverAspect}
+            className={resolvedCoverClass}
+            imageClassName={resolvedCoverImageClass}
+            sizes={horizontal ? "(max-width: 767px) 100vw, 380px" : undefined}
           />
           {statusBadge && (
             <span
@@ -352,7 +376,7 @@ export default function CampaignCard({
           )}
         </div>
 
-        <div className={`flex flex-1 flex-col ${compact ? "p-3.5 sm:p-4" : "p-5"}`}>
+        <div className={`flex min-w-0 flex-1 flex-col ${compact ? "p-3.5 sm:p-4" : horizontal ? "p-5 md:px-6 md:py-6" : "p-5"}`}>
           <div className="flex items-center gap-1.5 min-h-[1.25rem] min-w-0">
             {!hideBrand && (
               <>
@@ -541,9 +565,9 @@ export default function CampaignCard({
 
   return (
     <article
-      className={`group relative flex h-full flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white cursor-pointer shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-[0_12px_28px_rgba(15,23,42,0.08)] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-blue-500 has-[:focus-visible]:ring-offset-2 ${className}`}
+      className={`group relative flex h-full ${articleDir} overflow-hidden rounded-2xl border border-slate-200/90 bg-white cursor-pointer shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-[0_12px_28px_rgba(15,23,42,0.08)] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-blue-500 has-[:focus-visible]:ring-offset-2 ${className}`}
     >
-      <div className="pointer-events-none relative z-0 [&_*]:pointer-events-none">
+      <div className={coverWrapClass}>
         <CampaignCover
           coverUrl={campaign.cover_url}
           seed={campaign.id}
@@ -552,7 +576,10 @@ export default function CampaignCard({
           logoUrl={brand?.logo_url}
           category={campaign.category}
           platforms={platforms}
-          aspect="16/9"
+          aspect={horizontal ? "16/9" : coverAspect === "auto" ? "auto" : "16/9"}
+          className={resolvedCoverClass}
+          imageClassName={resolvedCoverImageClass}
+          sizes={horizontal ? "(max-width: 767px) 100vw, 380px" : undefined}
           showBrandMark={false}
         />
         <div className="pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-black/25 to-transparent" />
@@ -565,7 +592,7 @@ export default function CampaignCard({
         )}
       </div>
 
-      <div className={`flex min-w-0 flex-1 flex-col ${compact ? "px-3.5 pb-3.5 pt-3 sm:px-4 sm:pb-4" : "px-5 pb-5 pt-4"}`}>
+      <div className={`flex min-w-0 flex-1 flex-col ${compact ? "px-3.5 pb-3.5 pt-3 sm:px-4 sm:pb-4" : horizontal ? "px-5 pb-5 pt-4 md:px-6 md:py-6" : "px-5 pb-5 pt-4"}`}>
         {!hideBrand ? (
           <div className={`flex min-w-0 items-center ${compact ? "gap-2" : "gap-2.5"}`}>
             <BrandAvatar
