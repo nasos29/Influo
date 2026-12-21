@@ -56,7 +56,7 @@ export default function CollaborationsListingPage({
   lang: Lang;
 }) {
   const txt = COPY[lang];
-  const ctaHref = lang === "en" ? "/en/for-brands" : "/for-brands";
+  const ctaHref = lang === "en" ? "/brand/signup?lang=en" : "/brand/signup";
   const stats = listingCollaborationStats(showcases);
 
   const ctaClass =
