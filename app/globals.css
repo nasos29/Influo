@@ -508,7 +508,8 @@ textarea:focus-visible {
 
 /*
  * Recent-collaborations showcase (/campaigns, homepage). 1 col mobile, 2 cols
- * from md, 4 cols from lg; gap 24px; full section width.
+ * from md, 4 cols from lg; gap 20px. Cards stay 9/16 with a 72vh/520px cap on
+ * mobile and tablet; from lg they stretch to fill each column.
  * /collaborations uses its own 1 / sm:2 / xl:3 grid.
  * In @layer components so Tailwind utilities (hidden, md:grid, …) win.
  */
@@ -516,7 +517,7 @@ textarea:focus-visible {
   .grid-collaboration-showcase {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 1.5rem;
+    gap: 1.25rem;
     width: 100%;
     grid-auto-rows: 1fr;
     align-items: stretch;
@@ -528,6 +529,15 @@ textarea:focus-visible {
     display: flex;
     justify-content: center;
   }
+  .collaboration-showcase-card {
+    width: 100%;
+    max-width: min(100%, calc(min(72vh, 520px) * 9 / 16));
+  }
+  .collaboration-showcase-media {
+    aspect-ratio: 9 / 16;
+    width: 100%;
+    max-height: min(72vh, 520px);
+  }
   @media (min-width: 768px) {
     .grid-collaboration-showcase {
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -536,6 +546,16 @@ textarea:focus-visible {
   @media (min-width: 1024px) {
     .grid-collaboration-showcase {
       grid-template-columns: repeat(4, minmax(0, 1fr));
+      justify-items: stretch;
+    }
+    .grid-collaboration-showcase > * {
+      display: block;
+    }
+    .collaboration-showcase-card {
+      max-width: none;
+    }
+    .collaboration-showcase-media {
+      max-height: none;
     }
   }
 }

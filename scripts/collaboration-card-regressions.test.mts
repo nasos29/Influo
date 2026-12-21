@@ -41,7 +41,16 @@ test("collaboration media shell keeps 9/16 under a 72vh / 520px cap", () => {
   assert.match(card, /autoplayOnMount=\{false\}/);
   assert.doesNotMatch(card, /max-w-\[360px\]/);
   assert.match(card, /maxWidth: COLLABORATION_MEDIA_MAX_WIDTH/);
-  assert.match(card, /style=\{COLLABORATION_CARD_STYLE\}/);
+  assert.match(card, /variant === "listing" \? COLLABORATION_CARD_STYLE/);
+  assert.match(card, /variant === "showcase" \? " collaboration-showcase-card"/);
+  assert.match(card, /collaboration-showcase-media/);
+  const showcaseCss = css.slice(css.indexOf("@layer components {"), css.indexOf("/*\n * Public /campaigns listing only"));
+  assert.match(showcaseCss, /\.collaboration-showcase-card\s*\{[^}]*min\(72vh, 520px\)/);
+  assert.match(showcaseCss, /\.collaboration-showcase-media\s*\{[^}]*aspect-ratio: 9 \/ 16/);
+  assert.match(showcaseCss, /\.collaboration-showcase-media\s*\{[^}]*max-height: min\(72vh, 520px\)/);
+  const stretchCss = showcaseCss.slice(showcaseCss.indexOf("@media (min-width: 1024px)"));
+  assert.match(stretchCss, /\.collaboration-showcase-card\s*\{\s*max-width: none;/);
+  assert.match(stretchCss, /\.collaboration-showcase-media\s*\{\s*max-height: none;/);
   assert.match(listing, /justify-center/);
 });
 
