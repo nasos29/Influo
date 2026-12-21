@@ -98,7 +98,7 @@ export default function RecentCollaborationsSection({
   const ctaHref = lang === "en" ? "/en/for-brands" : "/for-brands";
 
   return (
-    <section className={`w-full max-w-page mx-auto px-6 py-12 md:py-16 ${className}`}>
+    <section className={`w-full max-w-[75rem] mx-auto px-6 py-12 md:py-16 ${className}`}>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0 max-w-2xl">
           <h2 className={SECTION_TITLE_CLASS}>{txt.title}</h2>

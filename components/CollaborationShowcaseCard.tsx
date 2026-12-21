@@ -184,14 +184,14 @@ function ListingHostedMedia({ item, lang }: { item: RecentCollaborationCard; lan
 function ShowcaseEmbedMedia({ item, lang }: { item: RecentCollaborationCard; lang: Lang }) {
   if (item.hostedMedia) {
     return (
-      <div className="relative w-full overflow-hidden bg-black" style={COLLABORATION_MEDIA_SHELL_STYLE}>
+      <div className="collaboration-showcase-media relative w-full overflow-hidden bg-black">
         <HostedMediaPlayer media={item.hostedMedia} lang={lang} autoplayOnMount={false} />
       </div>
     );
   }
 
   return (
-    <div className="relative w-full overflow-hidden bg-black" style={COLLABORATION_MEDIA_SHELL_STYLE}>
+    <div className="collaboration-showcase-media relative w-full overflow-hidden bg-black">
       <div className="absolute inset-0">
         {item.postUrl && item.postProvider ? (
           <SocialEmbedCard
@@ -233,8 +233,10 @@ export default function CollaborationShowcaseCard({
 
   return (
     <article
-      className="mx-auto flex h-full w-full min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-shadow duration-200 hover:shadow-md"
-      style={COLLABORATION_CARD_STYLE}
+      className={`mx-auto flex h-full w-full min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-shadow duration-200 hover:shadow-md${
+        variant === "showcase" ? " collaboration-showcase-card" : ""
+      }`}
+      style={variant === "listing" ? COLLABORATION_CARD_STYLE : undefined}
     >
       <div className="relative w-full">
         {variant === "showcase" ? (
