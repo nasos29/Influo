@@ -4,6 +4,7 @@ import { normalizeSourceUrl } from "@/lib/creatorMedia";
 import type { HomepageFeaturedCollaborationViewsSetting } from "@/lib/homepageFeaturedCollaborationViews";
 import { loadBrandCollaborationShowcases } from "@/lib/loadBrandCollaborationShowcases";
 import { loadRecentCollaborations } from "@/lib/loadRecentCollaborations";
+import { HOMEPAGE_COLLABORATIONS_PROOF_METRICS_CACHE_TAG } from "@/lib/collaborationsProofMetrics";
 import {
   RECENT_COLLABORATION_VIEWS_CACHE_TAG,
   RECENT_COLLABORATION_VIEWS_KEY,
@@ -128,7 +129,10 @@ export async function POST(request: NextRequest) {
   const { setting, updated } = mergeRecentCollaborationViews(previous, items);
 
   const upsert = await upsertJsonSiteSetting(RECENT_COLLABORATION_VIEWS_KEY, setting, null, {
-    extraTags: [RECENT_COLLABORATION_VIEWS_CACHE_TAG],
+    extraTags: [
+      RECENT_COLLABORATION_VIEWS_CACHE_TAG,
+      HOMEPAGE_COLLABORATIONS_PROOF_METRICS_CACHE_TAG,
+    ],
     revalidatePaths: [
       "/campaigns",
       "/en/campaigns",

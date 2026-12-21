@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { assertCronAuth } from "@/lib/cronRoute";
+import { HOMEPAGE_COLLABORATIONS_PROOF_METRICS_CACHE_TAG } from "@/lib/collaborationsProofMetrics";
 import {
   FeaturedCollaborationViewsMergeInput,
   HOMEPAGE_FEATURED_COLLABORATION_VIEWS_CACHE_TAG,
@@ -115,8 +116,11 @@ export async function POST(request: NextRequest) {
     merged,
     null,
     {
-      extraTags: [HOMEPAGE_FEATURED_COLLABORATION_VIEWS_CACHE_TAG],
-      revalidatePaths: ["/", "/en"],
+      extraTags: [
+        HOMEPAGE_FEATURED_COLLABORATION_VIEWS_CACHE_TAG,
+        HOMEPAGE_COLLABORATIONS_PROOF_METRICS_CACHE_TAG,
+      ],
+      revalidatePaths: ["/", "/en", "/collaborations", "/en/collaborations"],
     }
   );
 

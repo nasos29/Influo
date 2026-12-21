@@ -4,9 +4,14 @@ import { loadHomeOpenCampaigns } from "@/lib/loadHomeOpenCampaigns";
 import { loadHomeTrustStats } from "@/lib/loadHomeTrustStats";
 import { loadFeaturedCollaborations } from "@/lib/loadFeaturedCollaborations";
 import { loadRecentCollaborations } from "@/lib/loadRecentCollaborations";
-import { computeCollaborationsProofMetrics } from "@/lib/collaborationsProofMetrics";
+import { loadBrandCollaborationShowcases } from "@/lib/loadBrandCollaborationShowcases";
+import {
+  computeCollaborationsProofMetrics,
+  HOMEPAGE_COLLABORATIONS_PROOF_METRICS_CACHE_TAG,
+} from "@/lib/collaborationsProofMetrics";
 import { loadSocialProofStats } from "@/lib/loadSocialProofStats";
 import { HOMEPAGE_FEATURED_COLLABORATION_VIEWS_CACHE_TAG } from "@/lib/homepageFeaturedCollaborationViews";
+import { RECENT_COLLABORATION_VIEWS_CACHE_TAG } from "@/lib/recentCollaborationViews";
 import {
   getHomepageSectionOrderSetting,
   getSiteSettings,
@@ -37,11 +42,20 @@ const cachedHomeRecentCollaborations = unstable_cache(
   { revalidate: 3600, tags: ["recent-collaborations"] }
 );
 
-/** Same listing loader as /collaborations — used only for homepage proof-block metrics. */
-const cachedListingCollaborations = unstable_cache(
-  () => loadRecentCollaborations(24, { surface: "listing" }),
-  ["home-listing-collaborations", "listing-surface"],
-  { revalidate: 3600, tags: ["recent-collaborations"] }
+/** Same showcases as /collaborations — used only for homepage proof-block metrics. */
+const cachedHomeCollaborationsProofMetrics = unstable_cache(
+  async () => computeCollaborationsProofMetrics(await loadBrandCollaborationShowcases()),
+  ["home-collaborations-proof-metrics-v1"],
+  {
+    revalidate: 3600,
+    tags: [
+      HOMEPAGE_COLLABORATIONS_PROOF_METRICS_CACHE_TAG,
+      "recent-collaborations",
+      SITE_SETTINGS_CACHE_TAG,
+      RECENT_COLLABORATION_VIEWS_CACHE_TAG,
+      HOMEPAGE_FEATURED_COLLABORATION_VIEWS_CACHE_TAG,
+    ],
+  }
 );
 
 /** Daily social-proof numbers (DB cache inside loader + ISR). */
@@ -66,7 +80,7 @@ export default async function Page() {
     featuredCollaborations,
     recentCollaborations,
     socialProofStats,
-    listingCollaborations,
+    collaborationsProofMetrics,
   ] = await Promise.all([
     unstable_cache(
       () => loadPublicDirectoryCards(creatorsLimit),
@@ -83,9 +97,8 @@ export default async function Page() {
     cachedFeaturedCollaborations(),
     cachedHomeRecentCollaborations(),
     cachedSocialProofStats(),
-    cachedListingCollaborations(),
+    cachedHomeCollaborationsProofMetrics(),
   ]);
-  const collaborationsProofMetrics = computeCollaborationsProofMetrics(listingCollaborations);
   return (
     <HomePage
       initialInfluencers={directoryPage.influencers}

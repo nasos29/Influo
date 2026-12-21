@@ -1,4 +1,4 @@
-import type { RecentCollaborationCard } from "@/lib/loadRecentCollaborations";
+import type { FeaturedCollaborationsShowcaseData } from "@/lib/loadFeaturedCollaborations";
 
 /** Homepage proof-block counts derived from the public /collaborations listing. */
 export type CollaborationsProofMetrics = {
@@ -13,39 +13,62 @@ export const EMPTY_COLLABORATIONS_PROOF_METRICS: CollaborationsProofMetrics = {
   totalViews: null,
 };
 
+/** Cached homepage proof metrics; busted with the same data /collaborations reads. */
+export const HOMEPAGE_COLLABORATIONS_PROOF_METRICS_CACHE_TAG =
+  "home-collaborations-proof-metrics" as const;
+
+export type CollaborationListingStats = {
+  videos: number;
+  brands: number;
+  creators: number;
+  totalViews: number;
+};
+
+/**
+ * Same totals shown on /collaborations: every video across brand showcases,
+ * showcase count, distinct creators, and sum of per-video publicViews > 0.
+ */
+export function listingCollaborationStats(
+  showcases: FeaturedCollaborationsShowcaseData[]
+): CollaborationListingStats {
+  const creatorKeys = new Set<string>();
+  let videos = 0;
+  let totalViews = 0;
+  for (const showcase of showcases) {
+    videos += showcase.cards.length;
+    for (const card of showcase.cards) {
+      if (card.influencerProfileHref) creatorKeys.add(card.influencerProfileHref);
+      if (card.publicViews != null && card.publicViews > 0) totalViews += card.publicViews;
+    }
+  }
+  return {
+    videos,
+    brands: showcases.length,
+    creators: creatorKeys.size,
+    totalViews,
+  };
+}
+
 function positiveCount(value: number | null | undefined): number | null {
   if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return null;
   return value;
 }
 
-function cardViews(item: RecentCollaborationCard): number {
-  const views = item.publicViews ?? item.selfReportedViews;
-  if (typeof views !== "number" || !Number.isFinite(views) || views <= 0) return 0;
-  return views;
-}
-
 /**
- * Video count, distinct brands, and total views from listing cards.
+ * Video count, brand showcases, and total views from /collaborations data.
  * Zero or missing values become null so the UI can hide the matching pill.
  */
 export function computeCollaborationsProofMetrics(
-  items: RecentCollaborationCard[] | null | undefined
+  showcases: FeaturedCollaborationsShowcaseData[] | null | undefined
 ): CollaborationsProofMetrics {
-  if (!Array.isArray(items) || items.length === 0) {
+  if (!Array.isArray(showcases) || showcases.length === 0) {
     return EMPTY_COLLABORATIONS_PROOF_METRICS;
   }
 
-  const brands = new Set<string>();
-  let totalViews = 0;
-  for (const item of items) {
-    const brand = item.brandName?.trim().toLowerCase();
-    if (brand) brands.add(brand);
-    totalViews += cardViews(item);
-  }
-
+  const stats = listingCollaborationStats(showcases);
   return {
-    videos: positiveCount(items.length),
-    brands: positiveCount(brands.size),
-    totalViews: positiveCount(totalViews),
+    videos: positiveCount(stats.videos),
+    brands: positiveCount(stats.brands),
+    totalViews: positiveCount(stats.totalViews),
   };
 }

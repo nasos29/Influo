@@ -1,4 +1,5 @@
-import { revalidateTag } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
+import { HOMEPAGE_COLLABORATIONS_PROOF_METRICS_CACHE_TAG } from "@/lib/collaborationsProofMetrics";
 import { NextResponse } from "next/server";
 import { requireAdmin, supabaseService } from "@/lib/apiAuth";
 import {
@@ -16,6 +17,10 @@ type Source = "proposal" | "campaign";
 function revalidateRecentCollaborationsCache() {
   try {
     revalidateTag("recent-collaborations", { expire: 0 });
+    revalidateTag(HOMEPAGE_COLLABORATIONS_PROOF_METRICS_CACHE_TAG, { expire: 0 });
+    for (const pathName of ["/", "/en", "/collaborations", "/en/collaborations"]) {
+      revalidatePath(pathName);
+    }
   } catch (err) {
     console.warn(
       "[showcase] revalidate recent-collaborations",
@@ -133,7 +138,7 @@ export async function GET(request: Request) {
         q2 = q2.eq("brand_showcase_consent", true).eq("influencer_showcase_consent", true);
       }
       const fallback = await q2;
-      data = fallback.data as any;
+      data = fallback.data as typeof data;
       error = fallback.error;
     }
     if (error) console.error("admin showcase proposals", error);
@@ -242,7 +247,7 @@ export async function GET(request: Request) {
           .eq("influencer_showcase_consent", true);
       }
       const fallback = await q2;
-      data = fallback.data as any;
+      data = fallback.data as typeof data;
       error = fallback.error;
     }
     if (error) console.error("admin showcase campaigns", error);

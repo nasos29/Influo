@@ -2,6 +2,7 @@ import Link from "next/link";
 import Footer from "@/components/Footer";
 import SiteHeader from "@/components/SiteHeader";
 import FeaturedCollaborationsShowcase from "@/components/FeaturedCollaborationsShowcase";
+import { listingCollaborationStats } from "@/lib/collaborationsProofMetrics";
 import type { FeaturedCollaborationsShowcaseData } from "@/lib/loadFeaturedCollaborations";
 
 type Lang = "el" | "en";
@@ -47,25 +48,6 @@ function formatCompactViews(value: number, lang: Lang): string {
   }).format(value);
 }
 
-function listingStats(showcases: FeaturedCollaborationsShowcaseData[]) {
-  const creatorKeys = new Set<string>();
-  let videos = 0;
-  let totalViews = 0;
-  for (const showcase of showcases) {
-    videos += showcase.cards.length;
-    for (const card of showcase.cards) {
-      if (card.influencerProfileHref) creatorKeys.add(card.influencerProfileHref);
-      if (card.publicViews != null && card.publicViews > 0) totalViews += card.publicViews;
-    }
-  }
-  return {
-    videos,
-    brands: showcases.length,
-    creators: creatorKeys.size,
-    totalViews,
-  };
-}
-
 export default function CollaborationsListingPage({
   showcases,
   lang,
@@ -75,7 +57,7 @@ export default function CollaborationsListingPage({
 }) {
   const txt = COPY[lang];
   const ctaHref = lang === "en" ? "/en/for-brands" : "/for-brands";
-  const stats = listingStats(showcases);
+  const stats = listingCollaborationStats(showcases);
 
   const ctaClass =
     "inline-flex items-center justify-center rounded-full bg-slate-900 px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-slate-800";
