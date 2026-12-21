@@ -86,6 +86,7 @@ export default function CampaignCover({
   showBrandMark = true,
   /** On ≥lg screens, cap frame height (px); main image stays object-contain (blurred fill covers letterbox). Mobile unchanged. */
   desktopMaxHeightPx,
+  imageClassName = "object-contain",
 }: {
   coverUrl?: string | null;
   /** Stable seed (campaign id) for the category fallback cover. */
@@ -95,17 +96,20 @@ export default function CampaignCover({
   logoUrl?: string | null;
   category?: string | null;
   platforms?: string[] | null;
-  aspect?: "4/3" | "16/9";
+  /** `auto` skips the aspect-ratio frame so callers can set an explicit height. */
+  aspect?: "4/3" | "16/9" | "auto";
   className?: string;
   sizes?: string;
   priority?: boolean;
   /** When false, skip the bottom-left logo/initials mark (e.g. premium cards show avatar in the body). */
   showBrandMark?: boolean;
   desktopMaxHeightPx?: number | null;
+  /** Main image fit/position. Default object-contain; compact/featured crops use object-cover. */
+  imageClassName?: string;
 }) {
   const [coverFailed, setCoverFailed] = useState(false);
   const [logoFailed, setLogoFailed] = useState(false);
-  const aspectClass = aspect === "16/9" ? "aspect-video" : "aspect-[4/3]";
+  const aspectClass = aspect === "auto" ? "" : aspect === "16/9" ? "aspect-video" : "aspect-[4/3]";
   const [fallbackFailed, setFallbackFailed] = useState(false);
   const desktopCap =
     typeof desktopMaxHeightPx === "number" && Number.isFinite(desktopMaxHeightPx) && desktopMaxHeightPx > 0
@@ -114,9 +118,11 @@ export default function CampaignCover({
   const useFallback = !coverUrl || coverFailed;
   const effectiveCover = useFallback ? (fallbackFailed ? null : fallbackCategoryCover(category, seed || title)) : coverUrl;
   const hasCover = Boolean(effectiveCover);
+  const imageFitCover = /(^|\s)object-cover(\s|$)/.test(imageClassName);
   // Card-sized transforms for Supabase covers (full uploads are ~1600px); proxy cache after.
-  const coverW = aspect === "16/9" ? (priority ? 1280 : 800) : priority ? 800 : 640;
-  const coverH = aspect === "16/9" ? Math.round((coverW * 9) / 16) : Math.round((coverW * 3) / 4);
+  const wideFrame = aspect !== "4/3";
+  const coverW = wideFrame ? (priority ? 1280 : 800) : priority ? 800 : 640;
+  const coverH = wideFrame ? Math.round((coverW * 9) / 16) : Math.round((coverW * 3) / 4);
   const sizedCover = effectiveCover
     ? (getStorageCardUrl(effectiveCover, coverW, coverH) ?? effectiveCover)
     : null;
@@ -193,12 +199,14 @@ export default function CampaignCover({
             src={displayCover as string}
             alt={title}
             fill
-            className="object-contain"
+            className={imageClassName || "object-contain"}
             sizes={sizes}
             priority={priority}
             onError={() => (useFallback ? setFallbackFailed(true) : setCoverFailed(true))}
           />
-          <div className="absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-black/40 to-transparent pointer-events-none" />
+          {imageFitCover ? null : (
+            <div className="absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-black/40 to-transparent pointer-events-none" />
+          )}
           {showBrandMark ? (
             <div className="absolute left-3 bottom-3 z-10">{logoMark("w-14 h-14 sm:w-[4.5rem] sm:h-[4.5rem]", "text-lg", true)}</div>
           ) : null}

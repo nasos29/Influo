@@ -85,11 +85,14 @@ export default function PublishCampaignPromoCard({
   lang,
   href,
   approvedInfluencers = null,
+  compact = false,
 }: {
   lang: Lang;
   href: string;
   /** Real approved-creator count from DB; never invent. Hide social proof when null/0. */
   approvedInfluencers?: number | null;
+  /** Tighter spacing when paired with a single homepage campaign on desktop. */
+  compact?: boolean;
 }) {
   const txt = copy[lang];
   const creatorFloor =
@@ -99,7 +102,11 @@ export default function PublishCampaignPromoCard({
   const showSocial = creatorFloor != null && creatorFloor > 0;
 
   return (
-    <div className="relative flex h-full flex-col overflow-hidden rounded-2xl border border-blue-200/70 bg-gradient-to-br from-white via-blue-50/40 to-indigo-50/50 p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:p-6">
+    <div
+      className={`relative flex h-full flex-col overflow-hidden rounded-2xl border border-blue-200/70 bg-gradient-to-br from-white via-blue-50/40 to-indigo-50/50 shadow-[0_1px_2px_rgba(15,23,42,0.04)] ${
+        compact ? "p-5" : "p-5 sm:p-6"
+      }`}
+    >
       <div
         className="pointer-events-none absolute -right-16 -top-16 h-40 w-40 rounded-full bg-[radial-gradient(circle,rgba(96,165,250,0.22)_0%,transparent_70%)]"
         aria-hidden
@@ -114,7 +121,9 @@ export default function PublishCampaignPromoCard({
           {txt.eyebrow}
         </span>
 
-        <h3 className="mt-3 text-center text-xl font-bold tracking-tight text-slate-950 sm:text-[1.35rem] sm:leading-snug">
+        <h3
+          className={`${compact ? "mt-2.5" : "mt-3"} text-center text-xl font-bold tracking-tight text-slate-950 sm:text-[1.35rem] sm:leading-snug`}
+        >
           {txt.title}
         </h3>
         <p className="mt-2 text-center text-sm leading-relaxed text-slate-600 sm:text-[0.95rem]">
@@ -123,13 +132,17 @@ export default function PublishCampaignPromoCard({
 
         {/* Mini example campaign preview — not a real campaign link */}
         <div
-          className="relative mt-5 overflow-hidden rounded-xl border border-slate-200/90 bg-white shadow-sm"
+          className={`relative ${compact ? "mt-4" : "mt-5"} overflow-hidden rounded-xl border border-slate-200/90 bg-white shadow-sm`}
           aria-hidden="true"
         >
           <span className="absolute right-2 top-2 z-10 rounded-full bg-black/40 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white backdrop-blur-sm ring-1 ring-white/25">
             {txt.example}
           </span>
-          <div className="h-16 bg-gradient-to-br from-sky-500 via-blue-500 to-indigo-600 sm:h-[4.5rem]" />
+          <div
+            className={`bg-gradient-to-br from-sky-500 via-blue-500 to-indigo-600 ${
+              compact ? "h-20" : "h-16 sm:h-[4.5rem]"
+            }`}
+          />
           <div className="space-y-2 px-3.5 py-3">
             <div className="flex items-center gap-2 min-w-0">
               <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-[10px] font-semibold tracking-wide text-slate-600 ring-1 ring-slate-200/80">
@@ -156,7 +169,7 @@ export default function PublishCampaignPromoCard({
           </div>
         </div>
 
-        <ul className="mt-5 space-y-2.5">
+        <ul className={`${compact ? "mt-4 space-y-2.5" : "mt-5 space-y-2.5"}`}>
           {txt.benefits.map(({ icon: Icon, text }) => (
             <li key={text} className="flex items-start gap-2.5 text-sm text-slate-700">
               <span className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white text-blue-600 shadow-sm ring-1 ring-blue-100">
@@ -168,12 +181,12 @@ export default function PublishCampaignPromoCard({
         </ul>
 
         {showSocial && creatorFloor != null ? (
-          <p className="mt-4 text-center text-xs font-medium text-slate-500 sm:text-sm">
+          <p className={`${compact ? "mt-3" : "mt-4"} text-center text-xs font-medium text-slate-500 sm:text-sm`}>
             {txt.social(creatorFloor)}
           </p>
         ) : null}
 
-        <div className="mt-auto pt-5">
+        <div className={`mt-auto ${compact ? "pt-4" : "pt-5"}`}>
           <a
             href={href}
             className="group inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-blue-600 via-blue-600 to-indigo-600 px-6 py-3.5 text-sm font-semibold text-white shadow-md shadow-blue-600/25 transition-[transform,box-shadow,filter] duration-200 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-blue-600/30 hover:brightness-[1.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
