@@ -39,6 +39,12 @@ import {
   parseHomepageFeaturedCollaborationViewsSetting,
   type HomepageFeaturedCollaborationViewsSetting,
 } from "@/lib/homepageFeaturedCollaborationViews";
+import {
+  RECENT_COLLABORATION_VIEWS_CACHE_TAG,
+  RECENT_COLLABORATION_VIEWS_KEY,
+  parseRecentCollaborationViewsSetting,
+  type RecentCollaborationViewsSetting,
+} from "@/lib/recentCollaborationViews";
 import { revalidatePublicCampaigns } from "@/lib/revalidatePublicCampaigns";
 
 export const SITE_SETTINGS_CACHE_TAG = "site-settings";
@@ -273,6 +279,24 @@ export const getHomepageFeaturedCollaborationViewsSetting = unstable_cache(
   loadHomepageFeaturedCollaborationViewsFromDb,
   ["homepage-featured-collaboration-views-v1"],
   { revalidate: 300, tags: [SITE_SETTINGS_CACHE_TAG, HOMEPAGE_FEATURED_COLLABORATION_VIEWS_CACHE_TAG] }
+);
+
+function recentCollaborationViewsFromRows(
+  rows: SettingsRow[]
+): RecentCollaborationViewsSetting | null {
+  const row = rows.find((r) => r.key === RECENT_COLLABORATION_VIEWS_KEY);
+  return parseRecentCollaborationViewsSetting(row?.value);
+}
+
+async function loadRecentCollaborationViewsFromDb(): Promise<RecentCollaborationViewsSetting | null> {
+  return recentCollaborationViewsFromRows(await loadSettingsRows());
+}
+
+/** Stored public view counts for recent collaboration cards (jsonb site_settings). */
+export const getRecentCollaborationViewsSetting = unstable_cache(
+  loadRecentCollaborationViewsFromDb,
+  ["recent-collaboration-views-v1"],
+  { revalidate: 300, tags: [SITE_SETTINGS_CACHE_TAG, RECENT_COLLABORATION_VIEWS_CACHE_TAG] }
 );
 
 export type JsonSiteSettingUpsertResult =

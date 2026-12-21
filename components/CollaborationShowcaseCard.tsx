@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import type { CSSProperties } from "react";
+import { Eye } from "lucide-react";
 import HostedMediaPlayer from "@/components/HostedMediaPlayer";
 import PlatformBrandIcon from "@/components/PlatformBrandIcon";
 import { getCachedImageUrl } from "@/lib/imageProxy";
@@ -111,6 +112,34 @@ function Avatar({
   );
 }
 
+function cardViews(item: RecentCollaborationCard): number | null {
+  const views = item.publicViews ?? item.selfReportedViews;
+  if (views == null || !(views > 0)) return null;
+  return views;
+}
+
+function formatCardViews(views: number, lang: Lang): string {
+  const locale = lang === "el" ? "el-GR" : "en-US";
+  const label = SHOWCASE_COPY[lang].views;
+  const formatted =
+    views >= 10000
+      ? new Intl.NumberFormat(locale, {
+          notation: "compact",
+          maximumFractionDigits: 1,
+        }).format(views)
+      : views.toLocaleString(locale);
+  return `${formatted} ${label}`;
+}
+
+function ViewsCount({ views, lang }: { views: number; lang: Lang }) {
+  return (
+    <span className="ml-auto inline-flex items-center gap-1 whitespace-nowrap text-xs text-slate-500">
+      <Eye className="h-3.5 w-3.5" aria-hidden />
+      {formatCardViews(views, lang)}
+    </span>
+  );
+}
+
 function ResultLine({
   item,
   lang,
@@ -121,9 +150,6 @@ function ResultLine({
   const txt = SHOWCASE_COPY[lang];
   const locale = lang === "el" ? "el-GR" : "en-GB";
   const parts: string[] = [];
-  if (item.selfReportedViews != null) {
-    parts.push(`${item.selfReportedViews.toLocaleString(locale)} ${txt.views}`);
-  }
   if (item.selfReportedReach != null) {
     parts.push(`${item.selfReportedReach.toLocaleString(locale)} ${txt.reach}`);
   }
@@ -230,6 +256,7 @@ export default function CollaborationShowcaseCard({
   const dateLabel = item.completedAt ? formatDisplayDate(item.completedAt) : "";
   const showcaseTxt = SHOWCASE_COPY[lang];
   const bodyGap = variant === "listing" ? "gap-4 p-4 md:p-5" : "gap-3 p-4";
+  const views = variant === "showcase" ? cardViews(item) : null;
 
   return (
     <article
@@ -294,15 +321,20 @@ export default function CollaborationShowcaseCard({
         {variant === "showcase" ? (
           <div className="mt-auto space-y-2">
             <ResultLine item={item} lang={lang} />
-            {item.postUrl ? (
-              <a
-                href={item.postUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex text-xs font-medium text-slate-600 underline-offset-2 hover:underline"
-              >
-                {showcaseTxt.openPost}
-              </a>
+            {item.postUrl || views != null ? (
+              <div className="flex items-center justify-between gap-2">
+                {item.postUrl ? (
+                  <a
+                    href={item.postUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex text-xs font-medium text-slate-600 underline-offset-2 hover:underline"
+                  >
+                    {showcaseTxt.openPost}
+                  </a>
+                ) : null}
+                {views != null ? <ViewsCount views={views} lang={lang} /> : null}
+              </div>
             ) : null}
           </div>
         ) : dateLabel ? (

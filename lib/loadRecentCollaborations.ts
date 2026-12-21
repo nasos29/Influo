@@ -5,6 +5,8 @@ import {
 } from "@/lib/collabShowcaseVisibility";
 import { mediaFromRow, normalizeSourceUrl, type HostedMedia } from "@/lib/creatorMedia";
 import { publicProfilePath } from "@/lib/profileSlug";
+import { lookupRecentCollaborationViews } from "@/lib/recentCollaborationViews";
+import { getRecentCollaborationViewsSetting } from "@/lib/siteSettingsServer";
 import { showcasePostFields } from "@/lib/showcasePostUrl";
 
 export type RecentCollaborationCard = {
@@ -29,6 +31,8 @@ export type RecentCollaborationCard = {
   creatorMediaIngestAt?: string | null;
   selfReportedViews: number | null;
   selfReportedReach: number | null;
+  /** Stored public play/view count for the post URL, when a cron refresh has recorded one. */
+  publicViews: number | null;
   pinned: boolean;
 };
 
@@ -338,6 +342,13 @@ export async function loadRecentCollaborations(
     }
   }
 
+  let viewsSetting = null;
+  try {
+    viewsSetting = await getRecentCollaborationViewsSetting();
+  } catch (error) {
+    console.error("loadRecentCollaborations publicViews", error);
+  }
+
   const cards: RecentCollaborationCard[] = [];
   for (const c of pool) {
     if (cards.length >= take) break;
@@ -370,6 +381,7 @@ export async function loadRecentCollaborations(
       creatorMediaIngestAt: ingest?.ingestAt ?? null,
       selfReportedViews: c.selfReportedViews,
       selfReportedReach: c.selfReportedReach,
+      publicViews: lookupRecentCollaborationViews(viewsSetting, postUrl),
       pinned: c.pinned,
     };
     if (!isCollabCardPubliclyVisible(card)) continue;
