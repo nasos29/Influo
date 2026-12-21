@@ -123,11 +123,11 @@ export default function RecentCollaborationsSection({
         ))}
       </ul>
 
-      <div className="mt-8 flex flex-wrap items-center gap-4">
+      <div className="mt-8 flex justify-center">
         {showSeeAll ? (
           <Link
             href={collabHref}
-            className="text-sm font-medium text-slate-700 underline-offset-2 hover:underline"
+            className="inline-flex items-center justify-center rounded-full bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-slate-800"
           >
             {txt.seeAll}
           </Link>
