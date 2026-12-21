@@ -17,6 +17,7 @@ const NAV = {
     influencers: "Δημιουργοί",
     campaigns: "Καμπάνιες",
     forBrands: "Για brands",
+    collaborations: "Πρόσφατες Συνεργασίες",
     forInfluencers: "Για influencers",
     docs: "Οδηγός",
     signup: "Εγγραφή",
@@ -28,6 +29,7 @@ const NAV = {
     influencers: "Influencers",
     campaigns: "Campaigns",
     forBrands: "For brands",
+    collaborations: "Recent Collaborations",
     forInfluencers: "For influencers",
     docs: "Guide",
     signup: "Sign up",
@@ -141,6 +143,12 @@ export default function SiteHeader({
       label: t.forBrands,
       href: navHref(lang, "/for-brands", "/en/for-brands"),
       active: pathMatches(pathname, ["/for-brands", "/en/for-brands"]),
+    },
+    {
+      key: "collaborations",
+      label: t.collaborations,
+      href: navHref(lang, "/collaborations", "/en/collaborations"),
+      active: pathMatches(pathname, ["/collaborations", "/en/collaborations"]),
     },
     {
       key: "for-influencers",

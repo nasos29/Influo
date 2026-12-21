@@ -89,6 +89,7 @@ const BILINGUAL_ROOTS = new Set([
   "blog",
   "brands",
   "campaigns",
+  "collaborations",
   "contact",
   "cookies",
   "directory",

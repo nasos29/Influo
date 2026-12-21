@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Fragment,
   Suspense,
   useState,
   useEffect,
@@ -22,6 +23,11 @@ import HomeOpenCampaignsSection from "@/components/HomeOpenCampaignsSection";
 import FeaturedCollaborationsShowcase from "@/components/FeaturedCollaborationsShowcase";
 import RecentCollaborationsSection from "@/components/RecentCollaborationsSection";
 import SocialProofStatsRow from "@/components/SocialProofStatsRow";
+import HomeCollaborationsProofBlock from "@/components/HomeCollaborationsProofBlock";
+import {
+  EMPTY_COLLABORATIONS_PROOF_METRICS,
+  type CollaborationsProofMetrics,
+} from "@/lib/collaborationsProofMetrics";
 import { supabase } from "@/lib/supabaseClient";
 import { getStoredLanguage } from "@/lib/language";
 import { getCachedImageUrl } from "@/lib/imageProxy";
@@ -209,6 +215,7 @@ export default function Home({
     computedAt: null,
     fromCache: false,
   },
+  collaborationsProofMetrics = EMPTY_COLLABORATIONS_PROOF_METRICS,
   homeCreatorsLimit = 8,
   homeNewlyApprovedLimit = 8,
   homeTopInfluencersLimit = 10,
@@ -223,6 +230,7 @@ export default function Home({
   featuredCollaborations?: FeaturedCollaborationsShowcaseData | null;
   recentCollaborations?: RecentCollaborationCard[];
   socialProofStats?: SocialProofStats;
+  collaborationsProofMetrics?: CollaborationsProofMetrics;
   homeCreatorsLimit?: number;
   homeNewlyApprovedLimit?: number;
   homeTopInfluencersLimit?: number;
@@ -497,9 +505,22 @@ export default function Home({
       {/* Header */}
         <SiteHeader lang={lang} onLangChange={setLang} onSignup={() => { setSignupType(null); setShowModal(true); }} />
 
-      {sectionOrder
-        .filter((id) => !sectionHidden.includes(id))
-        .map((sectionId) => {
+      {sectionOrder.map((sectionId) => {
+          const hidden = sectionHidden.includes(sectionId);
+          if (hidden) {
+            // Proof block stays visible even when the brand CTA section is hidden.
+            if (sectionId === "brand_cta") {
+              return (
+                <HomeCollaborationsProofBlock
+                  key="home-collaborations-proof"
+                  lang={lang}
+                  metrics={collaborationsProofMetrics}
+                  standalone
+                />
+              );
+            }
+            return null;
+          }
           switch (sectionId) {
             case "hero":
               return (
@@ -672,13 +693,18 @@ export default function Home({
 
             case "brand_cta":
               return (
+                <Fragment key={sectionId}>
                 <section
-                  key={sectionId}
                   data-homepage-section="brand_cta"
+
                   className="home-section-cv relative overflow-x-clip overflow-y-visible pt-8 md:pt-10 pb-20 px-6 bg-slate-50 border-b border-slate-100 lg:overflow-x-visible"
                   id="brands"
                 >
                   <div className="max-w-page mx-auto relative">
+                    <HomeCollaborationsProofBlock
+                      lang={lang}
+                      metrics={collaborationsProofMetrics}
+                    />
                     <div className="relative z-10 text-center mb-10 md:mb-12">
                       <p className="text-lg text-slate-600 max-w-2xl mx-auto mb-5 leading-relaxed">
                         {txt.brand_showcase_cta_text}
@@ -769,6 +795,7 @@ export default function Home({
                     </div>
                   </div>
                 </section>
+                </Fragment>
               );
 
             case "newly_approved":
@@ -854,6 +881,14 @@ export default function Home({
               return null;
           }
         })}
+
+      {!sectionOrder.includes("brand_cta") ? (
+        <HomeCollaborationsProofBlock
+          lang={lang}
+          metrics={collaborationsProofMetrics}
+          standalone
+        />
+      ) : null}
 
       {/* Footer */}
       <Footer lang={lang} />
