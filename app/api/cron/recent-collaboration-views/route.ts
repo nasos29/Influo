@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { assertCronAuth } from "@/lib/cronRoute";
+import { normalizeSourceUrl } from "@/lib/creatorMedia";
+import type { HomepageFeaturedCollaborationViewsSetting } from "@/lib/homepageFeaturedCollaborationViews";
+import { loadBrandCollaborationShowcases } from "@/lib/loadBrandCollaborationShowcases";
 import { loadRecentCollaborations } from "@/lib/loadRecentCollaborations";
 import {
   RECENT_COLLABORATION_VIEWS_CACHE_TAG,
@@ -10,6 +13,7 @@ import {
   type RecentCollaborationViewsMergeInput,
 } from "@/lib/recentCollaborationViews";
 import {
+  getHomepageFeaturedCollaborationViewsSetting,
   getRecentCollaborationViewsSetting,
   upsertJsonSiteSetting,
 } from "@/lib/siteSettingsServer";
@@ -32,21 +36,48 @@ function parsePostItems(raw: unknown): RecentCollaborationViewsMergeInput[] | nu
   return items;
 }
 
-async function campaignsRecentCollaborationUrls(): Promise<
-  { url: string; platform: "instagram" | "tiktok" | "youtube" | null }[]
-> {
-  const cards = await loadRecentCollaborations(CAMPAIGNS_RECENT_COLLABORATIONS_LIMIT, {
-    surface: "listing",
-  });
+type CollaborationViewUrl = {
+  url: string;
+  platform: "instagram" | "tiktok" | "youtube" | null;
+};
+
+function lookupFeaturedCollaborationViewsByUrl(
+  setting: HomepageFeaturedCollaborationViewsSetting | null,
+  url: string
+): number | null {
+  if (!setting) return null;
+  const norm = normalizeSourceUrl(url);
+  if (!norm) return null;
+  const row = setting.items.find((item) => normalizeSourceUrl(item.sourceUrl) === norm);
+  return row && Number.isInteger(row.views) && row.views >= 0 ? row.views : null;
+}
+
+async function campaignsRecentCollaborationUrls(): Promise<CollaborationViewUrl[]> {
+  const [cards, showcases] = await Promise.all([
+    loadRecentCollaborations(CAMPAIGNS_RECENT_COLLABORATIONS_LIMIT, {
+      surface: "listing",
+    }),
+    loadBrandCollaborationShowcases(),
+  ]);
   const seen = new Set<string>();
-  const items: { url: string; platform: "instagram" | "tiktok" | "youtube" | null }[] = [];
-  for (const card of cards) {
-    const url = typeof card.postUrl === "string" ? card.postUrl.trim() : "";
-    if (!url) continue;
+  const items: CollaborationViewUrl[] = [];
+
+  const pushUrl = (urlRaw: string | null | undefined, platform: CollaborationViewUrl["platform"]) => {
+    const url = typeof urlRaw === "string" ? urlRaw.trim() : "";
+    if (!url) return;
     const key = normalizeRecentCollaborationUrl(url);
-    if (!key || seen.has(key)) continue;
+    if (!key || seen.has(key)) return;
     seen.add(key);
-    items.push({ url, platform: card.postProvider });
+    items.push({ url, platform });
+  };
+
+  for (const card of cards) {
+    pushUrl(card.postUrl, card.postProvider);
+  }
+  for (const showcase of showcases) {
+    for (const card of showcase.cards) {
+      pushUrl(card.sourcePostUrl, card.platform);
+    }
   }
   return items;
 }
@@ -55,7 +86,10 @@ export async function GET(request: NextRequest) {
   const denied = assertCronAuth(request);
   if (denied) return denied;
 
-  const stored = await getRecentCollaborationViewsSetting();
+  const [stored, featuredViews] = await Promise.all([
+    getRecentCollaborationViewsSetting(),
+    getHomepageFeaturedCollaborationViewsSetting(),
+  ]);
   const urls = await campaignsRecentCollaborationUrls();
 
   return NextResponse.json({
@@ -63,7 +97,9 @@ export async function GET(request: NextRequest) {
     items: urls.map((row) => ({
       url: row.url,
       platform: row.platform,
-      views: lookupRecentCollaborationViews(stored, row.url),
+      views:
+        lookupRecentCollaborationViews(stored, row.url) ??
+        lookupFeaturedCollaborationViewsByUrl(featuredViews, row.url),
     })),
   });
 }
@@ -93,7 +129,14 @@ export async function POST(request: NextRequest) {
 
   const upsert = await upsertJsonSiteSetting(RECENT_COLLABORATION_VIEWS_KEY, setting, null, {
     extraTags: [RECENT_COLLABORATION_VIEWS_CACHE_TAG],
-    revalidatePaths: ["/campaigns", "/en/campaigns", "/", "/en"],
+    revalidatePaths: [
+      "/campaigns",
+      "/en/campaigns",
+      "/collaborations",
+      "/en/collaborations",
+      "/",
+      "/en",
+    ],
   });
 
   if (!upsert.ok) {

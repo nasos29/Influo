@@ -6,6 +6,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import Image from "next/image";
@@ -67,6 +68,38 @@ const SHOWCASE_LANDSCAPE_THUMB_RAIL =
 
 function isShowcaseThumbsRailScroll() {
   return !window.matchMedia(SHOWCASE_ROW_MQ).matches || window.matchMedia(SHOWCASE_SHORT_LANDSCAPE_MQ).matches;
+}
+
+const FINE_POINTER_MQ = "(hover: hover) and (pointer: fine)";
+
+function subscribeMatchMedia(query: string, onStoreChange: () => void) {
+  const mq = window.matchMedia(query);
+  mq.addEventListener("change", onStoreChange);
+  return () => mq.removeEventListener("change", onStoreChange);
+}
+
+function subscribeFinePointer(onStoreChange: () => void) {
+  return subscribeMatchMedia(FINE_POINTER_MQ, onStoreChange);
+}
+
+function getFinePointerSnapshot() {
+  return window.matchMedia(FINE_POINTER_MQ).matches;
+}
+
+function getFinePointerServerSnapshot() {
+  return true;
+}
+
+function subscribeShortLandscape(onStoreChange: () => void) {
+  return subscribeMatchMedia(SHOWCASE_SHORT_LANDSCAPE_MQ, onStoreChange);
+}
+
+function getShortLandscapeSnapshot() {
+  return window.matchMedia(SHOWCASE_SHORT_LANDSCAPE_MQ).matches;
+}
+
+function getShortLandscapeServerSnapshot() {
+  return false;
 }
 
 
@@ -437,11 +470,21 @@ export default function FeaturedCollaborationsShowcase({ data, lang }: Props) {
   const [activeId, setActiveId] = useState(data.initialHeroApplicationId);
   const [heroMuted, setHeroMuted] = useState(true);
   const [heroInView, setHeroInView] = useState(false);
-  const [heroVideoSrc, setHeroVideoSrc] = useState<string | null>(null);
   const heroMutedRef = useRef(true);
-  const heroVideoRef = useRef<HTMLVideoElement>(null);
+  const heroVideoRef = useRef<HTMLVideoElement | null>(null);
+  const attachHeroVideo = useCallback((el: HTMLVideoElement | null) => {
+    const prev = heroVideoRef.current;
+    if (prev && prev !== el) {
+      releaseVideoMedia(prev);
+    }
+    heroVideoRef.current = el;
+  }, []);
   const heroFrameRef = useRef<HTMLDivElement>(null);
-  const [isFinePointer, setIsFinePointer] = useState(true);
+  const isFinePointer = useSyncExternalStore(
+    subscribeFinePointer,
+    getFinePointerSnapshot,
+    getFinePointerServerSnapshot
+  );
   const [touchChromeVisible, setTouchChromeVisible] = useState(true);
   const touchHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const heroPointerStartRef = useRef<{ x: number; y: number } | null>(null);
@@ -450,7 +493,11 @@ export default function FeaturedCollaborationsShowcase({ data, lang }: Props) {
   const [clusterOverflow, setClusterOverflow] = useState(false);
   const [clusterAtStart, setClusterAtStart] = useState(true);
   const [clusterAtEnd, setClusterAtEnd] = useState(false);
-  const [isShortLandscape, setIsShortLandscape] = useState(false);
+  const isShortLandscape = useSyncExternalStore(
+    subscribeShortLandscape,
+    getShortLandscapeSnapshot,
+    getShortLandscapeServerSnapshot
+  );
   const txt = COPY[lang];
 
   const coarseChromeHidden = !isFinePointer && !touchChromeVisible;
@@ -461,6 +508,18 @@ export default function FeaturedCollaborationsShowcase({ data, lang }: Props) {
       touchHideTimerRef.current = null;
     }
   }, []);
+
+  useEffect(() => () => clearTouchHideTimer(), [clearTouchHideTimer]);
+
+  useEffect(() => {
+    heroMutedRef.current = heroMuted;
+  }, [heroMuted]);
+
+  const cardById = useMemo(() => new Map(data.cards.map((c) => [c.applicationId, c])), [data.cards]);
+  const active = cardById.get(activeId) ?? data.cards[0];
+  const activeIsHostedPhoto = isHostedPhotoMedia(active.hostedMedia);
+  const thumbnails = data.cards.filter((c) => c.applicationId !== active.applicationId);
+  const heroVideoSrc = heroInView && active.playUrl ? active.playUrl : null;
 
   const scheduleTouchChromeHide = useCallback(() => {
     if (isFinePointer) return;
@@ -477,33 +536,18 @@ export default function FeaturedCollaborationsShowcase({ data, lang }: Props) {
     scheduleTouchChromeHide();
   }, [isFinePointer, scheduleTouchChromeHide]);
 
-  useEffect(() => {
-    setIsFinePointer(window.matchMedia("(hover: hover) and (pointer: fine)").matches);
-  }, []);
-
-  useEffect(() => {
-    const mq = window.matchMedia(SHOWCASE_SHORT_LANDSCAPE_MQ);
-    const onChange = () => setIsShortLandscape(mq.matches);
-    onChange();
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, []);
-
-  useEffect(() => () => clearTouchHideTimer(), [clearTouchHideTimer]);
-
-  useEffect(() => {
-    if (isFinePointer) {
-      clearTouchHideTimer();
+  const touchChromeResetKey = `${heroVideoSrc ?? ""}|${active.applicationId}|${isFinePointer ? "fine" : "coarse"}`;
+  const [seenTouchChromeResetKey, setSeenTouchChromeResetKey] = useState(touchChromeResetKey);
+  if (touchChromeResetKey !== seenTouchChromeResetKey) {
+    setSeenTouchChromeResetKey(touchChromeResetKey);
+    if (isFinePointer || heroVideoSrc) {
       setTouchChromeVisible(true);
     }
+  }
+
+  useEffect(() => {
+    if (isFinePointer) clearTouchHideTimer();
   }, [isFinePointer, clearTouchHideTimer]);
-
-  heroMutedRef.current = heroMuted;
-
-  const cardById = useMemo(() => new Map(data.cards.map((c) => [c.applicationId, c])), [data.cards]);
-  const active = cardById.get(activeId) ?? data.cards[0];
-  const activeIsHostedPhoto = isHostedPhotoMedia(active.hostedMedia);
-  const thumbnails = data.cards.filter((c) => c.applicationId !== active.applicationId);
 
   const stopCurrentHeroMedia = useCallback(() => {
     const el = heroVideoRef.current;
@@ -513,7 +557,6 @@ export default function FeaturedCollaborationsShowcase({ data, lang }: Props) {
   const onPickThumb = useCallback(
     (applicationId: string) => {
       stopCurrentHeroMedia();
-      setHeroVideoSrc(null);
       setActiveId(applicationId);
     },
     [stopCurrentHeroMedia]
@@ -588,7 +631,6 @@ export default function FeaturedCollaborationsShowcase({ data, lang }: Props) {
 
   const advanceHero = useCallback(() => {
     stopCurrentHeroMedia();
-    setHeroVideoSrc(null);
     const ids = data.cards.map((c) => c.applicationId);
     const idx = ids.indexOf(activeId);
     const nextId = ids[(idx + 1) % ids.length];
@@ -608,18 +650,9 @@ export default function FeaturedCollaborationsShowcase({ data, lang }: Props) {
     return () => observer.disconnect();
   }, []);
 
-  useEffect(() => {
-    if (!heroInView || !active.playUrl) {
-      setHeroVideoSrc(null);
-      return;
-    }
-    setHeroVideoSrc(active.playUrl);
-  }, [heroInView, active.applicationId, active.playUrl]);
-
   const startHeroVideo = useCallback(() => {
     if (!active.playUrl) return;
     if (!heroInView) setHeroInView(true);
-    setHeroVideoSrc(active.playUrl);
   }, [active.playUrl, heroInView]);
 
   useEffect(() => {
@@ -642,7 +675,6 @@ export default function FeaturedCollaborationsShowcase({ data, lang }: Props) {
 
   useEffect(() => {
     if (!heroVideoSrc || isFinePointer) return;
-    setTouchChromeVisible(true);
     scheduleTouchChromeHide();
     const el = heroVideoRef.current;
     if (!el) return;
@@ -661,13 +693,6 @@ export default function FeaturedCollaborationsShowcase({ data, lang }: Props) {
       });
     }
   }, [heroMuted]);
-
-  useEffect(() => {
-    return () => {
-      const el = heroVideoRef.current;
-      if (el) releaseVideoMedia(el);
-    };
-  }, []);
 
   const toggleHeroMute = useCallback(() => {
     setHeroMuted((m) => !m);
@@ -725,19 +750,21 @@ export default function FeaturedCollaborationsShowcase({ data, lang }: Props) {
           className="pointer-events-none absolute inset-0 z-0 rounded-2xl bg-[#F7F7F7] md:rounded-3xl"
           aria-hidden
         />
-        <div
-          className="pointer-events-none absolute right-[-12vw] top-[-5rem] z-[5] hidden h-auto w-[40vw] max-w-[620px] select-none lg:block"
-          aria-hidden
-        >
-          <Image
-            src={data.decorativePhotoUrl}
-            alt="Decorative collage of Greek food ingredients"
-            width={900}
-            height={1200}
-            className="h-auto w-full"
-            sizes="(min-width: 1024px) 40vw, 0px"
-          />
-        </div>
+        {data.decorativePhotoUrl ? (
+          <div
+            className="pointer-events-none absolute right-[-12vw] top-[-5rem] z-[5] hidden h-auto w-[40vw] max-w-[620px] select-none lg:block"
+            aria-hidden
+          >
+            <Image
+              src={data.decorativePhotoUrl}
+              alt=""
+              width={900}
+              height={1200}
+              className="h-auto w-full"
+              sizes="(min-width: 1024px) 40vw, 0px"
+            />
+          </div>
+        ) : null}
         <div className="pointer-events-none absolute left-1/2 top-0 z-[6] -translate-x-1/2 -translate-y-1/2">
           <ShowcaseBrandPill brandName={data.brandName} brandLogoUrl={data.brandLogoUrl} />
         </div>
@@ -786,7 +813,7 @@ export default function FeaturedCollaborationsShowcase({ data, lang }: Props) {
                 </div>
               ) : (
                 <video
-                  ref={heroVideoRef}
+                  ref={attachHeroVideo}
                   className="absolute inset-0 h-full w-full object-cover"
                   muted={heroMuted}
                   playsInline
