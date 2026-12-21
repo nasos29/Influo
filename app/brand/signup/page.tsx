@@ -14,6 +14,12 @@ export default function BrandSignupPage() {
   );
 
   useEffect(() => {
+    const queryLang = new URLSearchParams(window.location.search).get("lang");
+    if (queryLang === "en" || queryLang === "el") {
+      setStoredLanguage(queryLang);
+      setLang(queryLang);
+      return;
+    }
     setLang(resolveSignupFormLang(undefined, pathname, getStoredLanguage()));
   }, [pathname]);
 
