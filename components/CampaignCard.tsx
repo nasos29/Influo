@@ -142,6 +142,40 @@ function cardDeliverableChips(raw: string | null | undefined): string[] {
   return splitDeliverables(raw).filter((d) => d.length <= 42);
 }
 
+function formatPlatformChip(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const key = trimmed.toLowerCase();
+  if (key === "instagram") return "Instagram";
+  if (key === "tiktok") return "TikTok";
+  if (key === "youtube") return "YouTube";
+  if (key === "facebook") return "Facebook";
+  if (key === "linkedin") return "LinkedIn";
+  if (key === "x" || key === "twitter") return "X";
+  if (key === "ugc") return "UGC";
+  if (key === "pinterest") return "Pinterest";
+  if (key === "snapchat") return "Snapchat";
+  if (key === "twitch") return "Twitch";
+  if (trimmed === trimmed.toLowerCase()) {
+    return trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
+  }
+  return trimmed;
+}
+
+function uniqueChipLabels(labels: string[]): string[] {
+  const seen = new Set<string>();
+  const unique: string[] = [];
+  for (const raw of labels) {
+    const label = raw.trim();
+    if (!label) continue;
+    const key = label.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    unique.push(label);
+  }
+  return unique;
+}
+
 function truncateChip(label: string, max = 28): string {
   const t = label.trim();
   if (t.length <= max) return t;
@@ -283,10 +317,12 @@ export default function CampaignCard({
   const comp = compensationLabel(campaign.compensation_type, lang);
   const statusBadge = campaignStatusBadge(campaign, lang, { defaultDays });
   const cat = campaign.category ? categoryLabel(campaign.category, lang) || campaign.category : "";
-  const allDeliverableChips = splitDeliverables(localized.deliverables);
-  const deliverableChips =
-    cardStyle === "premium" ? cardDeliverableChips(localized.deliverables) : allDeliverableChips;
+  const deliverableChips = cardDeliverableChips(localized.deliverables);
   const platforms = Array.isArray(campaign.platforms) ? campaign.platforms : [];
+  const platformChips = platforms
+    .map((p) => formatPlatformChip(String(p ?? "")))
+    .filter((p): p is string => Boolean(p));
+  const chipItems = uniqueChipLabels([...(cat ? [cat] : []), ...platformChips, ...deliverableChips]);
   const showBudget = Number(campaign.budget) > 0;
   const publicBadge = campaignPublicBadgeLabel(campaign.applications_count, campaign.opened_at, lang);
   const appsCount =
@@ -456,24 +492,23 @@ export default function CampaignCard({
             <CampaignDescriptionText text={localized.description} />
           </p>
 
-          {(cat || deliverableChips.length > 0) && (
+          {chipItems.length > 0 && (
             <div className="mt-3 flex flex-wrap gap-1.5 overflow-hidden">
-              {cat ? (
-                <span className="inline-flex max-w-full items-center truncate px-2.5 py-1 rounded-full border border-slate-200 bg-white text-xs font-medium text-slate-800">
-                  {cat}
-                </span>
-              ) : null}
-              {deliverableChips.slice(0, compact ? 3 : 4).map((d) => (
+              {chipItems.slice(0, compact ? 3 : 4).map((d, i) => (
                 <span
-                  key={d}
-                  className="inline-flex max-w-[9rem] items-center truncate px-2.5 py-1 rounded-full border border-slate-200 bg-slate-50 text-xs text-slate-700"
+                  key={`${i}-${d.toLowerCase()}`}
+                  className={
+                    cat && d.toLowerCase() === cat.toLowerCase()
+                      ? "inline-flex max-w-full items-center truncate px-2.5 py-1 rounded-full border border-slate-200 bg-white text-xs font-medium text-slate-800"
+                      : "inline-flex max-w-[9rem] items-center truncate px-2.5 py-1 rounded-full border border-slate-200 bg-slate-50 text-xs text-slate-700"
+                  }
                 >
                   {d}
                 </span>
               ))}
-              {deliverableChips.length > (compact ? 3 : 4) ? (
+              {chipItems.length > (compact ? 3 : 4) ? (
                 <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-slate-50 text-xs text-slate-500">
-                  +{deliverableChips.length - (compact ? 3 : 4)}
+                  +{chipItems.length - (compact ? 3 : 4)}
                 </span>
               ) : null}
             </div>
@@ -512,15 +547,9 @@ export default function CampaignCard({
     );
   }
 
-  const chipItems: string[] = [];
-  if (cat) chipItems.push(cat);
-  chipItems.push(...deliverableChips);
-  const visibleChipLimit = compact ? 2 : 3;
+  const visibleChipLimit = compact ? 3 : horizontal ? 4 : 3;
   const visibleChips = chipItems.slice(0, visibleChipLimit);
-  const hiddenChipCount = Math.max(0, chipItems.length - visibleChips.length);
-  // Count long deliverables skipped from chips so "+N" still reflects extras.
-  const skippedLong = Math.max(0, allDeliverableChips.length - deliverableChips.length);
-  const plusCount = hiddenChipCount + skippedLong;
+  const plusCount = Math.max(0, chipItems.length - visibleChips.length);
 
   const metaBits: { key: string; node: ReactNode; urgent?: boolean }[] = [];
   if (campaign.location) {
@@ -672,9 +701,9 @@ export default function CampaignCard({
 
         {(visibleChips.length > 0 || plusCount > 0) && (
           <div className="mt-3 flex min-w-0 flex-nowrap items-center gap-1.5 overflow-hidden">
-            {visibleChips.map((d) => (
+            {visibleChips.map((d, i) => (
               <span
-                key={d}
+                key={`${i}-${d.toLowerCase()}`}
                 title={d}
                 className={`inline-flex shrink-0 items-center truncate rounded-full border border-slate-200/90 bg-slate-50/80 font-medium text-slate-700 ${
                   compact
