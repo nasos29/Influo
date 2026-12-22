@@ -50,6 +50,10 @@ export type FeaturedCollaborationsShowcaseData = {
   initialHeroApplicationId: string;
   /** Sum of public views for all curated application ids; hidden in UI when null. */
   totalViews: number | null;
+  /** Present on /collaborations listings so brand star ratings can open the reviews modal. */
+  brandId?: string | null;
+  avgRating?: number | null;
+  totalReviews?: number | null;
 };
 
 type AppRow = {

@@ -75,6 +75,8 @@ type BrandInfo = {
   id: string | null;
   brandName: string;
   logoUrl: string | null;
+  avgRating: number | null;
+  totalReviews: number | null;
 };
 
 type DeliverableCandidate = {
@@ -114,6 +116,12 @@ function firstNonEmpty(...values: unknown[]): string | null {
     if (typeof value === "string" && value.trim()) return value.trim();
   }
   return null;
+}
+
+function numOrNull(value: unknown): number | null {
+  if (value == null || value === "") return null;
+  const n = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(n) ? n : null;
 }
 
 function proposalCuratedId(id: number | string): string | null {
@@ -355,7 +363,7 @@ export async function loadBrandCollaborationShowcases(): Promise<
     try {
       const { data, error } = await admin
         .from("brands")
-        .select("id, brand_name, logo_url")
+        .select("id, brand_name, logo_url, avg_rating, total_reviews")
         .in("id", brandIds);
       if (!error && Array.isArray(data)) {
         for (const row of data) {
@@ -364,6 +372,8 @@ export async function loadBrandCollaborationShowcases(): Promise<
             id: row.id,
             brandName: firstNonEmpty(row.brand_name) || "Brand",
             logoUrl: firstNonEmpty(row.logo_url),
+            avgRating: numOrNull(row.avg_rating),
+            totalReviews: numOrNull(row.total_reviews),
           });
         }
       } else if (error) {
@@ -521,6 +531,7 @@ export async function loadBrandCollaborationShowcases(): Promise<
       (sum, card) => sum + (card.publicViews != null ? card.publicViews : 0),
       0
     );
+    const brandMeta = group.brandId ? brandsById.get(group.brandId) : undefined;
 
     showcases.push({
       brandName: group.brandName,
@@ -534,6 +545,9 @@ export async function loadBrandCollaborationShowcases(): Promise<
       cards,
       initialHeroApplicationId: cards[0].applicationId,
       totalViews: viewsSum > 0 ? viewsSum : null,
+      brandId: group.brandId,
+      avgRating: brandMeta?.avgRating ?? null,
+      totalReviews: brandMeta?.totalReviews ?? null,
     });
   }
 
