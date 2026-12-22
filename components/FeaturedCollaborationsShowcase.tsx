@@ -12,6 +12,7 @@ import {
 import Image from "next/image";
 import Link from "next/link";
 import CountUp from "@/components/CountUp";
+import BrandReviewsList from "@/components/BrandReviewsList";
 import { getCachedImageUrl } from "@/lib/imageProxy";
 import HostedMediaPlayer from "@/components/HostedMediaPlayer";
 import { isHostedPhotoMedia } from "@/lib/hostedMediaRender";
@@ -452,9 +453,17 @@ const THUMB_FRAME =
 function ShowcaseBrandPill({
   brandName,
   brandLogoUrl,
+  brandId,
+  avgRating,
+  totalReviews,
+  lang,
 }: {
   brandName: string;
   brandLogoUrl: string | null;
+  brandId?: string | null;
+  avgRating?: number | null;
+  totalReviews?: number | null;
+  lang: Lang;
 }) {
   const logo = brandLogoUrl ? getCachedImageUrl(brandLogoUrl) ?? brandLogoUrl : null;
   const [imgFailed, setImgFailed] = useState(false);
@@ -465,27 +474,40 @@ function ShowcaseBrandPill({
   }
   const showLogo = Boolean(logo) && !imgFailed;
   return (
-    <span className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-sm font-semibold text-slate-900 shadow-sm sm:text-base">
-      {showLogo ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={logo ?? undefined}
-          alt={`${brandName} logo`}
-          width={36}
-          height={36}
-          className="h-8 w-8 shrink-0 rounded-full object-contain sm:h-9 sm:w-9"
-          onError={() => setImgFailed(true)}
-        />
-      ) : (
-        <span
-          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-slate-900 to-indigo-700 text-xs font-bold tracking-tight text-white shadow-sm sm:h-9 sm:w-9"
-          aria-hidden
-        >
-          {brandInitials(brandName)}
-        </span>
-      )}
-      {brandName}
-    </span>
+    <div className="flex max-w-full min-w-0 flex-wrap items-center justify-center gap-2">
+      <span className="inline-flex max-w-full min-w-0 items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-sm font-semibold text-slate-900 shadow-sm sm:text-base">
+        {showLogo ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={logo ?? undefined}
+            alt={`${brandName} logo`}
+            width={36}
+            height={36}
+            className="h-8 w-8 shrink-0 rounded-full object-contain sm:h-9 sm:w-9"
+            onError={() => setImgFailed(true)}
+          />
+        ) : (
+          <span
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-slate-900 to-indigo-700 text-xs font-bold tracking-tight text-white shadow-sm sm:h-9 sm:w-9"
+            aria-hidden
+          >
+            {brandInitials(brandName)}
+          </span>
+        )}
+        <span className="min-w-0 truncate">{brandName}</span>
+      </span>
+      {brandId ? (
+        <div className="pointer-events-auto max-w-full min-w-0 shrink-0">
+          <BrandReviewsList
+            brandId={brandId}
+            avgRating={avgRating}
+            totalReviews={totalReviews}
+            lang={lang}
+            compact
+          />
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -801,8 +823,15 @@ export default function FeaturedCollaborationsShowcase({ data, lang }: Props) {
             />
           </div>
         ) : null}
-        <div className="pointer-events-none absolute left-1/2 top-0 z-[6] -translate-x-1/2 -translate-y-1/2">
-          <ShowcaseBrandPill brandName={data.brandName} brandLogoUrl={data.brandLogoUrl} />
+        <div className="pointer-events-none absolute left-1/2 top-0 z-[6] w-[calc(100%-1rem)] max-w-full -translate-x-1/2 -translate-y-1/2 px-2">
+          <ShowcaseBrandPill
+            brandName={data.brandName}
+            brandLogoUrl={data.brandLogoUrl}
+            brandId={data.brandId}
+            avgRating={data.avgRating}
+            totalReviews={data.totalReviews}
+            lang={lang}
+          />
         </div>
         <div className="relative z-10 p-4 pt-7 sm:p-5 sm:pt-8 md:p-6 lg:px-1 lg:pb-6">
         <div className="relative mx-auto flex w-full max-w-full min-w-0 items-end justify-center gap-1.5">
