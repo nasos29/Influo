@@ -1,5 +1,6 @@
 "use client";
 
+import { useState, useRef, useEffect } from "react";
 import { getCachedImageUrl } from "@/lib/imageProxy";
 import FastImage from "@/components/FastImage";
 import BrandBadges from "@/components/BrandBadges";
@@ -39,6 +40,31 @@ export default function BrandCard({
   lang = 'el',
 }: BrandCardProps) {
   const bioText = (bio || "").trim();
+  const [bioExpanded, setBioExpanded] = useState(false);
+  const bioRef = useRef<HTMLParagraphElement | null>(null);
+  const [isBioTruncated, setIsBioTruncated] = useState(false);
+
+  useEffect(() => {
+    if (bioExpanded) return;
+    const el = bioRef.current;
+    if (!el) return;
+
+    const measure = () => {
+      setIsBioTruncated(el.scrollHeight > el.clientHeight + 1);
+    };
+
+    measure();
+
+    if (typeof ResizeObserver !== "undefined") {
+      const observer = new ResizeObserver(measure);
+      observer.observe(el);
+      return () => observer.disconnect();
+    }
+
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [bioText, bioExpanded]);
+
   return (
     <div className="group bg-white rounded-lg border border-slate-200 overflow-hidden hover:shadow-md transition-shadow h-full flex flex-col">
       {/* Header Background */}
@@ -103,14 +129,39 @@ export default function BrandCard({
             <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 mb-1">
               {lang === 'el' ? 'Για το brand' : 'About the brand'}
             </p>
-            <p className="text-xs text-slate-700 line-clamp-4 whitespace-pre-wrap">{bioText}</p>
+            <p
+              ref={bioRef}
+              className={`text-xs text-slate-700 whitespace-pre-wrap${!bioExpanded ? " line-clamp-4" : ""}`}
+            >
+              {bioText}
+            </p>
+            {(isBioTruncated || bioExpanded) && (
+              <button
+                type="button"
+                className="text-xs font-medium text-blue-600 hover:text-blue-700 hover:underline mt-1"
+                aria-expanded={bioExpanded}
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setBioExpanded((v) => !v);
+                }}
+              >
+                {lang === "el"
+                  ? bioExpanded
+                    ? "Λιγότερα"
+                    : "Περισσότερα"
+                  : bioExpanded
+                    ? "Show less"
+                    : "Read more"}
+              </button>
+            )}
             {(website || instagram) && (
               <div className="mt-2 flex flex-col gap-1 text-xs">
                 {website && toPublicHttpsHref(website) && (
                   <a
                     href={toPublicHttpsHref(website)!}
                     target="_blank"
-                    rel="noopener noreferrer"
+                    rel="nofollow noopener noreferrer"
                     className="text-blue-600 hover:underline truncate"
                     onClick={(e) => e.stopPropagation()}
                   >
@@ -121,7 +172,7 @@ export default function BrandCard({
                   <a
                     href={toPublicHttpsHref(instagram)!}
                     target="_blank"
-                    rel="noopener noreferrer"
+                    rel="nofollow noopener noreferrer"
                     className="text-blue-600 hover:underline truncate"
                     onClick={(e) => e.stopPropagation()}
                   >
@@ -150,7 +201,7 @@ export default function BrandCard({
               <a 
                 href={toPublicHttpsHref(website)!}
                 target="_blank"
-                rel="noopener noreferrer"
+                rel="nofollow noopener noreferrer"
                 className="text-blue-600 hover:underline truncate"
                 onClick={(e) => e.stopPropagation()}
               >
