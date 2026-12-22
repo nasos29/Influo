@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { formatDisplayDate } from "@/lib/formatDate";
 
 export type ReviewListItem = {
@@ -46,6 +47,12 @@ export default function ReviewsSummaryModal({
   title?: string;
 }) {
   const el = lang !== "en";
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- client-only portal mount gate (SSR-safe)
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -53,15 +60,23 @@ export default function ReviewsSummaryModal({
       if (e.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = previous;
+    };
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!mounted || !open) return null;
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-[60] flex items-end justify-center bg-black/50 p-4 sm:items-center"
-      onClick={onClose}
+      className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/50 p-4"
+      onClick={(e) => {
+        e.stopPropagation();
+        onClose();
+      }}
     >
       <div
         role="dialog"
@@ -88,7 +103,7 @@ export default function ReviewsSummaryModal({
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex h-10 w-10 items-center justify-center rounded-full text-2xl text-slate-400 hover:bg-slate-100"
+            className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-2xl text-slate-400 hover:bg-slate-100"
             aria-label={el ? "Κλείσιμο" : "Close"}
           >
             ×
@@ -123,6 +138,7 @@ export default function ReviewsSummaryModal({
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
