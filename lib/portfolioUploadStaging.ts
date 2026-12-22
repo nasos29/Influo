@@ -57,6 +57,17 @@ export async function contiguousReceivedBytes(dir: string, totalBytes: number, c
   return received;
 }
 
+/** Indexes of every full chunk file on disk (may include gaps after out-of-order PUTs). */
+export async function listChunksReceived(dir: string, totalBytes: number, chunkBytes: number): Promise<number[]> {
+  const n = chunkCount(totalBytes, chunkBytes);
+  const out: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const len = expectedChunkLength(i, totalBytes, chunkBytes);
+    if (await chunkOnDisk(dir, i, len)) out.push(i);
+  }
+  return out;
+}
+
 async function streamToFile(
   dest: string,
   body: ReadableStream<Uint8Array> | null,

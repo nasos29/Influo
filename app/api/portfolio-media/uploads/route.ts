@@ -3,6 +3,7 @@ import {
   MAX_ACTIVE_UPLOADS_PER_CREATOR,
   MAX_UPLOADS_PER_CREATOR_PER_DAY,
   UPLOAD_CHUNK_BYTES,
+  isResumableUploadMatch,
   portfolioSlotsLeft,
   validateUploadRequest,
 } from "@/lib/portfolioUpload";
@@ -73,6 +74,25 @@ export async function POST(request: NextRequest) {
     .eq("id", actor.influencerId)
     .maybeSingle();
   if (infErr || !inf) return NextResponse.json({ error: "Creator not found" }, { status: 404 });
+
+  const totalBytes = Math.floor(Number(body.size));
+  const { data: resumeCandidates } = await actor.admin
+    .from("creator_media_uploads")
+    .select(UPLOAD_COLUMNS)
+    .eq("influencer_id", actor.influencerId)
+    .eq("status", "uploading")
+    .eq("media_type", check.mediaType)
+    .eq("total_bytes", totalBytes)
+    .order("updated_at", { ascending: false })
+    .limit(10);
+  const nowMs = Date.now();
+  const resumed = ((resumeCandidates || []) as UploadRow[]).find((row) =>
+    isResumableUploadMatch(row, { fileName, totalBytes, mediaType: check.mediaType }, nowMs)
+  );
+  if (resumed) {
+    return NextResponse.json({ upload: uploadJson(resumed), resumed: true }, { status: 200 });
+  }
+
   const saved = Array.isArray(inf.videos) ? inf.videos.filter((v: unknown) => String(v || "").trim()).length : 0;
   const inFlight = await countInFlightUploads(actor.admin, actor.influencerId);
   if (portfolioSlotsLeft(saved, inFlight, MAX_PORTFOLIO_POSTS) <= 0) {
@@ -117,7 +137,7 @@ export async function POST(request: NextRequest) {
       media_type: check.mediaType,
       mime_type: check.mimeType,
       file_name: fileName,
-      total_bytes: Math.floor(Number(body.size)),
+      total_bytes: totalBytes,
       chunk_bytes: UPLOAD_CHUNK_BYTES,
       client_duration_ms: Number.isFinite(durationSec) && durationSec > 0 ? Math.round(durationSec * 1000) : null,
     })

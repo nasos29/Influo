@@ -15,6 +15,7 @@ import {
   contiguousReceivedBytes,
   ensureUploadDir,
   expectedChunkLength,
+  listChunksReceived,
   readChunkHead,
   writeChunkPart,
 } from "@/lib/portfolioUploadStaging";
@@ -93,15 +94,21 @@ async function actorAndUpload(request: NextRequest, params: Params) {
   return { actor, row };
 }
 
-/** Status + bytes received (resume point). */
+/** Status + bytes received (resume point) + every full chunk index on disk. */
 export async function GET(request: NextRequest, { params }: { params: Params }) {
   const res = await actorAndUpload(request, params);
   if (res instanceof NextResponse) return res;
   const { row } = res;
+  const totalBytes = Number(row.total_bytes);
+  const chunkBytes = Number(row.chunk_bytes);
   const dir = await ensureUploadDir(row.influencer_id, row.id);
-  const diskReceived = await contiguousReceivedBytes(dir, Number(row.total_bytes), Number(row.chunk_bytes));
+  const diskReceived = await contiguousReceivedBytes(dir, totalBytes, chunkBytes);
+  const chunksReceived = await listChunksReceived(dir, totalBytes, chunkBytes);
   const received = Math.max(Number(row.received_bytes), diskReceived);
-  return NextResponse.json({ upload: uploadJson({ ...row, received_bytes: received }) });
+  return NextResponse.json({
+    upload: uploadJson({ ...row, received_bytes: received }),
+    chunksReceived,
+  });
 }
 
 /**
