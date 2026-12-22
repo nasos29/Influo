@@ -79,7 +79,7 @@ export default function CreatorReviewsList({
       <button
         type="button"
         onClick={() => setModalOpen(true)}
-        className="flex w-full items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/80 px-4 py-3 text-left hover:bg-slate-50"
+        className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/80 px-4 py-3 text-left hover:bg-slate-50"
       >
         {summary}
         <span className="text-xs font-semibold text-blue-600 shrink-0">{el ? "Όλες" : "All"}</span>

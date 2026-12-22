@@ -103,7 +103,7 @@ export default function BrandReviewsList({
             e.stopPropagation();
             setModalOpen(true);
           }}
-          className="flex w-full items-center gap-2 text-left text-sm text-slate-700 hover:text-slate-900"
+          className="flex w-full cursor-pointer items-center gap-2 text-left text-sm text-slate-700 hover:text-slate-900"
         >
           {summary}
           <span className="text-xs font-semibold text-blue-600 shrink-0">
@@ -133,7 +133,7 @@ export default function BrandReviewsList({
         <button
           type="button"
           onClick={() => setModalOpen(true)}
-          className="flex w-full items-center gap-2 text-left hover:opacity-90"
+          className="flex w-full cursor-pointer items-center gap-2 text-left hover:opacity-90"
         >
           {summary}
           <span className="text-xs font-semibold text-blue-600">{el ? "Όλες" : "All"}</span>
