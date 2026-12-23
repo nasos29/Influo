@@ -399,7 +399,7 @@ export default function ForBrandsPage({ socialProofStats, openCampaignsCount }: 
             action={
               isLoggedIn ? (
                 <Link
-                  href="/dashboard?tab=campaigns"
+                  href="/brand/dashboard?tab=campaigns"
                   className="inline-flex rounded-lg bg-slate-900 px-6 py-3 font-semibold text-white transition-colors hover:bg-slate-800"
                 >
                   {txt.campaign_cta}

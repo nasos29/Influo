@@ -33,6 +33,24 @@ function isForceDynamicCollaborationsPath(pathname: string): boolean {
   return pathname === "/collaborations" || pathname === "/en/collaborations";
 }
 
+/** Private / force-dynamic pages that must not get the public HTML Cache-Control. */
+const NO_PUBLIC_CACHE_PATHS = new Set([
+  "/showcase/add-post",
+  "/showcase/opt-out",
+  "/brand/favorites",
+  "/brand/messages",
+  "/brand/signup",
+  "/chat-embed",
+  "/notifications/preferences",
+  "/reviews/open",
+  "/reviews/decline",
+]);
+
+function isNoPublicCachePath(pathname: string): boolean {
+  const path = pathname === "/en" || pathname.startsWith("/en/") ? pathname.slice(3) || "/" : pathname;
+  return NO_PUBLIC_CACHE_PATHS.has(path);
+}
+
 export function middleware(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   const host = (request.headers.get("host") || "").split(":")[0].toLowerCase();
@@ -65,15 +83,17 @@ export function middleware(request: NextRequest) {
     response.headers.set("X-Robots-Tag", "noindex, follow");
   }
 
-  // Public HTML caching is for document navigations only. Flight/RSC responses and
-  // force-dynamic /collaborations pages must keep Next's no-store so Link clicks
-  // cannot reuse a cached payload (or HTML cached under the same URL).
+  // Public HTML caching is for document navigations only. Flight/RSC responses,
+  // force-dynamic /collaborations pages, and private/force-dynamic account pages
+  // must keep Next's no-store so Link clicks cannot reuse a cached payload
+  // (or HTML cached under the same URL).
   if (
     request.method === "GET" &&
     !isPrivatePath(pathname) &&
     !request.nextUrl.search &&
     !isAppRouterFlightRequest(request) &&
-    !isForceDynamicCollaborationsPath(pathname)
+    !isForceDynamicCollaborationsPath(pathname) &&
+    !isNoPublicCachePath(pathname)
   ) {
     response.headers.set("Cache-Control", "public, s-maxage=300, stale-while-revalidate=86400");
   }

@@ -186,9 +186,11 @@ export default function SiteHeader({
         className={`header-avatar-pending h-10 w-10 rounded-full bg-slate-200 animate-pulse ${identityReady ? "hidden" : "inline-block"}`}
         aria-hidden
       />
-      <span
+      <a
+        href="/dashboard"
         className="header-avatar-hot-slot hidden h-10 w-10 overflow-hidden rounded-full border-2 border-slate-300 bg-slate-100"
-        aria-hidden
+        aria-label={lang === "el" ? "Προφίλ" : "Profile"}
+        suppressHydrationWarning
       />
     </>
   );
