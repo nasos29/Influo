@@ -544,6 +544,8 @@ export default function FeaturedCollaborationsShowcase({ data, lang }: Props) {
     getShortLandscapeServerSnapshot
   );
   const txt = COPY[lang];
+  const hasBrandReviews =
+    Boolean(data.brandId) && (Number(data.totalReviews) || 0) > 0;
 
   const coarseChromeHidden = !isFinePointer && !touchChromeVisible;
 
@@ -823,7 +825,7 @@ export default function FeaturedCollaborationsShowcase({ data, lang }: Props) {
             />
           </div>
         ) : null}
-        <div className="pointer-events-none absolute left-1/2 top-0 z-[6] w-[calc(100%-1rem)] max-w-full -translate-x-1/2 -translate-y-1/2 px-2">
+        <div className="pointer-events-none absolute left-1/2 top-0 z-20 w-[calc(100%-1rem)] max-w-full -translate-x-1/2 -translate-y-1/2 px-2">
           <ShowcaseBrandPill
             brandName={data.brandName}
             brandLogoUrl={data.brandLogoUrl}
@@ -833,7 +835,9 @@ export default function FeaturedCollaborationsShowcase({ data, lang }: Props) {
             lang={lang}
           />
         </div>
-        <div className="relative z-10 p-4 pt-7 sm:p-5 sm:pt-8 md:p-6 lg:px-1 lg:pb-6">
+        <div
+          className={`relative z-10 p-4 ${hasBrandReviews ? "pt-14" : "pt-7"} sm:p-5 sm:pt-8 md:p-6 lg:px-1 lg:pb-6`}
+        >
         <div className="relative mx-auto flex w-full max-w-full min-w-0 items-end justify-center gap-1.5">
           {clusterOverflow && !isShortLandscape ? (
             <button
