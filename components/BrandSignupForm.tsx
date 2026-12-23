@@ -2,6 +2,7 @@
 
 import { useImageCrop, LOGO_CROP, LOGO_HINT } from "@/components/ImageCropDialog";
 import { useState, useEffect, useRef } from 'react';
+import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { trackSignUp } from "@/lib/ga";
 import { supabase } from '@/lib/supabaseClient';
@@ -384,12 +385,12 @@ export default function BrandSignupForm({
           <div className="w-24 h-24 bg-gradient-to-br from-green-100 to-emerald-100 text-green-600 rounded-full flex items-center justify-center text-5xl mx-auto mb-6 shadow-lg shadow-green-500/20">✓</div>
           <h2 className="text-3xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent mb-4">{txt.successTitle}</h2>
           <p className="text-slate-600 max-w-md mx-auto mb-10 text-lg leading-relaxed">{txt.successDesc}</p>
-          <button
-            onClick={() => router.push('/login')}
-            className="px-8 py-4 bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white font-bold rounded-xl shadow-lg shadow-blue-500/30 transition-all"
+          <Link
+            href="/login"
+            className="inline-flex px-8 py-4 bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white font-bold rounded-xl shadow-lg shadow-blue-500/30 transition-all"
           >
             {txt.close}
-          </button>
+          </Link>
         </div>
       </div>
     );

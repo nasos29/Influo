@@ -97,6 +97,7 @@ const BILINGUAL_ROOTS = new Set([
   "faq",
   "for-brands",
   "for-influencers",
+  "get-app",
   "privacy",
   "terms",
 ]);

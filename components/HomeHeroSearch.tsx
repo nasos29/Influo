@@ -65,10 +65,12 @@ export default function HomeHeroSearch({
     .filter((inf) => inf.avatar && !isProtectedTestAccount({ display_name: inf.name }))
     .slice(0, 6);
 
+  const directoryPath = lang === "en" ? "/en/directory" : "/directory";
+
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
     const q = query.trim();
-    router.push(q ? `/directory?q=${encodeURIComponent(q)}` : "/directory");
+    router.push(q ? `${directoryPath}?q=${encodeURIComponent(q)}` : directoryPath);
   };
 
   return (
@@ -81,6 +83,8 @@ export default function HomeHeroSearch({
       </p>
 
       <form
+        method="get"
+        action={directoryPath}
         onSubmit={submit}
         role="search"
         className="mt-8 flex w-full min-w-0 max-w-xl mx-auto lg:mx-0 items-center gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-[0_8px_30px_rgba(15,23,42,0.08)] transition focus-within:border-slate-900 focus-within:shadow-[0_8px_30px_rgba(15,23,42,0.14)]"
@@ -91,6 +95,7 @@ export default function HomeHeroSearch({
         </svg>
         <input
           type="search"
+          name="q"
           size={1}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
