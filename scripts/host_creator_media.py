@@ -23,6 +23,7 @@ Env:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -92,6 +93,16 @@ def detect_platform(url: str) -> str | None:
 def source_video_id(url: str, platform: str | None) -> str | None:
     n = normalize_source_url(url)
     if platform == "instagram":
+        # Share tokens must be parsed before /reel|/p|/tv/: /share/reel/<token>
+        # contains "/reel/<token>" and would otherwise steal the real shortcode
+        # path — and a naive /share/<token> match would capture the literal "reel".
+        share = re.search(
+            r"/share/(?:(?:reel|reels|p|tv)/)?([A-Za-z0-9_-]+)",
+            n,
+            re.I,
+        )
+        if share:
+            return f"share-{share.group(1).lower()}"
         m = re.search(r"/(?:reel|reels|p|tv)/([A-Za-z0-9_-]+)", n, re.I)
         return m.group(1).lower() if m else None
     if platform == "tiktok":
@@ -109,6 +120,19 @@ def source_video_id(url: str, platform: str | None) -> str | None:
         )
         return m.group(1) if m else None
     return None
+
+
+def url_hash_fallback_id(source_url_norm: str) -> str:
+    """Stable id when the platform URL has no extractable video id (never bare unknown)."""
+    digest = hashlib.sha256((source_url_norm or "").encode("utf-8")).hexdigest()[:12]
+    return f"url-{digest}"
+
+
+def effective_source_video_id(vid: str | None, source_url_norm: str) -> str:
+    cleaned = (vid or "").strip()
+    if cleaned:
+        return cleaned
+    return url_hash_fallback_id(source_url_norm)
 
 
 def safe_segment(value: str) -> str:
@@ -1559,7 +1583,7 @@ def process_influencer(sb: Supabase, influencer_id: str, cookies: Path | None, o
         kind = item["kind"]
         norm = normalize_source_url(url)
         platform = detect_platform(url)
-        vid = source_video_id(url, platform)
+        vid = effective_source_video_id(source_video_id(url, platform), norm)
         folder = folder_path(influencer_id, kind, platform, vid, item.get("collab_id"))
         log(f"- {kind} {platform or '?'} {vid or '?'} {url}")
 
