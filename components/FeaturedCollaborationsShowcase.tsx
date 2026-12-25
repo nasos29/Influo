@@ -49,7 +49,7 @@ const COPY = {
 const THUMBS_SCROLLBAR_HIDE =
   "[-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden";
 const SHOWCASE_ARROW_BTN =
-  "inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 shadow-sm transition-colors hover:border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-slate-200 disabled:hover:bg-white";
+  "inline-flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full bg-slate-900 text-white shadow-lg ring-2 ring-white/80 transition hover:bg-slate-700 hover:scale-105 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-slate-900 disabled:hover:scale-100";
 
 /** Hero + thumbs in one row (desktop-style). Portrait phones (<640px) use stacked layout; keep JS matchMedia in sync. */
 const SHOWCASE_ROW_MIN_WIDTH_PX = 640;
@@ -836,19 +836,19 @@ export default function FeaturedCollaborationsShowcase({ data, lang }: Props) {
           />
         </div>
         <div
-          className={`relative z-10 p-4 ${hasBrandReviews ? "pt-14" : "pt-7"} sm:p-5 sm:pt-8 md:p-6 lg:px-1 lg:pb-6`}
+          className={`relative z-10 p-4 sm:p-5 md:p-6 lg:px-1 lg:pb-6 ${hasBrandReviews ? "pt-16 sm:pt-16 md:pt-16 lg:pt-16" : "pt-10 sm:pt-12 md:pt-12 lg:pt-12"}`}
         >
-        <div className="relative mx-auto flex w-full max-w-full min-w-0 items-end justify-center gap-1.5">
+        <div className="relative mx-auto flex w-full max-w-full min-w-0 items-end justify-center">
           {clusterOverflow && !isShortLandscape ? (
             <button
               type="button"
               aria-label={txt.thumbsPrev}
               disabled={clusterAtStart}
               onClick={() => scrollClusterBy(-1)}
-              className={`${SHOWCASE_ARROW_BTN} max-sm:hidden`}
+              className={`${SHOWCASE_ARROW_BTN} absolute left-1 top-1/2 z-20 -translate-y-1/2 max-sm:hidden`}
             >
-              <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7" />
+              <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M15 19l-7-7 7-7" />
               </svg>
             </button>
           ) : null}
@@ -947,17 +947,17 @@ export default function FeaturedCollaborationsShowcase({ data, lang }: Props) {
 
           {thumbnails.length > 0 ? (
             <div className={isShortLandscape ? "flex min-w-0 flex-row items-end gap-1.5" : "flex w-full max-w-full min-w-0 flex-col items-center gap-2 sm:contents sm:gap-0"}>
-              <div className={isShortLandscape ? "flex min-w-0 items-end gap-1.5" : "flex w-full min-w-0 items-end gap-1.5 max-sm:pb-0 sm:contents"}>
+              <div className={isShortLandscape ? "relative flex min-w-0 items-end" : "relative flex w-full min-w-0 items-end max-sm:pb-0 sm:contents"}>
                 {clusterOverflow ? (
                   <button
                     type="button"
                     aria-label={txt.thumbsPrev}
                     disabled={clusterAtStart}
                     onClick={() => scrollClusterBy(-1)}
-                    className={`${SHOWCASE_ARROW_BTN} ${isShortLandscape ? "" : "sm:hidden"}`}
+                    className={`${SHOWCASE_ARROW_BTN} absolute left-1 top-1/2 z-20 -translate-y-1/2 ${isShortLandscape ? "" : "sm:hidden"}`}
                   >
-                    <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 19l-7-7 7-7" />
+                    <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M15 19l-7-7 7-7" />
                     </svg>
                   </button>
                 ) : null}
@@ -1031,10 +1031,10 @@ export default function FeaturedCollaborationsShowcase({ data, lang }: Props) {
                     aria-label={txt.thumbsNext}
                     disabled={clusterAtEnd}
                     onClick={() => scrollClusterBy(1)}
-                    className={`${SHOWCASE_ARROW_BTN} ${isShortLandscape ? "" : "sm:hidden"}`}
+                    className={`${SHOWCASE_ARROW_BTN} absolute right-1 top-1/2 z-20 -translate-y-1/2 ${isShortLandscape ? "" : "sm:hidden"}`}
                   >
-                    <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" />
+                    <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M9 5l7 7-7 7" />
                     </svg>
                   </button>
                 ) : null}
@@ -1049,10 +1049,10 @@ export default function FeaturedCollaborationsShowcase({ data, lang }: Props) {
               aria-label={txt.thumbsNext}
               disabled={clusterAtEnd}
               onClick={() => scrollClusterBy(1)}
-              className={`${SHOWCASE_ARROW_BTN} max-sm:hidden`}
+              className={`${SHOWCASE_ARROW_BTN} absolute right-1 top-1/2 z-20 -translate-y-1/2 max-sm:hidden`}
             >
-              <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5l7 7-7 7" />
+              <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M9 5l7 7-7 7" />
               </svg>
             </button>
           ) : null}
