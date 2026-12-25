@@ -463,6 +463,7 @@ export const DIRECTORY_PAGE_COLUMNS = [
   "accounts",
   "category",
   "languages",
+  "skills",
   "gender",
   "location",
   "avg_likes",
