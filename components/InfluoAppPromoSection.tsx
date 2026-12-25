@@ -180,14 +180,16 @@ export default function InfluoAppPromoSection({ lang }: { lang: Lang }) {
               ))}
             </ul>
 
-            <div className="mt-6 flex flex-col items-center gap-1.5 md:items-start">
-              <a
-                href={installUrl}
-                className="inline-flex items-center justify-center rounded-xl bg-white px-5 py-2.5 text-sm font-semibold text-slate-900 shadow-sm transition hover:bg-indigo-50"
-              >
-                {t.install}
-              </a>
-              <p className="text-xs text-indigo-200/80">{t.platforms}</p>
+            <div className="mt-6 flex flex-col items-center md:items-start">
+              <div className="inline-flex flex-col items-center gap-1.5">
+                <a
+                  href={installUrl}
+                  className="inline-flex items-center justify-center rounded-xl bg-white px-5 py-2.5 text-sm font-semibold text-slate-900 shadow-sm transition hover:bg-indigo-50"
+                >
+                  {t.install}
+                </a>
+                <p className="text-center text-xs text-indigo-200/80">{t.platforms}</p>
+              </div>
             </div>
           </div>
 
