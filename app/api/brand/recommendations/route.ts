@@ -76,14 +76,14 @@ function asRanking(value: unknown): GeminiRank[] | null {
     const row = item as { id?: unknown; reasons_el?: unknown; reasons_en?: unknown };
     const id = asText(row.id);
     if (!id || !Array.isArray(row.reasons_el) || !Array.isArray(row.reasons_en)) return null;
-    if (row.reasons_el.length !== 3 || row.reasons_en.length !== 3) return null;
+    if (row.reasons_el.length !== 2 || row.reasons_en.length !== 2) return null;
     if (row.reasons_el.some((line) => typeof line !== "string") || row.reasons_en.some((line) => typeof line !== "string")) {
       return null;
     }
     out.push({
       id,
-      reasonsEl: row.reasons_el as [string, string, string],
-      reasonsEn: row.reasons_en as [string, string, string],
+      reasonsEl: row.reasons_el as [string, string],
+      reasonsEn: row.reasons_en as [string, string],
     });
   }
   return out.length ? out : null;
@@ -152,7 +152,8 @@ export async function POST(request: NextRequest) {
     .map((id) => byId.get(id))
     .filter((row): row is Record<string, unknown> => !!row)
     .map(candidateFromRow)
-    .filter((row) => row.id && row.name);
+    .filter((row) => row.id && row.name)
+    .slice(0, 12);
 
   const ranking = await rankWithGemini(brandId, hash, brand, candidates);
   if (!ranking) return NextResponse.json({ source: "rules", ranking: [] });
