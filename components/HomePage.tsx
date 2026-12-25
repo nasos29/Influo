@@ -56,32 +56,11 @@ type Lang = "el" | "en";
 const HERO_INFLUENCER_IMAGE = "/hero-influencer-left.png";
 const HERO_BRAND_COLLAB_IMAGE = "/hero-brand-collab-right.png";
 
-const DUMMY_BRANDS = [
-  { name: "Nike", domain: "nike.com" },
-  { name: "Apple", domain: "apple.com" },
-  { name: "KORRES", domain: "korres.com" },
-  { name: "Skroutz", domain: "skroutz.gr" },
-  { name: "Samsung", domain: "samsung.com" },
-  { name: "L'Oréal", domain: "loreal.com" },
-  { name: "Zara", domain: "zara.com" },
-  { name: "Microsoft", domain: "microsoft.com" },
-  { name: "Vodafone", domain: "vodafone.gr" },
-  { name: "Adidas", domain: "adidas.com" },
-  { name: "Google", domain: "google.com" },
-  { name: "Cosmote", domain: "cosmote.gr" },
-] as const;
-
 type SlideLogo = {
   key: string;
   name: string;
   src: string | null;
 };
-
-const DUMMY_LOGOS: SlideLogo[] = DUMMY_BRANDS.map((brand) => ({
-  key: `dummy-${brand.domain}`,
-  name: brand.name,
-  src: `https://cdn.brandfetch.io/${brand.domain}?c=1idGP6EnrL-eVdz6PLO`,
-}));
 
 const BRAND_SLIDE_LIMIT = 12;
 
@@ -447,7 +426,7 @@ export default function Home({
         ? getCachedImageUrl(brand.logo_url) ?? brand.logo_url
         : null,
     }));
-    const picked = shuffle([...verifiedLogos, ...DUMMY_LOGOS]).slice(0, BRAND_SLIDE_LIMIT);
+    const picked = shuffle(verifiedLogos).slice(0, BRAND_SLIDE_LIMIT);
     setBrandSlideLogos(picked);
   }, [brandsReady, verifiedBrands]);
 
@@ -829,7 +808,7 @@ export default function Home({
                       <div className="absolute left-0 top-0 bottom-0 w-32 md:w-48 lg:w-64 bg-gradient-to-r from-white via-white/80 to-transparent z-10 pointer-events-none"></div>
                       <div className="absolute right-0 top-0 bottom-0 w-32 md:w-48 lg:w-64 bg-gradient-to-l from-white via-white/80 to-transparent z-10 pointer-events-none"></div>
                       {(() => {
-                        const logos = brandSlideLogos ?? DUMMY_LOGOS;
+                        const logos = brandSlideLogos ?? [];
                         const ready = brandSlideLogos != null;
                         const track = ready ? [...logos, ...logos] : logos;
                         return (
