@@ -210,7 +210,8 @@ export function budgetTierMatches(tier: string | null | undefined, budgetMax: st
   const max = parseInt(budgetMax, 10);
   if (!Number.isFinite(max)) return true;
   if (value === "above_5000") return false;
-  if (value === "0") return true;
+  // Tier "0" = no listed price: unknown is not "up to X", so it fails any budget cap.
+  if (value === "0") return false;
   if (value === "under_5000" || value === "5000") return max >= 5000;
   const ceiling = parseInt(value, 10);
   if (!Number.isFinite(ceiling)) return true;

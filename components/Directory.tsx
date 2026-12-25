@@ -24,6 +24,7 @@ import DirectoryFilters from "@/components/DirectoryFilters";
 import { rememberDirectoryReturn, restoreDirectoryScroll } from "@/lib/directoryReturn";
 import { readDirectoryListCache, writeDirectoryListCache } from "@/lib/directoryListCache";
 import { parseFollowerString } from "@/lib/parseFollowers";
+import { searchFold } from "@/lib/searchFold";
 
 const CATEGORY_KEYS = new Set<string>(CATEGORIES);
 const PAGE_SIZE = 40;
@@ -1105,10 +1106,34 @@ export default function Directory({
           ))}
         </div>
       ) : influencers.length > 0 ? (
-        <>
-          <div className={cardGridClass}>
+        <div className="relative" aria-busy={loading}>
+          {loading ? (
+            <div
+              className="pointer-events-none absolute inset-x-0 top-0 z-10 flex justify-center"
+              role="status"
+              aria-live="polite"
+            >
+              <span className="inline-flex items-center gap-2 rounded-full bg-slate-900/90 px-4 py-2 text-sm font-semibold text-white shadow-lg">
+                <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden />
+                {lang === "el" ? "Φόρτωση…" : "Loading…"}
+              </span>
+            </div>
+          ) : null}
+          <div className={`${cardGridClass} transition-opacity duration-200 ${loading ? "opacity-50" : ""}`}>
             {displayedInfluencers.map((inf, cardIndex) => {
               const badges = badgesForInfluencer(inf, lang, newBadgeMaxDays);
+              const foldedQuery = searchFold(apiQuery);
+              const skillMatches = (key: string) =>
+                skillFilter.includes(key) ||
+                (foldedQuery.length > 0 &&
+                  searchFold([key, key.replace(/_/g, " "), skillLabel(key, "el"), skillLabel(key, "en")].join(" ")).includes(foldedQuery));
+              const orderedSkills = [...(inf.skills || [])].sort(
+                (a, b) => Number(skillMatches(b)) - Number(skillMatches(a))
+              );
+              const wantedCategories = categoryFilter === "All" ? [] : categoryFilter.split(",");
+              const orderedCategories = [...inf.categories].sort(
+                (a, b) => Number(wantedCategories.includes(b)) - Number(wantedCategories.includes(a))
+              );
 
               return (
                 <Link
@@ -1133,6 +1158,8 @@ export default function Directory({
                 >
                   <InfluencerCard
                     {...inf}
+                    skills={orderedSkills}
+                    categories={orderedCategories}
                     badges={badges}
                     lang={lang}
                     trustChips={trustChipsFromAccounts(inf.accounts)}
@@ -1203,7 +1230,7 @@ export default function Directory({
               </button>
             </nav>
           ) : null}
-        </>
+        </div>
       ) : (
         <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 py-20 text-center">
           <h3 className="text-xl font-bold text-slate-900">{txt.noResults}</h3>

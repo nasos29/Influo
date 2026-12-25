@@ -74,6 +74,16 @@ test("UGC creator becomes the ugc skill and drops the filler word", () => {
   );
 });
 
+test("budget filter excludes creators with no listed price", () => {
+  const filters = { ...DEFAULT_DIRECTORY_FILTERS, budget: "50", availability: "all" as const };
+  assert.equal(matchesDirectoryFilters(person({ price_tier: "0" }), filters), false);
+  assert.equal(matchesDirectoryFilters(person({ price_tier: "50" }), filters), true);
+  assert.equal(
+    matchesDirectoryFilters(person({ price_tier: "0" }), { ...filters, budget: "All" }),
+    true
+  );
+});
+
 test("reel 50 ευρώ and reel έως 50€ cap the reel package at 50", () => {
   for (const phrase of ["reel 50 ευρώ", "reel έως 50€", "reel έως 50 €", "reel up to 50 €"]) {
     const parsed = parseDirectoryPhrase(phrase);
