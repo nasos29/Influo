@@ -17,6 +17,13 @@ export type ParsedListedPrice = {
 };
 
 const ASK_RE = /^(ask|ρώτησε|ρωτησε)$/i;
+
+/**
+ * Prices below this are placeholders, not offers («Από 1 €» destroys trust in
+ * every other price). They are ignored everywhere a listed price is read:
+ * cards, profile packages, budget filters, and the price form rejects them.
+ */
+export const MIN_LISTED_PRICE_EUR = 10;
 /** Hyphen, en dash, or em dash between two amounts. Not a thousands separator. */
 const RANGE_RE = /^(.+?)\s*[-–—]\s*(.+)$/;
 
@@ -28,7 +35,7 @@ function positiveAmount(value: unknown): number | null {
 
 export function parseListedPrice(value: unknown): ParsedListedPrice | null {
   if (typeof value === "number") {
-    if (!Number.isFinite(value) || !(value > 0)) return null;
+    if (!Number.isFinite(value) || value < MIN_LISTED_PRICE_EUR) return null;
     return { min: value, max: null };
   }
   if (typeof value !== "string") return null;
@@ -40,12 +47,13 @@ export function parseListedPrice(value: unknown): ParsedListedPrice | null {
     const min = positiveAmount(range[1]);
     const max = positiveAmount(range[2]);
     if (min == null || max == null || max < min) return null;
+    if (max < MIN_LISTED_PRICE_EUR) return null;
     if (max === min) return { min, max: null };
     return { min, max };
   }
 
   const single = positiveAmount(trimmed);
-  if (single == null) return null;
+  if (single == null || single < MIN_LISTED_PRICE_EUR) return null;
   return { min: single, max: null };
 }
 

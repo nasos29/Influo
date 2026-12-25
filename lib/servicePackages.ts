@@ -3,7 +3,7 @@
  * Titles are derived; display-only fallbacks from rate_card never write to the DB.
  */
 
-import { isListedPrice, listedPriceMin, parseListedPrice } from "@/lib/parsePrice";
+import { isListedPrice, listedPriceMin, MIN_LISTED_PRICE_EUR, parseListedPrice } from "@/lib/parsePrice";
 
 function isConcretePrice(value: unknown): boolean {
   return isListedPrice(value);
@@ -21,15 +21,15 @@ export function listedPriceAmount(price: unknown): number | null {
 
 /** Shown when a creator or admin enters a range or anything other than one positive integer. */
 export const FIXED_PRICE_MESSAGE = {
-  el: "Βάλε μία σταθερή τιμή, όχι εύρος",
-  en: "Enter one fixed price, not a range.",
+  el: "Βάλε μία σταθερή τιμή από 10 € και πάνω, όχι εύρος",
+  en: "Enter one fixed price of at least €10, not a range.",
 } as const;
 
 const RANGE_MARK = /[-–—]/;
 
 /**
- * Editor and API input. Empty is allowed. A filled price must be one positive
- * integer in euros (1, 2, 150). Ranges, decimals, and other text are rejected.
+ * Editor and API input. Empty is allowed. A filled price must be one integer
+ * of at least MIN_LISTED_PRICE_EUR euros. Ranges/decimals/text are rejected.
  */
 export function isPositivePriceInput(price: string): boolean {
   const trimmed = price.trim();
@@ -37,7 +37,7 @@ export function isPositivePriceInput(price: string): boolean {
   if (RANGE_MARK.test(trimmed)) return false;
   if (!/^[1-9]\d*$/.test(trimmed)) return false;
   const n = Number(trimmed);
-  return Number.isSafeInteger(n) && n >= 1;
+  return Number.isSafeInteger(n) && n >= MIN_LISTED_PRICE_EUR;
 }
 
 function fixedIntegerText(price: unknown): string | null {
