@@ -939,9 +939,14 @@ export default function BrandDashboardContent() {
         if (!allowed.has(id)) continue;
         const match = byId.get(id);
         if (!match) continue;
+        const geminiReasons = visibleMatchReasons(
+          (Array.isArray(lang === "en" ? row?.reasons_en : row?.reasons_el)
+            ? (lang === "en" ? row.reasons_en : row.reasons_el)
+            : []) as unknown[]
+        );
         ranked.push({
           ...match,
-          reasons: visibleMatchReasons(match.reasons),
+          reasons: geminiReasons.length ? geminiReasons : visibleMatchReasons(match.reasons),
         });
       }
       if (ranked.length) return ranked.slice(0, 8);
@@ -954,6 +959,7 @@ export default function BrandDashboardContent() {
     recommendationFallback,
     geminiRanking,
     recommendationPoolKey,
+    lang,
   ]);
 
   useEffect(() => {
@@ -1737,6 +1743,21 @@ export default function BrandDashboardContent() {
         console.error("[Brand Dashboard] past brands lookup failed", pastErr);
       }
       
+      const lastSeenById: Record<string, string | null> = {};
+      try {
+        if (ids.length) {
+          const { data: presenceRows } = await supabase
+            .from("influencer_presence")
+            .select("influencer_id, last_seen")
+            .in("influencer_id", ids);
+          for (const row of presenceRows || []) {
+            if (row?.influencer_id) lastSeenById[String(row.influencer_id)] = row.last_seen || null;
+          }
+        }
+      } catch (presenceErr) {
+        console.error("[Brand Dashboard] presence lookup failed", presenceErr);
+      }
+
       // Debug: Log fetched influencers
       console.log('[Brand Dashboard] Fetched approved influencers from DB:', influencersData?.length || 0);
       console.log('[Brand Dashboard] All fetched influencers:', influencersData?.map(inf => ({ name: inf.display_name, approved: inf.approved, verified: inf.verified, id: inf.id })));
@@ -1815,6 +1836,8 @@ export default function BrandDashboardContent() {
           },
           profile_slug: inf.profile_slug ?? null,
           skills: sanitizeSkills(inf.skills),
+          last_seen: lastSeenById[String(inf.id)] ?? null,
+          availability_status: typeof inf.availability_status === "string" ? inf.availability_status : null,
         };
       });
       

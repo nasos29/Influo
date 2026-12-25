@@ -85,6 +85,10 @@ export interface InfluencerProfile {
   avg_response_time?: number | null;
   /** Percent 0–100 when the creator has terminal Influo collaborations. */
   completion_rate?: number | null;
+  /** ISO timestamp of last presence, when known. Stale creators rank lower. */
+  last_seen?: string | null;
+  /** "available" or a paused status; paused creators are not recommended. */
+  availability_status?: string | null;
 }
 
 export interface MatchScore {
@@ -856,18 +860,12 @@ export function buildMatchReasons(
 }
 
 /**
- * Displayed scores: never 100%, ties spread by 1, and never higher than the row above.
- * Order stays the incoming rank (highest raw score first).
+ * Displayed scores: capped at 95, otherwise the raw score. Equal creators
+ * show equal percentages — no artificial 95, 94, 93… staircase.
  */
 function spreadDisplayedScores<T extends { score: number }>(ranked: T[]): void {
-  let prevShown = 96;
-  let lastRaw: number | null = null;
   for (const match of ranked) {
-    const tie = lastRaw !== null && match.score === lastRaw;
-    lastRaw = match.score;
-    const shown = Math.max(1, Math.min(95, match.score, tie ? prevShown - 1 : prevShown - (prevShown > match.score ? 0 : 1)));
-    match.score = shown;
-    prevShown = shown;
+    match.score = Math.max(1, Math.min(95, match.score));
   }
 }
 
@@ -942,8 +940,11 @@ export function recommendInfluencers(
   const reachWeight = ctx.goal === "ugc" ? 4 : ctx.goal === "awareness" ? 15 : 12;
 
   const genderTarget = brandCreatorGenderTarget(brand);
-  const list = (Array.isArray(influencers) ? influencers : []).filter((inf) =>
-    creatorMatchesGenderTarget(inf?.gender, genderTarget)
+  const list = (Array.isArray(influencers) ? influencers : []).filter(
+    (inf) =>
+      creatorMatchesGenderTarget(inf?.gender, genderTarget) &&
+      // A creator who paused availability must not be recommended as a match.
+      (!inf?.availability_status || inf.availability_status === "available")
   );
 
   const scores: MatchScore[] = list
@@ -1013,6 +1014,18 @@ export function recommendInfluencers(
       });
       if (matchedSkills.length) score += Math.min(4, matchedSkills.length * 2);
       score = Math.min(score, 100);
+      // Activity: a creator unseen for weeks is a weaker bet than the same
+      // profile seen yesterday. Unknown presence costs a little, not a lot.
+      const seenAt = original.last_seen ? Date.parse(original.last_seen) : Number.NaN;
+      if (Number.isFinite(seenAt)) {
+        const days = (Date.now() - seenAt) / 86_400_000;
+        if (days > 60) score -= 12;
+        else if (days > 30) score -= 8;
+        else if (days > 14) score -= 4;
+      } else if (original.last_seen !== undefined) {
+        score -= 3;
+      }
+      score = Math.max(0, score);
 
       const reasons = buildMatchReasons(brand, influencer, matchedSkills, lang, {
         relatedCategories: related,

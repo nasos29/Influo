@@ -356,3 +356,23 @@ test("no brand target-audience reason is invented", () => {
   });
   assert.equal(reasons.some((line) => /target audience|κοινό|gender|age|country/i.test(line)), false);
 });
+
+test("equal creators show equal scores, no artificial staircase", () => {
+  const pool = ["a", "b", "c"].map((id) => ({ ...creator, id, display_name: id }));
+  const matches = recommendInfluencers(brand, pool, { minScore: 0, lang: "el" });
+  assert.equal(matches.length, 3);
+  assert.equal(new Set(matches.map((m) => m.score)).size, 1);
+});
+
+test("stale and paused creators rank lower or not at all", () => {
+  const fresh = { ...creator, id: "fresh", last_seen: new Date().toISOString() };
+  const stale = {
+    ...creator,
+    id: "stale",
+    last_seen: new Date(Date.now() - 50 * 86_400_000).toISOString(),
+  };
+  const paused = { ...creator, id: "paused", availability_status: "unavailable" };
+  const matches = recommendInfluencers(brand, [stale, paused, fresh], { minScore: 0, lang: "el" });
+  assert.deepEqual(matches.map((m) => m.influencer.id), ["fresh", "stale"]);
+  assert.ok(matches[0].score > matches[1].score);
+});
