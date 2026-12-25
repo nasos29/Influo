@@ -949,7 +949,9 @@ export default function BrandDashboardContent() {
           reasons: geminiReasons.length ? geminiReasons : visibleMatchReasons(match.reasons),
         });
       }
-      if (ranked.length) return ranked.slice(0, 8);
+      // Gemini picks who and why; the displayed percentage is rule-based,
+      // so order by it or the list looks unsorted (92, 93, 95…).
+      if (ranked.length) return ranked.sort((a, b) => b.score - a.score).slice(0, 8);
     }
     return recommendationFallback;
   }, [
