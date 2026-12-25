@@ -329,6 +329,7 @@ export default function InfluencerCampaignsPanel({
         opened_at,
         min_followers,
         platforms,
+        cover_url,
         brands ( brand_name, logo_url )
       `
             )
