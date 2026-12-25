@@ -30,13 +30,13 @@ export type BrandRecommendationInput = {
 
 export type GeminiRank = {
   id: string;
-  reasonsEl: [string, string, string];
-  reasonsEn: [string, string, string];
+  reasonsEl: [string, string];
+  reasonsEn: [string, string];
 };
 
 const MEMORY_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const FAILURE_TTL_MS = 6 * 60 * 60 * 1000;
-const TIMEOUT_MS = 20_000;
+const TIMEOUT_MS = 45_000;
 const MAX_RANKED = 8;
 
 type MemoryHit =
@@ -63,16 +63,16 @@ function clipReason(value: string): string {
   return `${clean.slice(0, 179).trimEnd()}…`;
 }
 
-function exactlyThree(value: unknown): [string, string, string] | null {
+function exactlyTwo(value: unknown): [string, string] | null {
   if (!Array.isArray(value)) return null;
   const texts = value
     .map((item) => (typeof item === "string" ? clipReason(item) : ""))
     .filter(Boolean);
-  if (texts.length < 3) return null;
-  return [texts[0], texts[1], texts[2]];
+  if (texts.length < 2) return null;
+  return [texts[0], texts[1]];
 }
 
-/** Keep only rows whose id was in the candidate list and that have exactly three reasons in each language. */
+/** Keep only rows whose id was in the candidate list and that have exactly two reasons in each language. */
 export function parseGeminiRecommendation(raw: unknown, allowedIds: Iterable<string>): GeminiRank[] {
   const allowed = new Set(allowedIds);
   const record = raw && typeof raw === "object" ? (raw as { influencers?: unknown }) : null;
@@ -83,8 +83,8 @@ export function parseGeminiRecommendation(raw: unknown, allowedIds: Iterable<str
     if (!item || typeof item !== "object") continue;
     const id = String((item as { id?: unknown }).id ?? "").trim();
     if (!id || !allowed.has(id) || seen.has(id)) continue;
-    const reasonsEl = exactlyThree((item as { reasons_el?: unknown }).reasons_el);
-    const reasonsEn = exactlyThree((item as { reasons_en?: unknown }).reasons_en);
+    const reasonsEl = exactlyTwo((item as { reasons_el?: unknown }).reasons_el);
+    const reasonsEn = exactlyTwo((item as { reasons_en?: unknown }).reasons_en);
     if (!reasonsEl || !reasonsEn) continue;
     seen.add(id);
     out.push({ id, reasonsEl, reasonsEn });
@@ -93,7 +93,7 @@ export function parseGeminiRecommendation(raw: unknown, allowedIds: Iterable<str
   return out;
 }
 
-/** After a valid 3+3 cache/model row: drop follower/audience lines and keep at most two. */
+/** After a valid 2+2 cache/model row: drop follower/audience lines and keep at most two. */
 export function geminiRankForClient(row: GeminiRank): { id: string; reasons_el: string[]; reasons_en: string[] } {
   return {
     id: row.id,
@@ -104,10 +104,10 @@ export function geminiRankForClient(row: GeminiRank): { id: string; reasons_el: 
 
 function promptFor(brand: BrandRecommendationInput, candidates: RecommendationCandidate[]): string {
   return `You rank influencer candidates for one brand. Reply with JSON only:
-{"influencers":[{"id":"...","reasons_el":["...","...","..."],"reasons_en":["...","...","..."]}]}
+{"influencers":[{"id":"...","reasons_el":["...","..."],"reasons_en":["...","..."]}]}
 Rules:
 - Use only ids from the candidate list. At most 8, best fit first.
-- Every chosen influencer has exactly 3 reasons_el and exactly 3 reasons_en.
+- Every chosen influencer has exactly 2 reasons_el and exactly 2 reasons_en.
 - reasons_el are Greek. reasons_en are English. Each reason is one short sentence.
 - Base every reason on the brand profile and that influencer's categories, skills, packages, prices, location, or languages. Do not invent followers, past work, or prices.
 - Do not mention follower counts, audience size, ακόλουθοι, or how large the audience is.

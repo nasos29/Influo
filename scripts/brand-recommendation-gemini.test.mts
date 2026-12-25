@@ -4,7 +4,7 @@ import { brandProfileHash, geminiRankForClient, parseGeminiRecommendation } from
 
 const allowed = ["a", "b", "c"];
 
-test("a ranking keeps only candidate ids and exactly three reasons in each language", () => {
+test("a ranking keeps only candidate ids and exactly two reasons in each language", () => {
   const ranking = parseGeminiRecommendation(
     {
       influencers: [
@@ -20,7 +20,7 @@ test("a ranking keeps only candidate ids and exactly three reasons in each langu
         },
         {
           id: "b",
-          reasons_el: ["Μόνο ένας", "Δύο"],
+          reasons_el: ["Μόνο ένας"],
           reasons_en: ["Only one", "Two", "Three"],
         },
         {
@@ -36,9 +36,9 @@ test("a ranking keeps only candidate ids and exactly three reasons in each langu
     ranking.map((row) => row.id),
     ["a", "c"]
   );
-  assert.deepEqual(ranking[0].reasonsEl, ["Ένας", "Δύο", "Τρεις"]);
-  assert.equal(ranking[0].reasonsEn.length, 3);
-  assert.equal(ranking[1].reasonsEl.length, 3);
+  assert.deepEqual(ranking[0].reasonsEl, ["Ένας", "Δύο"]);
+  assert.equal(ranking[0].reasonsEn.length, 2);
+  assert.equal(ranking[1].reasonsEl.length, 2);
 });
 
 test("display ranking drops follower-count reasons and keeps two", () => {
@@ -47,15 +47,15 @@ test("display ranking drops follower-count reasons and keeps two", () => {
       influencers: [
         {
           id: "a",
-          reasons_el: ["Κατηγορία μόδα", "12K ακόλουθοι στο Instagram", "Ίδια περιοχή: Αθήνα"],
-          reasons_en: ["Fashion category", "12K followers on Instagram", "Same area: Athens"],
+          reasons_el: ["Κατηγορία μόδα", "Ίδια περιοχή: Αθήνα", "12K ακόλουθοι στο Instagram"],
+          reasons_en: ["Fashion category", "Same area: Athens", "12K followers on Instagram"],
         },
       ],
     },
     ["a"]
   );
   assert.equal(ranking.length, 1);
-  assert.equal(ranking[0].reasonsEl.length, 3);
+  assert.equal(ranking[0].reasonsEl.length, 2);
   const shown = geminiRankForClient(ranking[0]);
   assert.deepEqual(shown.reasons_el, ["Κατηγορία μόδα", "Ίδια περιοχή: Αθήνα"]);
   assert.deepEqual(shown.reasons_en, ["Fashion category", "Same area: Athens"]);
