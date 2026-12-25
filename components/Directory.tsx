@@ -1131,8 +1131,12 @@ export default function Directory({
                 (a, b) => Number(skillMatches(b)) - Number(skillMatches(a))
               );
               const wantedCategories = categoryFilter === "All" ? [] : categoryFilter.split(",");
+              const categoryMatches = (cat: string) =>
+                wantedCategories.includes(cat) ||
+                (foldedQuery.length > 0 &&
+                  searchFold([cat, categoryTranslations[cat]?.el, categoryTranslations[cat]?.en].filter(Boolean).join(" ")).includes(foldedQuery));
               const orderedCategories = [...inf.categories].sort(
-                (a, b) => Number(wantedCategories.includes(b)) - Number(wantedCategories.includes(a))
+                (a, b) => Number(categoryMatches(b)) - Number(categoryMatches(a))
               );
 
               return (

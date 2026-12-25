@@ -4,7 +4,7 @@
  */
 
 import { BADGE_FILTER_TYPES, getBadges, type BadgeType } from "@/lib/badges";
-import { categoriesMatchFilter, parseStoredCategories } from "@/lib/categories";
+import { categoriesMatchFilter, categoryTranslations, parseStoredCategories } from "@/lib/categories";
 import { locationFilterMatches } from "@/lib/displayLocation";
 import { normalizeGender, type GenderValue } from "@/lib/gender";
 import {
@@ -340,7 +340,7 @@ function foldedSkillText(key: string): string {
  * Empty query is tier 2 so it does not reorder the list.
  */
 export function directorySearchTier(
-  candidate: Pick<DirectoryCandidate, "name" | "bio" | "skills" | "socials" | "slug">,
+  candidate: Pick<DirectoryCandidate, "name" | "bio" | "skills" | "socials" | "slug" | "categories">,
   q: string
 ): number {
   const query = searchFold(q);
@@ -350,6 +350,14 @@ export function directorySearchTier(
       [candidate.name, candidate.slug, ...Object.values(candidate.socials || {})].filter(Boolean).join(" ")
     ),
     ...(candidate.skills || []).map((key) => foldedSkillText(key)),
+    // Categories count as a strong match: searching "unboxing" must find the
+    // creators tagged Unboxing, not only bios that mention the word.
+    searchFold(
+      (candidate.categories || [])
+        .flatMap((cat) => [cat, categoryTranslations[cat]?.el, categoryTranslations[cat]?.en])
+        .filter(Boolean)
+        .join(" ")
+    ),
   ].join(" ");
   if (strong.includes(query)) return 2;
   if (searchFold(candidate.bio || "").includes(query)) return 1;

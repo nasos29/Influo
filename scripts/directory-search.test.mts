@@ -74,6 +74,13 @@ test("UGC creator becomes the ugc skill and drops the filler word", () => {
   );
 });
 
+test("search matches categories, not only bios", () => {
+  const tagged = person({ categories: ["Beauty & Makeup", "Unboxing"], bio: "καλημέρα" });
+  assert.equal(directorySearchTier(tagged, "unboxing"), 2);
+  const filters = { ...DEFAULT_DIRECTORY_FILTERS, q: "unboxing", availability: "all" as const };
+  assert.equal(matchesDirectoryFilters(tagged, filters), true);
+});
+
 test("budget filter excludes creators with no listed price", () => {
   const filters = { ...DEFAULT_DIRECTORY_FILTERS, budget: "50", availability: "all" as const };
   assert.equal(matchesDirectoryFilters(person({ price_tier: "0" }), filters), false);
