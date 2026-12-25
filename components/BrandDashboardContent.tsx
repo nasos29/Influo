@@ -2799,6 +2799,31 @@ export default function BrandDashboardContent() {
 
         {activeTab === 'campaigns' && brandData && (
           <div className="mb-12">
+            <div className="mb-6 rounded-2xl border border-violet-200 bg-gradient-to-r from-violet-50 to-fuchsia-50 p-5 sm:p-6">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="max-w-2xl">
+                  <p className="text-xs font-bold uppercase tracking-wide text-violet-600">
+                    {lang === 'el' ? 'Τιμή γνωριμίας' : 'Introductory price'}
+                  </p>
+                  <h3 className="mt-1 text-lg font-bold text-slate-900 sm:text-xl">
+                    {lang === 'el'
+                      ? 'Δεν έχεις χρόνο; Στήνουμε εμείς την καμπάνια σου — 99 €'
+                      : 'No time? We set up your campaign for you — €99'}
+                  </h3>
+                  <p className="mt-2 text-sm leading-relaxed text-slate-600">
+                    {lang === 'el'
+                      ? 'Στήνουμε την καμπάνια, επιλέγουμε τους κατάλληλους creators και παρακολουθούμε τη συνεργασία μέχρι την παράδοση. Το budget του creator είναι ξεχωριστό και τον πληρώνεις απευθείας, χωρίς προμήθεια.'
+                      : 'We set up the campaign, pick the right creators and follow the collaboration through to delivery. The creator budget is separate and you pay them directly, with no commission.'}
+                  </p>
+                </div>
+                <a
+                  href={`mailto:support@influo.gr?subject=${encodeURIComponent(lang === 'el' ? 'Θέλω να στήσετε εσείς την καμπάνια μου (99 €)' : 'Please set up my campaign (€99)')}`}
+                  className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl bg-violet-600 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-violet-700"
+                >
+                  {lang === 'el' ? 'Θέλω να το στήσετε εσείς' : 'Set it up for me'}
+                </a>
+              </div>
+            </div>
             <BrandCampaignsSection
               brandId={brandData.id}
               lang={lang}
