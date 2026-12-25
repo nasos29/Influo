@@ -794,7 +794,7 @@ export default function FeaturedCollaborationsShowcase({ data, lang }: Props) {
       "w-full min-w-0 max-w-full overflow-visible snap-none scroll-px-0 px-0 pb-2 sm:pb-1 sm:pt-1";
   } else if (clusterOverflow) {
     clusterScrollerLayoutClass =
-      "w-full min-w-0 max-w-full flex-1 pb-2 sm:overflow-x-auto sm:snap-x sm:snap-mandatory sm:scroll-px-2 sm:px-2 sm:pb-1 sm:pt-1";
+      "w-full min-w-0 max-w-full flex-1 pb-2 sm:overflow-x-auto sm:snap-x sm:snap-mandatory sm:scroll-px-8 sm:px-8 sm:pb-1 sm:pt-1";
   }
   let thumbSnapClass = "";
   if (isShortLandscape) {
