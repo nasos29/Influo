@@ -41,7 +41,7 @@ test("single amounts: number, currency, thousands, decimals", () => {
   assert.equal(listedPriceMin("1,000.50"), 1000.5);
   assert.equal(listedPriceMin("12,50"), 12.5);
   assert.equal(listedPriceMin("12.50"), 12.5);
-  assert.equal(listedPriceMin(0.5), 0.5);
+  assert.equal(listedPriceMin(0.5), null);
   assert.equal(formatListedPrice("€30", "el"), "30 €");
   assert.equal(formatListedPrice(1000, "el"), "1.000 €");
   assert.equal(formatListedPrice("1,000", "en"), "1,000 €");
@@ -121,7 +121,9 @@ test("polyxeni rate card: cards show the span, min and filters use 30", () => {
 test("creator price form accepts only one positive integer", () => {
   assert.equal(isPositivePriceInput(""), true);
   assert.equal(isPositivePriceInput("150"), true);
-  assert.equal(isPositivePriceInput("1"), true);
+  assert.equal(isPositivePriceInput("1"), false);
+  assert.equal(isPositivePriceInput("9"), false);
+  assert.equal(isPositivePriceInput("10"), true);
   assert.equal(isPositivePriceInput("0.5"), false);
   assert.equal(isPositivePriceInput("30-100"), false);
   assert.equal(isPositivePriceInput("30 - 100"), false);
@@ -130,4 +132,22 @@ test("creator price form accepts only one positive integer", () => {
   assert.equal(isPositivePriceInput("€30"), false);
   assert.equal(isPositivePriceInput("abc"), false);
   assert.equal(isPositivePriceInput("0"), false);
+});
+
+test("placeholder prices under 10€ are ignored everywhere", () => {
+  assert.equal(parseListedPrice(1), null);
+  assert.equal(parseListedPrice("5 €"), null);
+  assert.equal(parseListedPrice("1-5"), null);
+  assert.equal(listedPriceMin("9"), null);
+  assert.equal(isListedPrice("1"), false);
+  assert.equal(formatListedPrice("1", "el"), "");
+  assert.equal(formatFromPriceLabel(1, "el"), null);
+  assert.deepEqual(parseListedPrice(10), { min: 10, max: null });
+  // A creator whose only price is 1€ shows no «Από» at all.
+  assert.equal(lowestListedPrice({ min_rate: "1", rate_card: { reel: "1" }, service_packages: [] }), null);
+  // A real package price wins over a placeholder one.
+  assert.equal(
+    lowestListedPrice({ min_rate: "1", rate_card: { reel: "1", story: "40" }, service_packages: [] }),
+    40
+  );
 });
