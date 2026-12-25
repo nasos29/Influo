@@ -5363,7 +5363,7 @@ export default function AdminDashboardContent({ adminEmail }: { adminEmail: stri
                                     className="text-[10px] text-slate-400 mt-0.5 tabular-nums"
                                     title={formatDisplayDateTime(u.last_social_refresh_at)}
                                   >
-                                    {lang === "el" ? "Refresh: λογαριασμός απέτυχε" : "Refresh: account failed"}{" "}
+                                    Refresh{" "}
                                     {formatDate(u.last_social_refresh_at, lang)}
                                   </div>
                                 ) : null}
