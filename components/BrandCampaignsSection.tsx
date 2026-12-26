@@ -2369,7 +2369,7 @@ export default function BrandCampaignsSection({
             </button>
           </div>
         ) : (
-          <ul className="grid gap-4 md:grid-cols-2">
+          <ul className="grid items-start gap-4 md:grid-cols-2">
             {rows.map((row) => (
               <li key={row.id} className="space-y-3">
                 <CampaignCard
