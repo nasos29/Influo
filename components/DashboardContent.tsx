@@ -2320,7 +2320,8 @@ export default function DashboardContent({ profile: initialProfile }: { profile:
     const [campaignsLoaded, setCampaignsLoaded] = useState(false);
     const [campaignDealRows, setCampaignDealRows] = useState<CampaignDealCountRow[]>([]);
     const [changesRequestedCount, setChangesRequestedCount] = useState(0);
-    const [missingDeliverables, setMissingDeliverables] = useState<{ brand: string; tab: 'proposals' | 'campaigns' }[]>([]);
+    const [missingDeliverables, setMissingDeliverables] = useState<{ brand: string; tab: 'proposals' | 'campaigns'; recent: boolean; key: string }[]>([]);
+    const [notCompletedOpen, setNotCompletedOpen] = useState(false);
     const [deliverableBannerSnoozed, setDeliverableBannerSnoozed] = useState(true);
     const [unseenCampaignCount, setUnseenCampaignCount] = useState(0);
     const [showDeleteAccountModal, setShowDeleteAccountModal] = useState(false);
@@ -2451,22 +2452,29 @@ export default function DashboardContent({ profile: initialProfile }: { profile:
                 .eq('deliverable_status', 'changes_requested');
             const { data: dealRows, error: dealsErr } = await supabase
                 .from('campaign_applications')
-                .select('status, delivery_confirmed_at, auto_completed_at, deliverable_status, deliverable_url, brand_campaigns ( title, brands ( brand_name ) )')
+                .select('id, created_at, reviewed_at, status, delivery_confirmed_at, auto_completed_at, deliverable_status, deliverable_url, brand_campaigns ( title, brands ( brand_name ) )')
                 .eq('influencer_id', profile.id);
             const { data: propRows } = await supabase
                 .from('proposals')
-                .select('brand_name, status, published_post_url, deliverable_status')
+                .select('id, created_at, agreement_accepted_at, brand_name, status, published_post_url, deliverable_status')
                 .eq('influencer_id', profile.id);
-            const missing: { brand: string; tab: 'proposals' | 'campaigns' }[] = [];
+            const missing: { brand: string; tab: 'proposals' | 'campaigns'; recent: boolean; key: string }[] = [];
+            const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
+            let dismissed: string[] = [];
+            try { dismissed = JSON.parse(localStorage.getItem('influo-deliverable-not-completed') || '[]'); } catch {}
             for (const r of (dealRows || []) as any[]) {
                 const done = r.status === 'accepted' || r.delivery_confirmed_at || r.auto_completed_at;
-                if (done && !r.deliverable_url && r.deliverable_status !== 'approved') {
-                    missing.push({ brand: r.brand_campaigns?.brands?.brand_name || r.brand_campaigns?.title || 'Brand', tab: 'campaigns' });
+                const key = `app:${r.id}`;
+                if (done && !r.deliverable_url && r.deliverable_status !== 'approved' && !dismissed.includes(key)) {
+                    const when = new Date(r.reviewed_at || r.created_at || 0).getTime();
+                    missing.push({ brand: r.brand_campaigns?.brands?.brand_name || r.brand_campaigns?.title || 'Brand', tab: 'campaigns', recent: when >= cutoff, key });
                 }
             }
             for (const r of (propRows || []) as any[]) {
-                if (r.status === 'accepted' && !r.published_post_url && r.deliverable_status !== 'approved') {
-                    missing.push({ brand: r.brand_name || 'Brand', tab: 'proposals' });
+                const key = `prop:${r.id}`;
+                if (r.status === 'accepted' && !r.published_post_url && r.deliverable_status !== 'approved' && !dismissed.includes(key)) {
+                    const when = new Date(r.agreement_accepted_at || r.created_at || 0).getTime();
+                    missing.push({ brand: r.brand_name || 'Brand', tab: 'proposals', recent: when >= cutoff, key });
                 }
             }
             setMissingDeliverables(missing);
@@ -3132,12 +3140,12 @@ export default function DashboardContent({ profile: initialProfile }: { profile:
 
                 {activeTab === 'overview' ? (
                     <div className="space-y-6">
-                        {missingDeliverables.length > 0 && !deliverableBannerSnoozed ? (
+                        {missingDeliverables.some((m) => m.recent) && !deliverableBannerSnoozed ? (
                             <div className="rounded-2xl border border-indigo-200 bg-gradient-to-r from-indigo-50 to-violet-50 p-4 sm:p-5">
                                 <div className="flex flex-wrap items-start justify-between gap-3">
                                     <div className="min-w-0">
                                         <p className="font-semibold text-slate-900">
-                                            {T(`Ανέβασε το παραδοτέο σου για ${missingDeliverables[0].brand}`, `Upload your deliverable for ${missingDeliverables[0].brand}`)}
+                                            {T(`Ανέβασε το παραδοτέο σου για ${(missingDeliverables.find((m) => m.recent) || missingDeliverables[0]).brand}`, `Upload your deliverable for ${(missingDeliverables.find((m) => m.recent) || missingDeliverables[0]).brand}`)}
                                             {missingDeliverables.length > 1 ? T(` (+${missingDeliverables.length - 1} ακόμη)`, ` (+${missingDeliverables.length - 1} more)`) : ''}
                                         </p>
                                         <p className="mt-1 text-sm text-slate-600">
@@ -3145,14 +3153,36 @@ export default function DashboardContent({ profile: initialProfile }: { profile:
                                         </p>
                                     </div>
                                     <div className="flex shrink-0 items-center gap-2">
-                                        <button type="button" onClick={() => openCreatorTab(missingDeliverables[0].tab)} className="min-h-11 rounded-xl bg-indigo-600 px-4 text-sm font-semibold text-white hover:bg-indigo-700">
+                                        <button type="button" onClick={() => openCreatorTab((missingDeliverables.find((m) => m.recent) || missingDeliverables[0]).tab)} className="min-h-11 rounded-xl bg-indigo-600 px-4 text-sm font-semibold text-white hover:bg-indigo-700">
                                             {T('Ανέβασέ το τώρα', 'Upload now')}
                                         </button>
                                         <button type="button" onClick={() => { try { localStorage.setItem('influo-deliverable-banner-snooze', String(Date.now() + 3 * 24 * 60 * 60 * 1000)); } catch {} setDeliverableBannerSnoozed(true); }} className="min-h-11 rounded-xl px-3 text-sm font-medium text-slate-500 hover:text-slate-700">
                                             {T('Αργότερα', 'Later')}
                                         </button>
+                                        <button type="button" onClick={() => setNotCompletedOpen((v) => !v)} className="min-h-11 rounded-xl px-3 text-sm font-medium text-slate-500 underline hover:text-slate-700">
+                                            {T('Η συνεργασία δεν ολοκληρώθηκε', 'The collaboration was not completed')}
+                                        </button>
                                     </div>
                                 </div>
+                                {notCompletedOpen ? (
+                                    <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-indigo-100 pt-3">
+                                        <span className="text-sm text-slate-600">{T('Γιατί;', 'Why?')}</span>
+                                        {[T('Δεν έγινε ποτέ', 'It never happened'), T('Ακυρώθηκε από το brand', 'Cancelled by the brand'), T('Άλλο', 'Other')].map((reason) => (
+                                            <button key={reason} type="button" onClick={() => {
+                                                const item = missingDeliverables.find((m) => m.recent) || missingDeliverables[0];
+                                                try {
+                                                    const prev = JSON.parse(localStorage.getItem('influo-deliverable-not-completed') || '[]');
+                                                    localStorage.setItem('influo-deliverable-not-completed', JSON.stringify([...prev, item.key]));
+                                                } catch {}
+                                                setMissingDeliverables((prev) => prev.filter((m) => m.key !== item.key));
+                                                setNotCompletedOpen(false);
+                                                void fetch('/api/support/not-completed', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: item.key, brand: item.brand, reason }) }).catch(() => {});
+                                            }} className="min-h-11 rounded-xl border border-indigo-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-indigo-50">
+                                                {reason}
+                                            </button>
+                                        ))}
+                                    </div>
+                                ) : null}
                             </div>
                         ) : null}
                         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
