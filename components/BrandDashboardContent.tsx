@@ -2335,7 +2335,7 @@ export default function BrandDashboardContent() {
     ...(brandData?.verified && activeCampaignCount === 0
       ? [{
           id: "no-open-campaign",
-          title: B("Δεν έχεις ανοιχτή καμπάνια. Δημοσίευσε μία — πρόσφατη καμπάνια 100 € πήρε 98 αιτήσεις.", "You have no open campaign. Publish one — a recent 100 € campaign received 98 applications."),
+          title: B("Δεν έχεις ανοιχτή καμπάνια. Δημοσίευσε μία. Πρόσφατη καμπάνια 100 € πήρε 98 αιτήσεις.", "You have no open campaign. Publish one. A recent 100 € campaign received 98 applications."),
           cta: B("Καμπάνια", "Campaign"),
           onAction: () => openBrandTab("campaigns"),
         }]
