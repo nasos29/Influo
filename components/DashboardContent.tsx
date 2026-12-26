@@ -183,6 +183,9 @@ interface Account {
   engagement_rate?: string;
   avg_likes?: string;
   oauth_connected?: boolean;
+  is_private?: boolean;
+  posts_count?: number;
+  top_posts?: unknown[];
 }
 
 interface InfluencerData {
@@ -2885,14 +2888,21 @@ export default function DashboardContent({ profile: initialProfile }: { profile:
                 onAction: () => openCreatorTab(missingDeliverables[0].tab),
             }]
             : []),
-        ...(filterPublicPortfolioVideos(profile.videos || []).length === 0
+        ...((profile.accounts || []).some((a) => a.is_private === true || ((a.posts_count ?? 1) === 0 && !(a.top_posts || []).length && String(a.username || '').trim()))
             ? [{
+                id: 'private-account',
+                title: T('Ο λογαριασμός σου φαίνεται ιδιωτικός ή χωρίς δημόσια βίντεο. Κάνε τον δημόσιο (Instagram/TikTok) για να βλέπουν τα brands το περιεχόμενό σου.', 'Your account looks private or has no public videos. Make it public (Instagram/TikTok) so brands can see your content.'),
+                cta: T('Κανάλια', 'Channels'),
+                onAction: () => openEdit('platforms'),
+            }]
+            : filterPublicPortfolioVideos(profile.videos || []).length === 0
+              ? [{
                 id: 'no-videos',
-                title: T('Δεν φαίνεται κανένα βίντεο στο προφίλ σου. Κάνε δημόσιο τον λογαριασμό σου (Instagram/TikTok) και ανέβασε βίντεο στο portfolio, για να σε βλέπουν τα brands.', 'No video shows on your profile. Make your account public (Instagram/TikTok) and upload portfolio videos so brands can see you.'),
+                title: T('Δεν φαίνεται κανένα βίντεο στο προφίλ σου. Ανέβασε βίντεο στο portfolio, για να σε βλέπουν τα brands.', 'No video shows on your profile. Upload portfolio videos so brands can see you.'),
                 cta: T('Βίντεο', 'Videos'),
                 onAction: () => openEdit('portfolio'),
             }]
-            : []),
+              : []),
         ...(unreadMessagesCount > 0
             ? [{
                 id: 'messages',
