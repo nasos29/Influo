@@ -631,7 +631,7 @@ export default function BrandCampaignsSection({
   const [invitingId, setInvitingId] = useState<string | null>(null);
   /** Application id while accept/reject/shortlist is in flight (blocks double submit). */
   const [decidingAppId, setDecidingAppId] = useState<string | null>(null);
-  const [appSort, setAppSort] = useState<"new" | "price" | "followers" | "status">("status");
+  const [appSort, setAppSort] = useState<"new" | "price" | "followers" | "status" | "er" | "rating">("status");
   const [rejectingRestId, setRejectingRestId] = useState<string | null>(null);
   const [cancelApplication, setCancelApplication] = useState<ApplicationRow | null>(null);
   const [cancelApplicationSaving, setCancelApplicationSaving] = useState(false);
@@ -1372,11 +1372,23 @@ export default function BrandCampaignsSection({
     const accounts = Array.isArray(app.influencers?.accounts) ? app.influencers.accounts as Array<{ followers?: unknown }> : [];
     return accounts.reduce((max, a) => Math.max(max, parseFollowerString(String(a.followers ?? "")) || 0), 0);
   };
+
+  const appEr = (app: ApplicationRow): number => {
+    const accounts = Array.isArray(app.profile?.accounts) ? app.profile.accounts : [];
+    let best = 0;
+    for (const a of accounts) {
+      const v = parseFloat(String(a.engagement_rate ?? "").replace("%", "").replace(",", "."));
+      if (Number.isFinite(v)) best = Math.max(best, v);
+    }
+    return best;
+  };
   const sortApps = (apps: ApplicationRow[]): ApplicationRow[] => {
     const statusRank: Record<string, number> = { pending: 0, shortlisted: 1, accepted: 2, completed: 3, rejected: 4, withdrawn: 5 };
     return [...apps].sort((a, b) => {
       if (appSort === "price") return (a.proposed_price ?? Number.MAX_SAFE_INTEGER) - (b.proposed_price ?? Number.MAX_SAFE_INTEGER);
       if (appSort === "followers") return appFollowers(b) - appFollowers(a);
+      if (appSort === "er") return appEr(b) - appEr(a);
+      if (appSort === "rating") return (b.profile?.avg_rating ?? -1) - (a.profile?.avg_rating ?? -1) || (b.profile?.total_reviews ?? 0) - (a.profile?.total_reviews ?? 0);
       if (appSort === "new") return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
       return (statusRank[a.status] ?? 9) - (statusRank[b.status] ?? 9) || new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
     });
@@ -1411,6 +1423,8 @@ export default function BrandCampaignsSection({
         <option value="new">{lang === "el" ? "Νεότερες" : "Newest"}</option>
         <option value="price">{lang === "el" ? "Τιμή (χαμηλή πρώτα)" : "Price (low first)"}</option>
         <option value="followers">{lang === "el" ? "Followers (περισσότεροι πρώτα)" : "Followers (most first)"}</option>
+        <option value="er">Engagement Rate</option>
+        <option value="rating">{lang === "el" ? "Αξιολόγηση" : "Rating"}</option>
       </select>
       {apps.some((a) => a.status === "pending") && apps.some((a) => a.status === "accepted" || a.status === "shortlisted") ? (
         <button type="button" disabled={rejectingRestId === campaignId} onClick={() => void rejectRest(campaignId, apps)} className="min-h-9 rounded-lg border border-red-200 px-3 text-sm text-red-700 hover:bg-red-50 disabled:opacity-50">
