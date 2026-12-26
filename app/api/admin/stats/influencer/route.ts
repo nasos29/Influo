@@ -340,9 +340,10 @@ export async function GET(request: NextRequest) {
     if (stale) {
       return NextResponse.json(stale, { headers: CACHE_HEADERS });
     }
+    console.error("[admin-stats:influencer]", err);
     if (isTimeoutError(err) || err instanceof TimeoutError) {
       return NextResponse.json({ error: "timeout" }, { status: 504, headers: CACHE_HEADERS });
     }
-    throw err;
+    return NextResponse.json({ error: "stats_failed" }, { status: 500, headers: CACHE_HEADERS });
   }
 }
