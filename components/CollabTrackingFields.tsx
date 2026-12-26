@@ -20,6 +20,11 @@ const COPY = {
     baseUrl: "Βάση URL",
     campaign: "utm_campaign",
     creator: "utm_content",
+    helpTitle: "Τι βάζω σε κάθε πεδίο;",
+    helpPromo: "Promo code: ο κωδικός έκπτωσης που θα πει ο creator στο κοινό του, π.χ. TRELA10. Τον δημιουργείτε στο e-shop σας.",
+    helpUtm: "UTM link: link προς το site/προϊόν σας που δείχνει στα Analytics πόσοι ήρθαν από αυτόν τον creator. Φτιάξτε το από κάτω: βάση URL = η σελίδα προορισμού, utm_campaign = όνομα καμπάνιας, utm_content = όνομα creator.",
+    helpSpark: "Spark / Partnership code: κωδικός που δίνει ο creator από TikTok/Instagram για να τρέξετε διαφήμιση με το βίντεό του. Τον συμπληρώνει ο creator.",
+    helpOptional: "Όλα προαιρετικά. Αν δεν τα χρησιμοποιείτε, αφήστε τα κενά.",
   },
   en: {
     title: "Codes & UTM",
@@ -32,6 +37,11 @@ const COPY = {
     baseUrl: "Base URL",
     campaign: "utm_campaign",
     creator: "utm_content",
+    helpTitle: "Τι βάζω σε κάθε πεδίο;",
+    helpPromo: "Promo code: ο κωδικός έκπτωσης που θα πει ο creator στο κοινό του, π.χ. TRELA10. Τον δημιουργείτε στο e-shop σας.",
+    helpUtm: "UTM link: link προς το site/προϊόν σας που δείχνει στα Analytics πόσοι ήρθαν από αυτόν τον creator. Φτιάξτε το από κάτω: βάση URL = η σελίδα προορισμού, utm_campaign = όνομα καμπάνιας, utm_content = όνομα creator.",
+    helpSpark: "Spark / Partnership code: κωδικός που δίνει ο creator από TikTok/Instagram για να τρέξετε διαφήμιση με το βίντεό του. Τον συμπληρώνει ο creator.",
+    helpOptional: "Όλα προαιρετικά. Αν δεν τα χρησιμοποιείτε, αφήστε τα κενά.",
   },
 } as const;
 
@@ -98,7 +108,9 @@ export default function CollabTrackingFields({
   };
 
   return (
-    <div className="rounded-lg border border-slate-200 bg-white p-3 space-y-2 text-sm">
+    <div className="rounded-lg border border-slate-200 bg-white p-3 text-sm">
+      <div className="grid gap-4 md:grid-cols-[1fr_220px]">
+      <div className="space-y-2">
       <p className="font-semibold text-slate-900">{txt.title}</p>
       <label className="block">
         <span className="text-xs text-slate-500">{txt.promo}</span>
@@ -148,6 +160,15 @@ export default function CollabTrackingFields({
       </button>
       {ok ? <p className="text-xs text-emerald-700">{txt.saved}</p> : null}
       {err ? <p className="text-xs text-red-700">{err}</p> : null}
+      </div>
+      <aside className="rounded-lg bg-slate-50 p-3 text-xs leading-relaxed text-slate-600">
+        <p className="font-semibold text-slate-800">{txt.helpTitle}</p>
+        <p className="mt-2">{txt.helpPromo}</p>
+        <p className="mt-2">{txt.helpUtm}</p>
+        <p className="mt-2">{txt.helpSpark}</p>
+        <p className="mt-2 font-medium">{txt.helpOptional}</p>
+      </aside>
+      </div>
     </div>
   );
 }
