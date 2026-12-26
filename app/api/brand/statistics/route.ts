@@ -41,10 +41,21 @@ export async function GET(request: Request) {
 
   const { data: campaigns, error: campaignError } = await admin
     .from("brand_campaigns")
-    .select("status")
+    .select("id, status")
     .eq("brand_id", brandId)
     .limit(1000);
   if (campaignError) return NextResponse.json({ error: campaignError.message }, { status: 500 });
+
+  const campaignIds = (campaigns || []).map((row) => String(row.id)).filter(Boolean);
+  let applicationsReceived = 0;
+  if (campaignIds.length) {
+    const { count, error: appError } = await admin
+      .from("campaign_applications")
+      .select("id", { count: "exact", head: true })
+      .in("campaign_id", campaignIds);
+    if (appError) return NextResponse.json({ error: appError.message }, { status: 500 });
+    applicationsReceived = count ?? 0;
+  }
 
   const stats = aggregateBrandStatistics(
     proposals,
@@ -67,6 +78,7 @@ export async function GET(request: Request) {
   return NextResponse.json(
     {
       ...stats,
+      applicationsReceived,
       collaborations: stats.collaborations.map((row) => ({
         id: row.id,
         creator: names.get(row.influencerId) || "",

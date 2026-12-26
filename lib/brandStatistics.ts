@@ -39,6 +39,7 @@ export type BrandStatistics = {
   activeCampaigns: number;
   totalCampaigns: number;
   uniqueCreators: number;
+  pendingProposals: number;
   months: BrandMonthStat[];
   collaborations: BrandCollaborationStat[];
 };
@@ -143,6 +144,7 @@ export function aggregateBrandStatistics(
     activeCampaigns: campaigns.filter((row) => row.status === "open").length,
     totalCampaigns: campaigns.length,
     uniqueCreators: creators.size,
+    pendingProposals: proposals.filter((row) => row.status === "pending").length,
     months,
     collaborations: collaborations.slice(0, 8),
   };
