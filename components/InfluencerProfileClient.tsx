@@ -2625,7 +2625,7 @@ export default function InfluencerProfile(props: {
                   key={key}
                   className="flex items-center justify-between gap-2 border-b border-slate-100 py-1.5 last:border-0 last:pb-0 first:pt-0"
                 >
-                  <span className="flex min-w-0 items-center gap-1.5">{left}</span>
+                  <span className="flex min-w-0 flex-wrap items-center gap-1.5">{left}</span>
                   <span className="shrink-0">{right}</span>
                 </div>
               );
