@@ -1434,6 +1434,20 @@ export default function BrandCampaignsSection({
     </div>
   );
 
+
+  const toggleApplications = (row: BrandCampaignRow) => {
+    const opening = expandedId !== row.id;
+    setExpandedId(opening ? row.id : null);
+    if (opening) {
+      void loadApplications(row.id);
+      if (typeof window !== "undefined" && window.innerWidth < 1024) {
+        window.setTimeout(() => {
+          document.getElementById(`campaign-apps-${row.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }, 120);
+      }
+    }
+  };
+
   const markDeliverableSeen = async (appId: string) => {
     try {
       const res = await sessionFetch("/api/campaigns/deliverable/seen", {
@@ -2385,7 +2399,7 @@ export default function BrandCampaignsSection({
         ) : (
           <ul className="grid items-start gap-4 md:grid-cols-2">
             {rows.map((row) => (
-              <li key={row.id} className="space-y-3">
+              <li key={row.id} className={expandedId === row.id ? "space-y-3 lg:col-span-2 lg:grid lg:grid-cols-2 lg:items-start lg:gap-4 lg:space-y-0" : "space-y-3"}>
                 <CampaignCard
                   campaign={ownBrand ? { ...row, brands: ownBrand } : row}
                   lang={lang}
@@ -2395,8 +2409,7 @@ export default function BrandCampaignsSection({
                     if (row.status === "draft") {
                       openEdit(row);
                     } else {
-                      setExpandedId(expandedId === row.id ? null : row.id);
-                      if (expandedId !== row.id) void loadApplications(row.id);
+                      toggleApplications(row);
                     }
                   }}
                   footer={
@@ -2415,7 +2428,7 @@ export default function BrandCampaignsSection({
                         </Link>
                       )}
                       <div className="relative z-10 flex flex-wrap gap-2">
-                        <button type="button" onClick={() => { setExpandedId(expandedId === row.id ? null : row.id); if (expandedId !== row.id) void loadApplications(row.id); }} className="text-sm px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50">
+                        <button type="button" onClick={() => toggleApplications(row)} className="text-sm px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50">
                           {t.applications}
                         </button>
                         <button type="button" onClick={() => openEdit(row)} className="text-sm px-3 py-1.5 rounded-lg border border-blue-200 text-blue-700 hover:bg-blue-50">{t.edit}</button>
@@ -2425,7 +2438,7 @@ export default function BrandCampaignsSection({
                   }
                 />
                 {expandedId === row.id && (
-                  <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                  <div id={`campaign-apps-${row.id}`} className="scroll-mt-24 rounded-2xl border border-slate-200 bg-slate-50 p-4">
                     {loadingApps === row.id ? (
                       <div className="h-16 rounded-lg bg-slate-200 animate-pulse" />
                     ) : (appsByCampaign[row.id]?.length ?? 0) === 0 ? (
