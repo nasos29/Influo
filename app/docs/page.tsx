@@ -1272,7 +1272,7 @@ export default function DocsPage() {
             <ul className="list-disc list-inside space-y-2 text-slate-700 mb-6 max-w-prose">
               <li>
                 {lang === 'el'
-                  ? 'Στο φόρμα επιλέγετε παράθυρο αιτήσεων 3, 7 ή 14 ημέρες (προεπιλογή 7)· κλείνει αυτόματα τόσες μέρες μετά το άνοιγμα ή το ξανάνοιγμα. Η κάρτα δείχνει «Κλείνει αυτόματα σε N μέρες» ή «Λήγει σε…».'
+                  ? 'Στη φόρμα επιλέγετε παράθυρο αιτήσεων 3, 7 ή 14 ημέρες (προεπιλογή 7)· κλείνει αυτόματα τόσες μέρες μετά το άνοιγμα ή το ξανάνοιγμα. Η κάρτα δείχνει «Κλείνει αυτόματα σε N μέρες» ή «Λήγει σε…».'
                   : 'In the form you pick a 3, 7, or 14-day application window (default 7); it closes automatically that many days after opening or reopening. The card shows “Closes automatically in N days” or “Ends in…”.'}
               </li>
               <li>

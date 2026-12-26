@@ -2592,7 +2592,7 @@ export default function InfluencerProfile(props: {
                     <span className={platform.color}>
                       <Icon />
                     </span>
-                    <span className="truncate text-xs font-medium text-slate-600">{platform.name}</span>
+                    <span className="whitespace-nowrap text-xs font-medium text-slate-600">{platform.name}</span>
                   </>
                 );
               };
@@ -2694,7 +2694,7 @@ export default function InfluencerProfile(props: {
                               {erFlag && (
                                 <span
                                   title={erFlagHint(erFlag, lang === "el" ? "el" : "en")}
-                                  className="truncate rounded-md bg-amber-50 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-amber-700 ring-1 ring-amber-200/80"
+                                  className="whitespace-nowrap rounded-md bg-amber-50 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-amber-700 ring-1 ring-amber-200/80"
                                 >
                                   {erFlagLabel(erFlag, lang === "el" ? "el" : "en")}
                                 </span>

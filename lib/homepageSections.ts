@@ -43,7 +43,7 @@ export type HomepageSectionDef = {
  * Default homepage order:
  * hero → how_it_works → top_influencers → recent_collaborations → open_campaigns → directory →
  * featured_collaborations («Πραγματικές συνεργασίες στο Influo») → brand_cta («Έχετε Επιχείρηση;») →
- * newly_approved («Νεοί Εγκεκριμένοι Creators») → brand_logos.
+ * newly_approved («Νέοι Εγκεκριμένοι Creators») → brand_logos.
  */
 export const HOMEPAGE_SECTION_REGISTRY: readonly HomepageSectionDef[] = [
   {
@@ -125,7 +125,7 @@ export const HOMEPAGE_SECTION_REGISTRY: readonly HomepageSectionDef[] = [
   },
   {
     id: "newly_approved",
-    title: { el: "Νεοί Εγκεκριμένοι Creators", en: "Newly Approved Creators" },
+    title: { el: "Νέοι Εγκεκριμένοι Creators", en: "Newly Approved Creators" },
     description: {
       el: "Carousel νεοεγκεκριμένων creators.",
       en: "Carousel of newly approved creators.",
