@@ -12,15 +12,12 @@ export const maxDuration = 120;
 function assertCronAuth(request: NextRequest): NextResponse | null {
   const cronSecret = process.env.CRON_SECRET;
   const auth = request.headers.get("authorization");
-  const isVercelCron =
-    request.headers.get("x-vercel-cron") === "1" ||
-    request.headers.get("user-agent")?.includes("vercel-cron");
 
   if (cronSecret) {
-    if (auth !== `Bearer ${cronSecret}` && !isVercelCron) {
+    if (auth !== `Bearer ${cronSecret}`) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
-  } else if (!isVercelCron) {
+  } else {
     return NextResponse.json({ error: "CRON_SECRET not configured" }, { status: 401 });
   }
   return null;

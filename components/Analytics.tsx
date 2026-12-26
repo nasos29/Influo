@@ -1,5 +1,6 @@
 "use client";
 
+import { sessionFetch } from '@/lib/sessionFetch';
 import { useState, useEffect } from 'react';
 import { formatEuro } from '@/lib/formatEuro';
 import { formatDate } from '@/lib/formatDateTime';
@@ -143,7 +144,7 @@ export default function Analytics({ influencerId, lang = 'el' }: AnalyticsProps)
         });
 
         const response = await withTimeout(
-          fetch(`/api/analytics/stats?${params.toString()}`, {
+          sessionFetch(`/api/analytics/stats?${params.toString()}`, {
             signal: controller.signal,
           }),
           20000

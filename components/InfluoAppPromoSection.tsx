@@ -202,7 +202,6 @@ export default function InfluoAppPromoSection({ lang }: { lang: Lang }) {
                 level="M"
                 fgColor="#1e1b4b"
                 bgColor="#ffffff"
-                title={lang === "el" ? "QR για εγκατάσταση της εφαρμογής Influo" : "QR code to install the Influo app"}
                 imageSettings={{
                   src: "/logo-icon.svg",
                   height: 28,

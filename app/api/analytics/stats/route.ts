@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { getServerSupabaseUrl } from "@/lib/supabaseServerUrl";
+import { requireActor } from "@/lib/proposalAccess";
+import { isAdminUser } from "@/lib/apiAuth";
 
 const supabaseAdmin = createClient(getServerSupabaseUrl(),
   process.env.SUPABASE_SERVICE_ROLE_KEY!,
@@ -24,6 +26,14 @@ export async function GET(request: NextRequest) {
     const influencerId = searchParams.get('influencerId');
     const startDate = searchParams.get('startDate');
     const endDate = searchParams.get('endDate');
+
+    const session = await requireActor(request);
+    if (!session) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+    if (session.actor.influencerId !== influencerId && !(await isAdminUser(session.user))) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
 
     if (!influencerId) {
       return NextResponse.json(

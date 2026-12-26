@@ -10,16 +10,11 @@ import { NextRequest, NextResponse } from "next/server";
 export function assertCronAuth(request: NextRequest): NextResponse | null {
   const cronSecret = process.env.CRON_SECRET;
   const auth = request.headers.get("authorization");
-  const isVercelCron =
-    request.headers.get("x-vercel-cron") === "1" ||
-    request.headers.get("user-agent")?.includes("vercel-cron");
-
-  if (cronSecret) {
-    if (auth !== `Bearer ${cronSecret}` && !isVercelCron) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-  } else if (!isVercelCron) {
+  if (!cronSecret) {
     return NextResponse.json({ error: "CRON_SECRET not configured" }, { status: 401 });
+  }
+  if (auth !== `Bearer ${cronSecret}`) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   return null;
 }
