@@ -357,22 +357,26 @@ export default function AdminPlatformStatsTab({ lang }: { lang: "el" | "en" }) {
     const labels = tr[lang];
     try {
       const headers = await adminAuthHeaders();
-      const [overviewRes, trafficRes] = await Promise.all([
-        fetch("/api/admin/stats/overview", { headers, signal }),
-        fetch("/api/admin/stats/traffic", { headers, signal }),
-      ]);
+      // Traffic (GA4) loads separately so a slow Google call never blocks
+      // the platform statistics below.
+      void fetch("/api/admin/stats/traffic", { headers, signal })
+        .then(async (trafficRes) => {
+          const trafficJson = (await trafficRes.json()) as TrafficPayload;
+          if (signal?.aborted) return;
+          setTraffic(trafficRes.ok ? trafficJson : { configured: false, error: labels.trafficLoadError });
+        })
+        .catch(() => {
+          if (!signal?.aborted) setTraffic({ configured: false, error: labels.trafficLoadError });
+        });
+      const overviewRes = await fetch("/api/admin/stats/overview", { headers, signal });
       if (signal?.aborted) return;
       const json = (await overviewRes.json()) as OverviewPayload;
       if (!overviewRes.ok) {
-        setError(json.error || labels.error);
+        setError(labels.error);
         setData(null);
-        setTraffic(null);
         return;
       }
       setData(json);
-      const trafficJson = (await trafficRes.json()) as TrafficPayload;
-      if (signal?.aborted) return;
-      setTraffic(trafficRes.ok ? trafficJson : { configured: false, error: labels.trafficLoadError });
     } catch (err) {
       if (signal?.aborted || (err instanceof DOMException && err.name === "AbortError")) return;
       setError(tr[lang].error);

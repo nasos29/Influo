@@ -62,6 +62,7 @@ async function fetchAccessToken(clientEmail: string, privateKey: string): Promis
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body,
+      signal: AbortSignal.timeout(5000),
     });
     const json = (await res.json()) as { access_token?: string; expires_in?: number; error?: string };
     if (!res.ok || !json.access_token) return null;
@@ -105,6 +106,7 @@ async function runReport(
         "Content-Type": "application/json",
       },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) return null;
     return (await res.json()) as RunReportResponse;

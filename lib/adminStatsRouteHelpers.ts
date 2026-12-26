@@ -9,7 +9,7 @@ import {
 } from "@/lib/adminPlatformStats";
 import { STATS_SWR_MS } from "@/lib/adminStatsSingleFlight";
 
-export const STATS_REQUEST_TIMEOUT_MS = 8000;
+export const STATS_REQUEST_TIMEOUT_MS = 20000;
 export const OVERVIEW_CACHE_MS = STATS_SWR_MS;
 export const INFLUENCER_CACHE_MS = STATS_SWR_MS;
 export const QUERY_BATCH_SIZE = 8;
