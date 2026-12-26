@@ -1014,6 +1014,7 @@ export default function DocsPage() {
                       'Μετά την αποδοχή, και οι δύο αποδέχεστε τη συμφωνία συνεργασίας.',
                       'Ο creator επικολλά το παραδοτέο στο σχετικό πεδίο. Εσείς εγκρίνετε ή ζητάτε αλλαγές· μπορεί να επανυποβάλει.',
                       'Η συνεργασία ολοκληρώνεται όταν εγκρίνετε το δημοσιευμένο link, ή όταν επιβεβαιωθεί η παρουσία σε εκδήλωση (αν χρειαστεί, με βοήθεια της ομάδας Influo).',
+                      'Χωρίς παραδοτέο, η συνεργασία δεν φαίνεται στο προφίλ και στα στατιστικά του creator και το brand δεν μπορεί να τον αξιολογήσει.',
                     ]
                   : [
                       'You send the proposal from the profile or by inviting the creator to a campaign.',
@@ -1022,6 +1023,7 @@ export default function DocsPage() {
                       'After acceptance, both sides accept the collaboration agreement.',
                       'The creator pastes the deliverable in the field. You approve or request changes; they can resubmit.',
                       'The collaboration is completed when you approve the published link, or when event attendance is confirmed (the Influo team may help confirm an event).',
+                      'Without a deliverable, the collaboration does not appear on the creator profile or stats, and the brand cannot review them.',
                     ]
               }
             />
