@@ -2885,6 +2885,14 @@ export default function DashboardContent({ profile: initialProfile }: { profile:
                 onAction: () => openCreatorTab(missingDeliverables[0].tab),
             }]
             : []),
+        ...(filterPublicPortfolioVideos(profile.videos || []).length === 0
+            ? [{
+                id: 'no-videos',
+                title: T('Δεν φαίνεται κανένα βίντεο στο προφίλ σου. Κάνε δημόσιο τον λογαριασμό σου (Instagram/TikTok) και ανέβασε βίντεο στο portfolio, για να σε βλέπουν τα brands.', 'No video shows on your profile. Make your account public (Instagram/TikTok) and upload portfolio videos so brands can see you.'),
+                cta: T('Βίντεο', 'Videos'),
+                onAction: () => openEdit('portfolio'),
+            }]
+            : []),
         ...(unreadMessagesCount > 0
             ? [{
                 id: 'messages',
