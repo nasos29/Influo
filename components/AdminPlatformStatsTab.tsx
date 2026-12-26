@@ -94,6 +94,10 @@ const tr = {
     conversations: "Συνομιλίες",
     proposals: "Νέες προτάσεις",
     campaigns: "Νέες καμπάνιες brands",
+    applicationsKpi: "Αιτήσεις καμπανιών",
+    collaborationsKpi: "Συνεργασίες (σύνολο)",
+    approvedTotal: "Εγκεκριμένοι creators (σύνολο)",
+    brandsVerified: "Επαληθευμένες επιχειρήσεις (σύνολο)",
     empty: "—",
   },
   en: {
@@ -142,6 +146,10 @@ const tr = {
     conversations: "Conversations",
     proposals: "New proposals",
     campaigns: "New brand campaigns",
+    applicationsKpi: "Campaign applications",
+    collaborationsKpi: "Collaborations (total)",
+    approvedTotal: "Approved creators (total)",
+    brandsVerified: "Verified businesses (total)",
     empty: "—",
   },
 } as const;
@@ -506,6 +514,18 @@ export default function AdminPlatformStatsTab({ lang }: { lang: "el" | "en" }) {
         <KpiCard label={txt.conversations} kpi={k.conversations} lang={lang} showTotal />
         <KpiCard label={txt.proposals} kpi={k.proposals_created} lang={lang} />
         <KpiCard label={txt.campaigns} kpi={k.campaigns_created} lang={lang} />
+        {k.applications_created ? (
+          <KpiCard label={txt.applicationsKpi} kpi={k.applications_created} lang={lang} />
+        ) : null}
+        {k.collaborations ? (
+          <KpiCard label={txt.collaborationsKpi} kpi={k.collaborations} lang={lang} showTotal />
+        ) : null}
+        {k.influencers_approved ? (
+          <KpiCard label={txt.approvedTotal} kpi={k.influencers_approved} lang={lang} showTotal />
+        ) : null}
+        {k.brands_verified ? (
+          <KpiCard label={txt.brandsVerified} kpi={k.brands_verified} lang={lang} showTotal />
+        ) : null}
       </div>
 
       <div className="grid md:grid-cols-2 gap-4">
