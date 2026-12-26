@@ -1060,6 +1060,15 @@ export default function BrandDashboardContent() {
   const [announcementsLoading, setAnnouncementsLoading] = useState(false);
   const [announcementsError, setAnnouncementsError] = useState<string | null>(null);
   const [activeCampaignCount, setActiveCampaignCount] = useState(0);
+  const [campaignAlertsInfo, setCampaignAlertsInfo] = useState<{ expiringDays: number | null; openWithoutApps: boolean }>({ expiringDays: null, openWithoutApps: false });
+  const [logoLowRes, setLogoLowRes] = useState(false);
+  useEffect(() => {
+    if (!brandData?.logo_url) { setLogoLowRes(false); return; }
+    const img = new window.Image();
+    img.onload = () => setLogoLowRes(Math.min(img.naturalWidth, img.naturalHeight) < 200);
+    img.onerror = () => setLogoLowRes(false);
+    img.src = brandData.logo_url;
+  }, [brandData?.logo_url]);
   const [totalCampaignCount, setTotalCampaignCount] = useState(0);
   const [campaignDealRows, setCampaignDealRows] = useState<CampaignDealCountRow[]>([]);
   const [pendingCampaignApplicationsCount, setPendingCampaignApplicationsCount] = useState(0);
@@ -1351,7 +1360,7 @@ export default function BrandDashboardContent() {
         if (!cancelled && typeof count === "number") setActiveCampaignCount(count);
         const { data: camps } = await supabase
           .from("brand_campaigns")
-          .select("id")
+          .select("id, status, deadline, created_at")
           .eq("brand_id", brandData.id);
         if (!cancelled) setTotalCampaignCount(camps?.length ?? 0);
         if (camps?.length) {
@@ -1365,6 +1374,25 @@ export default function BrandDashboardContent() {
           if (!cancelled && !appsErr) setCampaignDealRows((apps || []) as CampaignDealCountRow[]);
         } else if (!cancelled) {
           setCampaignDealRows([]);
+        }
+        if (!cancelled && camps?.length) {
+          const now = Date.now();
+          let expiringDays: number | null = null;
+          for (const c of camps as Array<{ status?: string; deadline?: string | null }>) {
+            if (c.status === "open" && c.deadline) {
+              const days = Math.ceil((new Date(c.deadline).getTime() - now) / 86400000);
+              if (days >= 0 && days <= 3 && (expiringDays === null || days < expiringDays)) expiringDays = days;
+            }
+          }
+          const { data: allApps } = await supabase
+            .from("campaign_applications")
+            .select("campaign_id")
+            .in("campaign_id", camps.map((c) => c.id));
+          const withApps = new Set((allApps || []).map((a) => String(a.campaign_id)));
+          const openWithoutApps = (camps as Array<{ id: string; status?: string; created_at?: string }>).some(
+            (c) => c.status === "open" && !withApps.has(String(c.id)) && c.created_at && now - new Date(c.created_at).getTime() > 2 * 86400000
+          );
+          setCampaignAlertsInfo({ expiringDays, openWithoutApps });
         }
       } catch (error) {
         console.error("[Brand Dashboard] campaign snapshot", error);
@@ -2296,6 +2324,46 @@ export default function BrandDashboardContent() {
           }]
         : [];
     })()),
+    ...(pendingCampaignApplicationsCount > 0
+      ? [{
+          id: "pending-apps",
+          title: B(`Έχεις ${pendingCampaignApplicationsCount} αιτήσεις creators που περιμένουν απάντηση. Όσο πιο γρήγορα απαντάς, τόσο περισσότερες συνεργασίες κλείνεις.`, `You have ${pendingCampaignApplicationsCount} creator applications awaiting a reply. The faster you reply, the more collaborations you close.`),
+          cta: B("Αιτήσεις", "Applications"),
+          onAction: () => openBrandTab("campaigns"),
+        }]
+      : []),
+    ...(brandData?.verified && activeCampaignCount === 0
+      ? [{
+          id: "no-open-campaign",
+          title: B("Δεν έχεις ανοιχτή καμπάνια. Δημοσίευσε μία — πρόσφατη καμπάνια 100 € πήρε 98 αιτήσεις.", "You have no open campaign. Publish one — a recent 100 € campaign received 98 applications."),
+          cta: B("Καμπάνια", "Campaign"),
+          onAction: () => openBrandTab("campaigns"),
+        }]
+      : []),
+    ...(campaignAlertsInfo.expiringDays !== null
+      ? [{
+          id: "campaign-expiring",
+          title: B(`Η καμπάνια σου λήγει σε ${campaignAlertsInfo.expiringDays} ${campaignAlertsInfo.expiringDays === 1 ? "μέρα" : "μέρες"}. Διάλεξε creators πριν κλείσει.`, `Your campaign ends in ${campaignAlertsInfo.expiringDays} day(s). Choose creators before it closes.`),
+          cta: B("Καμπάνιες", "Campaigns"),
+          onAction: () => openBrandTab("campaigns"),
+        }]
+      : []),
+    ...(campaignAlertsInfo.openWithoutApps
+      ? [{
+          id: "campaign-no-apps",
+          title: B("Η καμπάνια σου δεν έχει αιτήσεις ακόμα. Δοκίμασε να ανεβάσεις λίγο το budget ή να προσκαλέσεις creators απευθείας.", "Your campaign has no applications yet. Try raising the budget a little or inviting creators directly."),
+          cta: B("Καμπάνιες", "Campaigns"),
+          onAction: () => openBrandTab("campaigns"),
+        }]
+      : []),
+    ...(logoLowRes
+      ? [{
+          id: "logo-lowres",
+          title: B("Το λογότυπό σου φαίνεται θολό. Ανέβασε ένα πιο καθαρό για να σε εμπιστεύονται οι creators.", "Your logo looks blurry. Upload a clearer one so creators trust you."),
+          cta: B("Λογότυπο", "Logo"),
+          onAction: () => openBrandEdit("logo"),
+        }]
+      : []),
     ...(openAgreements > 0
       ? [{
           id: "agreements",
