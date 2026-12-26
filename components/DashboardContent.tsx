@@ -2328,6 +2328,14 @@ export default function DashboardContent({ profile: initialProfile }: { profile:
     const [announcementsError, setAnnouncementsError] = useState<null | 'timeout' | 'error'>(null);
     const [announcementsAttempt, setAnnouncementsAttempt] = useState(0);
     const [profileViews, setProfileViews] = useState<number | null>(null);
+    const [avatarLowResExisting, setAvatarLowResExisting] = useState(false);
+    useEffect(() => {
+        if (!profile?.avatar_url) { setAvatarLowResExisting(false); return; }
+        const img = new Image();
+        img.onload = () => setAvatarLowResExisting(Math.min(img.naturalWidth, img.naturalHeight) < 400);
+        img.onerror = () => setAvatarLowResExisting(false);
+        img.src = profile.avatar_url;
+    }, [profile?.avatar_url]);
     const [profileViewsState, setProfileViewsState] = useState<'loading' | 'ready' | 'error'>('loading');
     const [profileViewsAttempt, setProfileViewsAttempt] = useState(0);
     const [openCampaignIds, setOpenCampaignIds] = useState<string[]>([]);
@@ -2914,6 +2922,14 @@ export default function DashboardContent({ profile: initialProfile }: { profile:
                 onAction: () => openEdit('portfolio'),
             }]
               : []),
+        ...(avatarLowResExisting
+            ? [{
+                id: 'avatar-lowres',
+                title: T('Η φωτογραφία προφίλ σου έχει χαμηλή ανάλυση και φαίνεται θολή. Ανέβασε μια πιο καθαρή (τουλάχιστον 400×400) — θα έχεις περισσότερες πιθανότητες για προτάσεις από brands.', 'Your profile photo is low resolution and looks blurry. Upload a clearer one (at least 400x400) — you will get more brand offers.'),
+                cta: T('Φωτογραφία', 'Photo'),
+                onAction: () => openEdit('basics'),
+            }]
+            : []),
         ...(unreadMessagesCount > 0
             ? [{
                 id: 'messages',
