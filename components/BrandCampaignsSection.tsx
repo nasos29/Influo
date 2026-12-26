@@ -262,7 +262,7 @@ const txt = langPack({
   empty_cta: { el: "Δημιούργησε την πρώτη σου καμπάνια", en: "Create your first campaign" },
   form_title: { el: "Τίτλος", en: "Title" },
   form_desc: { el: "Περιγραφή", en: "Description" },
-  form_budget: { el: "Budget (€)", en: "Budget (€)" },
+  form_budget: { el: "Budget ανά creator (€)", en: "Budget per creator (€)" },
   form_category: { el: "Κατηγορία", en: "Category" },
   form_deliverables: { el: "Παράδοση / deliverables (προαιρετικό)", en: "Deliverables (optional)" },
   form_app_window: { el: "Παράθυρο αιτήσεων", en: "Application window" },
@@ -1978,6 +1978,7 @@ export default function BrandCampaignsSection({
                     {(form.compensation_type === "money" || form.compensation_type === "both") && req}
                   </label>
                   <input id="cf-budget" type="number" inputMode="decimal" min={0} step={1} value={form.budget} onChange={(e) => { setForm({ ...form, budget: e.target.value }); clearFieldError("budget"); }} className={inputCls(fieldErrors.budget)} />
+                  {parseFloat(form.budget) > 0 && parseInt(form.slots, 10) > 0 && (<p className="text-xs text-slate-500 mt-1">{lang === "el" ? `Σύνολο για ${form.slots} creators: ${Math.round(parseFloat(form.budget) * parseInt(form.slots, 10))} €` : `Total for ${form.slots} creators: €${Math.round(parseFloat(form.budget) * parseInt(form.slots, 10))}`}</p>)}
                   <FieldError msg={fieldErrors.budget} />
                 </div>
                 <div>
@@ -2148,13 +2149,13 @@ export default function BrandCampaignsSection({
                 </dl>
                 <ReachEstimate lang={lang} form={form} />
                 <div className="mt-4">
-                  <label htmlFor="cf-status" className="block text-sm font-medium text-slate-700 mb-1">{t.form_status}</label>
-                  <select id="cf-status" value={form.status} onChange={(e) => { setForm({ ...form, status: e.target.value as typeof form.status }); clearFieldError("status"); }} className={`${inputCls(fieldErrors.status)} bg-white max-w-xs`}>
-                    <option value="draft">{t.status_draft}</option>
-                    <option value="open" disabled={!brandVerified}>{t.status_open}</option>
-                    <option value="closed">{t.status_closed}</option>
-                  </select>
-                  {!brandVerified && <p className="text-xs text-amber-800 mt-1">{x.open_locked}</p>}
+                  <p className="block text-sm font-medium text-slate-700 mb-2">{lang === "el" ? "Τι θέλετε να κάνετε;" : "What do you want to do?"}</p>
+                  <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={t.form_status}>
+                    <button type="button" role="radio" aria-checked={form.status === "open"} disabled={!brandVerified} onClick={() => { setForm({ ...form, status: "open" }); clearFieldError("status"); }} className={`min-h-11 rounded-xl border px-4 text-sm font-semibold disabled:opacity-50 ${form.status === "open" ? "border-blue-600 bg-blue-600 text-white" : "border-slate-300 bg-white text-slate-700"}`}>{lang === "el" ? "Δημοσίευση τώρα" : "Publish now"}</button>
+                    <button type="button" role="radio" aria-checked={form.status === "draft"} onClick={() => { setForm({ ...form, status: "draft" }); clearFieldError("status"); }} className={`min-h-11 rounded-xl border px-4 text-sm font-semibold ${form.status === "draft" ? "border-slate-900 bg-slate-900 text-white" : "border-slate-300 bg-white text-slate-700"}`}>{lang === "el" ? "Αποθήκευση ως πρόχειρο" : "Save as draft"}</button>
+                    {editing !== "new" && (<button type="button" role="radio" aria-checked={form.status === "closed"} onClick={() => setForm({ ...form, status: "closed" })} className={`min-h-11 rounded-xl border px-4 text-sm font-semibold ${form.status === "closed" ? "border-slate-900 bg-slate-900 text-white" : "border-slate-300 bg-white text-slate-700"}`}>{t.status_closed}</button>)}
+                  </div>
+                  {!brandVerified && <p className="text-xs text-amber-800 mt-2">{lang === "el" ? "Η επιχείρησή σας δεν έχει εγκριθεί ακόμη. Το προσχέδιο αποθηκεύεται εδώ και μπορείτε να το δημοσιεύσετε μόλις εγκριθείτε." : "Your business is not approved yet. The draft is saved here and you can publish it once approved."}</p>}
                   <FieldError msg={fieldErrors.status} />
                 </div>
               </div>
@@ -2177,11 +2178,11 @@ export default function BrandCampaignsSection({
                       compensation_type: form.compensation_type || null,
                       min_followers: form.min_followers ? parseInt(form.min_followers, 10) : null,
                       location: form.location || null,
-                      status: "open",
+                      status: form.status,
                       slots: form.slots ? parseInt(form.slots, 10) : null,
                       slots_filled: 0,
                       requires_presence: form.requires_presence,
-                      brands: siteBrand?.logo ? { brand_name: siteBrand.name, logo_url: siteBrand.logo } : undefined,
+                      brands: ownBrand || (siteBrand?.logo ? { brand_name: siteBrand.name, logo_url: siteBrand.logo } : undefined),
                     }}
                   />
                 </div>

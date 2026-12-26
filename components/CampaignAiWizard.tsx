@@ -142,7 +142,7 @@ export default function CampaignAiWizard({ onClose, onApply }: { onClose: () => 
       const res = await sessionFetch("/api/campaigns/ai-draft", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ goal, category, product, age, gender, inPerson, location, platforms, content: content.filter((c) => allowedContent(platforms).has(c)), budget: Number(budget) || 0, slots: Number(slots) || 0, timing, ...(fromSource ? { website: website.trim(), goal: siteGoal } : {}) }),
+        body: JSON.stringify({ goal, category, product, age, gender, inPerson, location, platforms, content: content.filter((c) => allowedContent(platforms).has(c)), budget: Number(budget) || 0, slots: Number(slots) || 0, timing, ...(website.trim() ? { website: website.trim() } : {}), ...(fromSource ? { goal: siteGoal } : {}) }),
       });
       const data = (await res.json().catch(() => ({}))) as {
         draft?: { title: string; description: string; deliverables: string; slots: number | null; pricePerCreator: number | null; marketMedian?: number | null; marketNote?: { el: string; en: string } | null; location: string; compensation: "money" | "product"; budget: number | null; timing: string; requiresPresence?: boolean; category?: string; platforms?: string[] };
@@ -199,7 +199,7 @@ export default function CampaignAiWizard({ onClose, onApply }: { onClose: () => 
         <div className="flex items-start justify-between gap-3">
           <div>
             <h3 id="ai-wiz-title" className="text-lg font-semibold text-slate-900">Δημιουργία καμπάνιας με AI</h3>
-            <p className="text-xs text-slate-500 mt-0.5">{result ? "Ελέγξτε το προσχέδιο. Θα μπορείτε να το αλλάξετε πριν τη δημοσίευση." : q === 0 ? "Γρήγορη αρχή" : `Ερώτηση ${q}/6`}</p>
+            <p className="text-xs text-slate-500 mt-0.5">{result ? "Ελέγξτε το προσχέδιο. Θα μπορείτε να το αλλάξετε πριν τη δημοσίευση." : `Ερώτηση ${q + 1}/7`}</p>
           </div>
           <button type="button" onClick={onClose} className="text-slate-500 hover:text-slate-800 text-sm" aria-label="Κλείσιμο">✕</button>
         </div>
@@ -209,19 +209,10 @@ export default function CampaignAiWizard({ onClose, onApply }: { onClose: () => 
             {notice && q > 0 && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">{notice}</p>}
             {q === 0 && (
               <div className="space-y-3">
-                <p className="text-sm font-medium text-slate-800">Δημιούργησε την καμπάνια σου από το website σου</p>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <input value={website} maxLength={300} inputMode="url" onChange={(e) => setWebsite(e.target.value)} className={sel} placeholder="π.χ. mybrand.gr" aria-label="Website" />
-                  <select value={siteGoal} onChange={(e) => { setSiteGoal(e.target.value); if (e.target.value) setGoal(e.target.value); }} className={sel} aria-label="Τι θέλεις να πετύχεις;" required>
-                    <option value="">Τι θέλεις να πετύχεις;</option>
-                    <option value="awareness">Αναγνωρισιμότητα</option>
-                    <option value="sales">Πωλήσεις</option>
-                    <option value="launch">Launch προϊόντος</option>
-                    <option value="ugc">UGC βίντεο</option>
-                    <option value="event">Event</option>
-                  </select>
-                </div>
-                <p className="text-xs text-slate-500">Διαβάζουμε μόνο δημόσιες πληροφορίες (κείμενο, λογότυπο, χρώματα). Θα μπορείτε να αλλάξετε τα πάντα πριν τη δημοσίευση.</p>
+                <p className="text-sm font-medium text-slate-800">Ποιο είναι το website σας;</p>
+                <input value={website} maxLength={300} inputMode="url" onChange={(e) => setWebsite(e.target.value)} className={sel} placeholder="π.χ. mybrand.gr" aria-label="Website" />
+                <button type="button" onClick={() => { setWebsite(""); setError(null); setQ(1); }} className="text-sm font-medium text-blue-700 hover:underline">Δεν έχω website</button>
+                <p className="text-xs text-slate-500">Αν δώσετε website, διαβάζουμε μόνο δημόσιες πληροφορίες (κείμενο, λογότυπο, χρώματα) για να ετοιμάσουμε καλύτερο προσχέδιο. Στη συνέχεια θα απαντήσετε λίγες σύντομες ερωτήσεις. Θα μπορείτε να αλλάξετε τα πάντα πριν τη δημοσίευση.</p>
               </div>
             )}
             {q === 1 && (
@@ -340,10 +331,7 @@ export default function CampaignAiWizard({ onClose, onApply }: { onClose: () => 
             {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
             <div className="flex items-center gap-2 pt-2">
               {q === 0 && (
-                <>
-                  <button type="button" onClick={() => { setError(null); setQ(1); }} className="px-4 py-2 rounded-lg border border-slate-300 text-sm text-slate-700">Με ερωτήσεις</button>
-                  <button type="button" onClick={() => generate(true)} disabled={loading} className="ml-auto px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium disabled:opacity-60">{loading ? "Ανάλυση…" : "Δημιουργία"}</button>
-                </>
+                <button type="button" onClick={() => { setError(null); setQ(1); }} className="ml-auto px-4 py-2 rounded-lg bg-slate-900 text-white text-sm font-medium">Συνέχεια</button>
               )}
               {q > 0 && <button type="button" onClick={() => { setError(null); setQ(q - 1); }} className="px-4 py-2 rounded-lg border border-slate-300 text-sm text-slate-700">Πίσω</button>}
               {q === 0 ? null : q < 6 ? (
