@@ -492,6 +492,7 @@ const EditModal = ({
     const { phaseForUrl: portfolioLinkPhase } = usePortfolioLinkStatus(String(user.id), portfolioUrlsForLinkStatus);
     const [loading, setLoading] = useState(false);
     const [avatarFile, setAvatarFile] = useState<File | null>(null);
+    const [avatarLowRes, setAvatarLowRes] = useState(false);
     const [avatarPreview, setAvatarPreview] = useState<string | null>(user.avatar_url || null);
     
     const [servicePrices, setServicePrices] = useState<CreatorServicePrices>(() =>
@@ -1379,7 +1380,12 @@ const EditModal = ({
                                                 const file = e.target.files?.[0];
                                                 if (file) {
                                                     setAvatarFile(file);
-                                                    setAvatarPreview(URL.createObjectURL(file));
+                                                    const url = URL.createObjectURL(file);
+                                                    setAvatarPreview(url);
+                                                    const img = new Image();
+                                                    img.onload = () => setAvatarLowRes(Math.min(img.naturalWidth, img.naturalHeight) < 400);
+                                                    img.onerror = () => setAvatarLowRes(false);
+                                                    img.src = url;
                                                 }
                                             }}
                                             className="hidden"
@@ -1389,6 +1395,11 @@ const EditModal = ({
                                         </span>
                                     </label>
                                     <p className="text-xs text-slate-500 mt-1">{L("PNG, JPG ή GIF έως 5MB", "PNG, JPG or GIF up to 5MB")}</p>
+                                    {avatarLowRes ? (
+                                        <p className="mt-2 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-900">
+                                            {L("Η φωτογραφία έχει χαμηλή ανάλυση και μπορεί να φαίνεται θολή. Ανέβασε μια πιο καθαρή (τουλάχιστον 400×400) — τα προφίλ με καθαρή φωτογραφία έχουν περισσότερες πιθανότητες για προτάσεις από brands.", "This photo is low resolution and may look blurry. Upload a clearer one (at least 400x400) — profiles with a clear photo get more brand offers.")}
+                                        </p>
+                                    ) : null}
                                 </div>
                             </div>
                         </div>
