@@ -111,8 +111,8 @@ export default function CollabTrackingFields({
 
   return (
     <div className="rounded-lg border border-slate-200 bg-white p-3 text-sm">
-      <div className="grid gap-4 md:grid-cols-[1fr_220px]">
-      <div className="space-y-2">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_220px]">
+      <div className="min-w-0 space-y-2">
       <p className="font-semibold text-slate-900">{txt.title}</p>
       <label className="block">
         <span className="text-xs text-slate-500">{txt.promo}</span>
