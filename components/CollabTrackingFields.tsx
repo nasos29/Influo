@@ -24,6 +24,7 @@ const COPY = {
     helpPromo: "Promo code: ο κωδικός έκπτωσης που θα πει ο creator στο κοινό του, π.χ. TRELA10. Τον δημιουργείτε στο e-shop σας.",
     helpUtm: "UTM link: link προς το site/προϊόν σας που δείχνει στα Analytics πόσοι ήρθαν από αυτόν τον creator. Φτιάξτε το από κάτω: βάση URL = η σελίδα προορισμού, utm_campaign = όνομα καμπάνιας, utm_content = όνομα creator.",
     helpSpark: "Spark / Partnership code: κωδικός που δίνει ο creator από TikTok/Instagram για να τρέξετε διαφήμιση με το βίντεό του. Τον συμπληρώνει ο creator.",
+    sparkHint: "Spark code: από το TikTok/Instagram του βίντεό σου, ώστε το brand να μπορεί να το τρέξει ως διαφήμιση. Προαιρετικό.",
     helpOptional: "Όλα προαιρετικά. Αν δεν τα χρησιμοποιείτε, αφήστε τα κενά.",
   },
   en: {
@@ -41,6 +42,7 @@ const COPY = {
     helpPromo: "Promo code: ο κωδικός έκπτωσης που θα πει ο creator στο κοινό του, π.χ. TRELA10. Τον δημιουργείτε στο e-shop σας.",
     helpUtm: "UTM link: link προς το site/προϊόν σας που δείχνει στα Analytics πόσοι ήρθαν από αυτόν τον creator. Φτιάξτε το από κάτω: βάση URL = η σελίδα προορισμού, utm_campaign = όνομα καμπάνιας, utm_content = όνομα creator.",
     helpSpark: "Spark / Partnership code: κωδικός που δίνει ο creator από TikTok/Instagram για να τρέξετε διαφήμιση με το βίντεό του. Τον συμπληρώνει ο creator.",
+    sparkHint: "Spark code: από το TikTok/Instagram του βίντεό σου, ώστε το brand να μπορεί να το τρέξει ως διαφήμιση. Προαιρετικό.",
     helpOptional: "Όλα προαιρετικά. Αν δεν τα χρησιμοποιείτε, αφήστε τα κενά.",
   },
 } as const;
@@ -144,6 +146,7 @@ export default function CollabTrackingFields({
       ) : null}
       <label className="block">
         <span className="text-xs text-slate-500">{txt.spark}</span>
+        {!isBrand ? <span className="block text-[11px] text-slate-400">{txt.sparkHint}</span> : null}
         <input
           value={spark}
           onChange={(e) => setSpark(e.target.value)}
