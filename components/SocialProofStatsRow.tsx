@@ -4,7 +4,7 @@ import type { CSSProperties } from "react";
 import CountUp from "@/components/CountUp";
 import type { SocialProofStats } from "@/lib/loadSocialProofStats";
 import { openCampaignsLabel } from "@/lib/pluralize";
-import { Building2, Handshake, Megaphone, Star, Users } from "lucide-react";
+import { Building2, Eye, Handshake, Megaphone, Star, Users } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 type Lang = "el" | "en";
 
@@ -25,12 +25,14 @@ const COPY = {
     creators: "ενεργοί creators",
     brands: "brands",
     rating: "μέση αξιολόγηση",
+    views: "συνολικές προβολές στα social",
   },
   en: {
     completed: "completed collaborations",
     creators: "active creators",
     brands: "brands",
     rating: "average rating",
+    views: "total social views",
   },
 } as const;
 
@@ -39,6 +41,7 @@ const STAT_ICONS: Record<string, LucideIcon> = {
   creators: Users,
   brands: Building2,
   openCampaigns: Megaphone,
+  views: Eye,
   rating: Star,
 };
 
@@ -74,7 +77,7 @@ export default function SocialProofStatsRow({
   showAverageRating?: boolean;
 }) {
   const txt = COPY[lang];
-  const items: Array<{ key: string; value: number; label: string; kind: "int" | "rating" }> = [];
+  const items: Array<{ key: string; value: number; label: string; kind: "int" | "rating" | "views" }> = [];
 
   if (typeof stats.completedCollaborations === "number" && stats.completedCollaborations > 0) {
     items.push({
@@ -89,6 +92,9 @@ export default function SocialProofStatsRow({
   }
   if (typeof stats.brandsCount === "number" && stats.brandsCount > 0) {
     items.push({ key: "brands", value: stats.brandsCount, label: txt.brands, kind: "int" });
+  }
+  if (typeof stats.totalViews === "number" && stats.totalViews > 0) {
+    items.push({ key: "views", value: stats.totalViews, label: txt.views, kind: "views" });
   }
   if (typeof openCampaignsCount === "number" && openCampaignsCount > 0) {
     items.push({
@@ -135,17 +141,25 @@ export default function SocialProofStatsRow({
             return (
               <li
                 key={item.key}
-                className={`flex min-w-0 flex-col items-center justify-center rounded-2xl border border-white/70 bg-white/92 px-3 py-5 text-center shadow-lg shadow-indigo-950/10 backdrop-blur-md ring-1 ring-white/50 sm:px-5 sm:py-6 md:px-6 ${
+                className={`flex min-w-0 flex-col items-center justify-center rounded-2xl px-3 py-5 text-center backdrop-blur-md sm:px-5 sm:py-6 md:px-6 ${
+                  item.key === "views"
+                    ? "border border-indigo-400/40 bg-gradient-to-br from-indigo-600 via-violet-600 to-indigo-800 shadow-xl shadow-indigo-600/30 ring-1 ring-white/30"
+                    : "border border-white/70 bg-white/92 shadow-lg shadow-indigo-950/10 ring-1 ring-white/50"
+                } ${
                   centerFifthOnMobile ? "col-span-2 max-w-xs justify-self-center sm:col-span-1 sm:max-w-none" : ""
                 }`}
               >
                 {Icon ? (
                   <div
-                    className="mb-3 flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500/15 via-indigo-600/12 to-indigo-800/20 ring-1 ring-indigo-200/60 sm:h-14 sm:w-14"
+                    className={`mb-3 flex h-12 w-12 shrink-0 items-center justify-center rounded-xl sm:h-14 sm:w-14 ${
+                      item.key === "views"
+                        ? "bg-white/20 ring-1 ring-white/40"
+                        : "bg-gradient-to-br from-indigo-500/15 via-indigo-600/12 to-indigo-800/20 ring-1 ring-indigo-200/60"
+                    }`}
                     aria-hidden
                   >
                     <Icon
-                      className="h-6 w-6 text-indigo-600 sm:h-7 sm:w-7"
+                      className={`h-6 w-6 sm:h-7 sm:w-7 ${item.key === "views" ? "text-white" : "text-indigo-600"}`}
                       strokeWidth={2.25}
                     />
                   </div>
@@ -158,11 +172,19 @@ export default function SocialProofStatsRow({
                         ★
                       </span>
                     </>
+                  ) : item.kind === "views" ? (
+                    <span className="text-white">
+                      {new Intl.NumberFormat(lang === "el" ? "el-GR" : "en-GB", {
+                        notation: "compact",
+                        compactDisplay: "short",
+                        maximumFractionDigits: 1,
+                      }).format(item.value)}
+                    </span>
                   ) : (
                     <CountUp value={item.value} className={GRADIENT_NUMBER} />
                   )}
                 </p>
-                <p className="mt-2 px-0.5 text-xs font-medium leading-snug text-slate-600 sm:text-sm md:text-base">
+                <p className={`mt-2 px-0.5 text-xs font-medium leading-snug sm:text-sm md:text-base ${item.key === "views" ? "text-indigo-100" : "text-slate-600"}`}>
                   {item.label}
                 </p>
               </li>

@@ -3,6 +3,7 @@ import { isBrandTargetReview } from "@/lib/brandReview";
 import { testBrandIdsFilter } from "@/lib/testBrandIds";
 
 export type SocialProofStats = {
+  totalViews?: number | null;
   completedCollaborations: number | null;
   activeCreators: number | null;
   brandsCount: number | null;
@@ -139,7 +140,13 @@ export async function loadSocialProofStats(): Promise<SocialProofStats> {
     if (!cached.error && cached.data?.computed_at) {
       const age = Date.now() - Date.parse(String(cached.data.computed_at));
       if (Number.isFinite(age) && age >= 0 && age < ONE_DAY_MS) {
-        return rowToStats(cached.data as CacheRow, true);
+        const base = rowToStats(cached.data as CacheRow, true);
+        try {
+          const { loadBrandCollaborationShowcases } = await import("@/lib/loadBrandCollaborationShowcases");
+          const { computeCollaborationsProofMetrics } = await import("@/lib/collaborationsProofMetrics");
+          base.totalViews = computeCollaborationsProofMetrics(await loadBrandCollaborationShowcases()).totalViews;
+        } catch {}
+        return base;
       }
     }
   } catch (error) {
@@ -164,8 +171,17 @@ export async function loadSocialProofStats(): Promise<SocialProofStats> {
     console.error("loadSocialProofStats cache write", error);
   }
 
+  let totalViews: number | null = null;
+  try {
+    const { loadBrandCollaborationShowcases } = await import("@/lib/loadBrandCollaborationShowcases");
+    const { computeCollaborationsProofMetrics } = await import("@/lib/collaborationsProofMetrics");
+    totalViews = computeCollaborationsProofMetrics(await loadBrandCollaborationShowcases()).totalViews;
+  } catch (error) {
+    console.error("loadSocialProofStats totalViews", error);
+  }
   return {
     ...fresh,
+    totalViews,
     fromCache: false,
   };
 }
