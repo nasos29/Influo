@@ -7,7 +7,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Συνεργασίες | Influo",
+  title: "Συνεργασίες",
   description: "Πρόσφατες ολοκληρωμένες συνεργασίες brands και creators στο Influo.",
 };
 

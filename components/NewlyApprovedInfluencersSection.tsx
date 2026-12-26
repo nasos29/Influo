@@ -70,7 +70,7 @@ function buildFollowers(accounts: NewlyApprovedInfluencer["accounts"]): {
 const t = {
   el: {
     badge: "Νέοι στο δίκτυο",
-    title: "Νεοί Εγκεκριμένοι Creators",
+    title: "Νέοι Εγκεκριμένοι Creators",
     subtitle:
       "Επαληθευμένοι creators που μόλις εντάχθηκαν στην πλατφόρμα. Όλοι έχουν λάβει έγκριση και είναι έτοιμοι για συνεργασίες.",
     viewAll: "Δείτε όλο τον κατάλογο",
