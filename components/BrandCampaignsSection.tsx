@@ -19,7 +19,7 @@ import { clearSessionKeys, useBackGesture } from "@/lib/useFormPersistence";
 import CampaignAiWizard, { type SiteBrandInfo } from "@/components/CampaignAiWizard";
 import CampaignCover from "@/components/CampaignCover";
 import CoverGalleryModal from "@/components/CoverGalleryModal";
-import { formatFollowerCompact } from "@/lib/parseFollowers";
+import { formatFollowerCompact, parseFollowerString } from "@/lib/parseFollowers";
 import { formatFollowerCount } from "@/lib/platformStats";
 import { prepareCampaignCover } from "@/lib/prepareCampaignCover";
 import { displayNameForLang } from "@/lib/greeklish";
@@ -631,6 +631,8 @@ export default function BrandCampaignsSection({
   const [invitingId, setInvitingId] = useState<string | null>(null);
   /** Application id while accept/reject/shortlist is in flight (blocks double submit). */
   const [decidingAppId, setDecidingAppId] = useState<string | null>(null);
+  const [appSort, setAppSort] = useState<"new" | "price" | "followers" | "status">("status");
+  const [rejectingRestId, setRejectingRestId] = useState<string | null>(null);
   const [cancelApplication, setCancelApplication] = useState<ApplicationRow | null>(null);
   const [cancelApplicationSaving, setCancelApplicationSaving] = useState(false);
   /** Brand showcase consent at deliverable approval (default on unless stored === false). */
@@ -1364,6 +1366,59 @@ export default function BrandCampaignsSection({
       setDecidingAppId(null);
     }
   };
+
+
+  const appFollowers = (app: ApplicationRow): number => {
+    const accounts = Array.isArray(app.influencers?.accounts) ? app.influencers.accounts as Array<{ followers?: unknown }> : [];
+    return accounts.reduce((max, a) => Math.max(max, parseFollowerString(String(a.followers ?? "")) || 0), 0);
+  };
+  const sortApps = (apps: ApplicationRow[]): ApplicationRow[] => {
+    const statusRank: Record<string, number> = { pending: 0, shortlisted: 1, accepted: 2, completed: 3, rejected: 4, withdrawn: 5 };
+    return [...apps].sort((a, b) => {
+      if (appSort === "price") return (a.proposed_price ?? Number.MAX_SAFE_INTEGER) - (b.proposed_price ?? Number.MAX_SAFE_INTEGER);
+      if (appSort === "followers") return appFollowers(b) - appFollowers(a);
+      if (appSort === "new") return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+      return (statusRank[a.status] ?? 9) - (statusRank[b.status] ?? 9) || new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+    });
+  };
+  const rejectRest = async (campaignId: string, apps: ApplicationRow[]) => {
+    const pending = apps.filter((a) => a.status === "pending");
+    if (!pending.length || rejectingRestId) return;
+    if (!window.confirm(lang === "el" ? `Απόρριψη ${pending.length} εκκρεμών αιτήσεων;` : `Reject ${pending.length} pending applications?`)) return;
+    setRejectingRestId(campaignId);
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData.session?.access_token;
+      if (!token) return;
+      for (const app of pending) {
+        await fetch("/api/campaigns/application", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ applicationId: app.id, status: "rejected" }),
+        });
+      }
+      await loadApplications(campaignId);
+      onApplicationsUpdated?.();
+    } finally {
+      setRejectingRestId(null);
+    }
+  };
+  const appsToolbar = (campaignId: string, apps: ApplicationRow[]) => (
+    <div className="flex flex-wrap items-center gap-2">
+      <label className="text-xs text-slate-600">{lang === "el" ? "Ταξινόμηση" : "Sort"}</label>
+      <select value={appSort} onChange={(e) => setAppSort(e.target.value as typeof appSort)} className="min-h-9 rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-900">
+        <option value="status">{lang === "el" ? "Κατάσταση" : "Status"}</option>
+        <option value="new">{lang === "el" ? "Νεότερες" : "Newest"}</option>
+        <option value="price">{lang === "el" ? "Τιμή (χαμηλή πρώτα)" : "Price (low first)"}</option>
+        <option value="followers">{lang === "el" ? "Followers (περισσότεροι πρώτα)" : "Followers (most first)"}</option>
+      </select>
+      {apps.some((a) => a.status === "pending") && apps.some((a) => a.status === "accepted" || a.status === "shortlisted") ? (
+        <button type="button" disabled={rejectingRestId === campaignId} onClick={() => void rejectRest(campaignId, apps)} className="min-h-9 rounded-lg border border-red-200 px-3 text-sm text-red-700 hover:bg-red-50 disabled:opacity-50">
+          {lang === "el" ? "Απόρριψη υπολοίπων" : "Reject the rest"}
+        </button>
+      ) : null}
+    </div>
+  );
 
   const markDeliverableSeen = async (appId: string) => {
     try {
@@ -2284,8 +2339,9 @@ export default function BrandCampaignsSection({
                       <h4 className="text-sm font-semibold text-slate-900">
                         {campaignField(row.title, row.title_en, lang === "en" ? "en" : "el")}
                       </h4>
+                      {appsToolbar(row.id, apps)}
                       <div className="space-y-3">
-                        {apps.map((app) => renderApplicant(app))}
+                        {sortApps(apps).map((app) => renderApplicant(app))}
                       </div>
                     </section>
                   );
@@ -2362,7 +2418,8 @@ export default function BrandCampaignsSection({
                       <p className="text-sm text-slate-500">{t.no_apps}</p>
                     ) : (
                       <div className="space-y-3">
-                        {(appsByCampaign[row.id] || []).map((app) => renderApplicant(app))}
+                        {appsToolbar(row.id, appsByCampaign[row.id] || [])}
+                        {sortApps(appsByCampaign[row.id] || []).map((app) => renderApplicant(app))}
                       </div>
                     )}
                   </div>
