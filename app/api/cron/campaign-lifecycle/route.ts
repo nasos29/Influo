@@ -84,18 +84,15 @@ async function applicationsCount(campaignId: string): Promise<number> {
 export async function GET(req: Request) {
   const authHeader = req.headers.get("authorization");
   const cronSecret = process.env.CRON_SECRET;
-  const isVercelCron =
-    req.headers.get("x-vercel-cron") === "1" ||
-    req.headers.get("user-agent")?.includes("vercel-cron");
 
   if (cronSecret) {
-    if (authHeader !== `Bearer ${cronSecret}` && !isVercelCron) {
+    if (authHeader !== `Bearer ${cronSecret}`) {
       return NextResponse.json(
         { error: "Unauthorized. Missing or invalid CRON_SECRET." },
         { status: 401 }
       );
     }
-  } else if (!isVercelCron) {
+  } else {
     return NextResponse.json(
       { error: "Unauthorized. CRON_SECRET not configured." },
       { status: 401 }

@@ -25,13 +25,9 @@ const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://influo.gr').repla
 
 function isAuthorizedCron(req: NextRequest): boolean {
   const cronSecret = process.env.CRON_SECRET;
-  const isVercelCron = Boolean(
-    req.headers.get('x-vercel-cron') === '1' ||
-      req.headers.get('user-agent')?.includes('vercel-cron')
-  );
-  if (!cronSecret) return isVercelCron;
+  if (!cronSecret) return false;
   const authHeader = req.headers.get('authorization');
-  return authHeader === `Bearer ${cronSecret}` || isVercelCron;
+  return authHeader === `Bearer ${cronSecret}`;
 }
 
 export async function GET(req: NextRequest) {

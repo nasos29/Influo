@@ -2612,7 +2612,7 @@ export default function DashboardContent({ profile: initialProfile }: { profile:
             setProfileViewsState('loading');
             try {
                 const res = await withTimeout(
-                    fetch(`/api/analytics/stats?influencerId=${encodeURIComponent(String(profile.id))}&metric=profile_views`),
+                    sessionFetch(`/api/analytics/stats?influencerId=${encodeURIComponent(String(profile.id))}&metric=profile_views`),
                     20000
                 );
                 const data = await res.json().catch(() => ({}));
