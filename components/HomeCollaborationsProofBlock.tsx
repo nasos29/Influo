@@ -108,7 +108,7 @@ export default function HomeCollaborationsProofBlock({
               </h2>
               <p className="mt-3 text-sm leading-relaxed text-indigo-100/85 sm:text-base">{txt.subline}</p>
               {pills.length > 0 ? (
-                <ul className="mt-5 flex flex-wrap items-center gap-2">
+                <ul className="mt-5 flex flex-wrap items-center justify-center gap-2 sm:justify-start">
                   {pills.map((pill) => (
                     <li
                       key={pill.key}
