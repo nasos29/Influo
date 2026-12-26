@@ -1382,7 +1382,7 @@ const EditModal = ({
                                                     setAvatarFile(file);
                                                     const url = URL.createObjectURL(file);
                                                     setAvatarPreview(url);
-                                                    const img = new Image();
+                                                    const img = new window.Image();
                                                     img.onload = () => setAvatarLowRes(Math.min(img.naturalWidth, img.naturalHeight) < 400);
                                                     img.onerror = () => setAvatarLowRes(false);
                                                     img.src = url;
@@ -2331,7 +2331,7 @@ export default function DashboardContent({ profile: initialProfile }: { profile:
     const [avatarLowResExisting, setAvatarLowResExisting] = useState(false);
     useEffect(() => {
         if (!profile?.avatar_url) { setAvatarLowResExisting(false); return; }
-        const img = new Image();
+        const img = new window.Image();
         img.onload = () => setAvatarLowResExisting(Math.min(img.naturalWidth, img.naturalHeight) < 400);
         img.onerror = () => setAvatarLowResExisting(false);
         img.src = profile.avatar_url;
