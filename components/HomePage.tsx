@@ -97,7 +97,7 @@ const t = {
     brand_feat_manage_title: "Διαχείριση",
     brand_feat_manage_desc: "Διαχειριστείτε όλες τις συνεργασίες σας από ένα μέρος.",
     brand_feat_verified_title: "Verified",
-    brand_feat_verified_desc: "Όλοι οι influencers είναι verified με πραγματικά στοιχεία.",
+    brand_feat_verified_desc: "Όλοι οι influencers είναι verified — στατιστικά πρόσφατα ελεγμένα από τα social τους.",
     brand_feat_ai_title: "AI Προτάσεις",
     brand_feat_ai_desc: "Αυτόματες προτάσεις influencers για το brand σας, με match scores.",
     brand_feat_ai_badge: "Περιλαμβάνεται",

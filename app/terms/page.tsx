@@ -111,7 +111,7 @@ export default function TermsPage() {
         {
           title: "4. Προφίλ, πακέτα και πρόσθετες χρεώσεις (extras)",
           paragraphs: [
-            "Ο Δημιουργός ορίζει μόνος του τα πακέτα υπηρεσιών και τις τιμές του. Μπορεί επίσης να ορίσει προαιρετικές πρόσθετες χρεώσεις: δικαιώματα χρήσης περιεχομένου σε διαφημίσεις, αποκλειστικότητα, παράδοση ακατέργαστου υλικού (raw footage) και επείγουσα παράδοση. Το περιεχόμενο, η διάρκεια και η έκταση κάθε extra συμφωνούνται μεταξύ των Μερών. Όσα extras επιλεγούν και περιληφθούν στη σύνοψη της Συμφωνίας Συνεργασίας αποτελούν αναπόσπαστο μέρος της. Ο Δημιουργός ευθύνεται αποκλειστικά για την ακρίβεια των στοιχείων, των στατιστικών και των τιμών του προφίλ του. Το Influo δεν επαληθεύει και δεν εγγυάται αυτά τα στοιχεία.",
+            "Ο Δημιουργός ορίζει μόνος του τα πακέτα υπηρεσιών και τις τιμές του. Μπορεί επίσης να ορίσει προαιρετικές πρόσθετες χρεώσεις: δικαιώματα χρήσης περιεχομένου σε διαφημίσεις, αποκλειστικότητα, παράδοση ακατέργαστου υλικού (raw footage) και επείγουσα παράδοση. Το περιεχόμενο, η διάρκεια και η έκταση κάθε extra συμφωνούνται μεταξύ των Μερών. Όσα extras επιλεγούν και περιληφθούν στη σύνοψη της Συμφωνίας Συνεργασίας αποτελούν αναπόσπαστο μέρος της. Τα δημόσια στατιστικά των προφίλ (ακόλουθοι, προβολές, engagement) συλλέγονται και ελέγχονται πρόσφατα από το Influo από τις δημόσιες σελίδες των social δικτύων. Τα audience analytics (ηλικία, φύλο, περιοχή κοινού) παρέχονται από τον Δημιουργό με screenshots από τα εργαλεία των πλατφορμών του. Ο Δημιουργός ευθύνεται για την ακρίβεια των στοιχείων και των τιμών που δηλώνει ο ίδιος. Το Influo δεν εγγυάται ότι τα στατιστικά θα παραμείνουν αμετάβλητα μετά τη συλλογή τους.",
           ],
         },
         {
@@ -229,7 +229,7 @@ export default function TermsPage() {
         {
           title: "4. Profiles, packages and additional charges (extras)",
           paragraphs: [
-            "The Creator alone sets their service packages and prices. The Creator may also set optional additional charges: rights to use content in advertising, exclusivity, delivery of raw footage, and urgent delivery. The content, duration, and scope of each extra are agreed between the Parties. Any extras that are selected and included in the summary of the Collaboration Agreement form an integral part of it. The Creator is solely responsible for the accuracy of the information, statistics, and prices on their profile. Influo does not verify and does not guarantee this information.",
+            "The Creator alone sets their service packages and prices. The Creator may also set optional additional charges: rights to use content in advertising, exclusivity, delivery of raw footage, and urgent delivery. The content, duration, and scope of each extra are agreed between the Parties. Any extras that are selected and included in the summary of the Collaboration Agreement form an integral part of it. Public profile statistics (followers, views, engagement) are recently collected and checked by Influo from the public pages of the social networks. Audience analytics (audience age, gender, location) are provided by the Creator via screenshots from their platform tools. The Creator is responsible for the accuracy of the information and prices they declare themselves. Influo does not guarantee that statistics will remain unchanged after collection.",
           ],
         },
         {
