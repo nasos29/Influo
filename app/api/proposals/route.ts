@@ -24,7 +24,7 @@ import {
 } from "@/lib/campaignProposalIdempotency";
 
 const PROPOSAL_COLUMNS =
-  "id, influencer_id, brand_name, brand_email, brand_id, service_type, budget, message, status, created_at, counter_proposal_budget, counter_proposal_message, counter_proposal_status, counter_proposal_created_at, influencer_agreement_accepted, brand_agreement_accepted, agreement_accepted_at, influencer_agreement_accepted_at, brand_agreement_accepted_at, brand_added_to_past_brands, selected_extras, publish_deadline, brand_showcase_consent, influencer_showcase_consent, published_post_url, self_reported_views, self_reported_reach, initiated_by";
+  "id, influencer_id, brand_name, brand_email, brand_id, service_type, budget, message, status, created_at, counter_proposal_budget, counter_proposal_message, counter_proposal_status, counter_proposal_created_at, influencer_agreement_accepted, brand_agreement_accepted, agreement_accepted_at, influencer_agreement_accepted_at, brand_agreement_accepted_at, brand_added_to_past_brands, selected_extras, publish_deadline, brand_showcase_consent, influencer_showcase_consent, published_post_url, published_post_pending_approval, deliverable_status, deliverable_review_note, delivery_mode, delivery_note, delivery_proof_url, delivery_submitted_at, delivery_confirmed_at, auto_completed_at, self_reported_views, self_reported_reach, initiated_by";
 
 function proposalJson(body: unknown, status = 200) {
   return NextResponse.json(body, {
