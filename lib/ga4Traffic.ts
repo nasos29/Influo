@@ -211,7 +211,6 @@ async function runKpiReportBatch(
   if (batch.length > GA4_MAX_DATE_RANGES) return null;
   return runReport(accessToken, propId, {
     dateRanges: batch,
-    dimensions: [{ name: "dateRange" }],
     metrics: [{ name: "activeUsers" }, { name: "sessions" }, { name: "newUsers" }],
   });
 }
@@ -263,7 +262,6 @@ async function fetchSignUpKpi(accessToken: string, propId: string): Promise<Peri
     if (b.batch.length > GA4_MAX_DATE_RANGES) return null;
     const report = await runReport(accessToken, propId, {
       dateRanges: b.batch,
-      dimensions: [{ name: "dateRange" }],
       metrics: [{ name: "eventCount" }],
       dimensionFilter: {
         filter: {
