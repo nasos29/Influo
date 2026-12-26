@@ -14,12 +14,12 @@ const t = {
   el: {
     title: "Κατάλογος Δημιουργών",
     subtitle: "Ανακαλύψτε τους καλύτερους influencers και content creators",
-    stats_note: "Όλα τα προφίλ έχουν στατιστικά πρόσφατα ελεγμένα από το Influo · το μπλε τικ σημαίνει ελεγμένα audience analytics",
+    stats_note: "Όλα τα προφίλ έχουν στατιστικά πρόσφατα ελεγμένα από το Influo · το μπλε τικ σημαίνει ότι έχουν ελεγχθεί και τα audience analytics",
   },
   en: {
     title: "Influencer Directory",
     subtitle: "Discover the best content creators",
-    stats_note: "All profiles have stats recently checked by Influo · the blue tick means verified audience analytics",
+    stats_note: "All profiles have stats recently checked by Influo · the blue tick means audience analytics are verified too",
   }
 };
 
