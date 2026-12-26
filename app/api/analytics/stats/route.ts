@@ -101,6 +101,27 @@ export async function GET(request: NextRequest) {
       // Continue without earnings if there's an error
     }
 
+    let applicationsSubmitted = 0;
+    let collaborations = 0;
+    try {
+      let appQuery = supabaseAdmin
+        .from('campaign_applications')
+        .select('id', { count: 'exact', head: true })
+        .eq('influencer_id', influencerId);
+      if (startDate) appQuery = appQuery.gte('created_at', startDate);
+      if (endDate) appQuery = appQuery.lte('created_at', endDate);
+      const { count: appCount } = await appQuery;
+      applicationsSubmitted = appCount ?? 0;
+      const { count: collabCount } = await supabaseAdmin
+        .from('proposals')
+        .select('id', { count: 'exact', head: true })
+        .eq('influencer_id', influencerId)
+        .in('status', ['accepted', 'completed']);
+      collaborations = collabCount ?? 0;
+    } catch (extraError) {
+      console.error('[Analytics Stats API] applications/collaborations', extraError);
+    }
+
     const list = events || [];
     /** Clicks toward the Influo profile (κατάλογος, κλπ.) — όχι έξοδος προς IG/TikTok/YouTube. */
     const influoProfileClicks = list.filter(
@@ -124,6 +145,8 @@ export async function GET(request: NextRequest) {
       messagesSent: list.filter((e) => e.event_type === 'message_sent').length,
       conversationsStarted: list.filter((e) => e.event_type === 'conversation_started').length,
       totalEarnings: totalEarnings,
+      applicationsSubmitted,
+      collaborations,
       totalEvents: list.length,
       eventsByDate: {} as Record<
         string,

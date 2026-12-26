@@ -16,6 +16,8 @@ interface AnalyticsStats {
   messagesSent: number;
   conversationsStarted: number;
   totalEarnings: number;
+  applicationsSubmitted?: number;
+  collaborations?: number;
   totalEvents: number;
   eventsByDate: Record<string, {
     views: number;
@@ -50,6 +52,8 @@ const t = {
     conversationsStarted: "Συνομιλίες που ξεκίνησαν",
     conversationsHint: "Στην επιλεγμένη περίοδο, όχι όλες οι συνομιλίες",
     totalEarnings: "Κέρδος",
+    applications: "Αιτήσεις σε καμπάνιες",
+    collaborations: "Συνεργασίες",
     total: "Σύνολο",
     loading: "Φόρτωση...",
     loadError: "Τα στατιστικά δεν φορτώθηκαν.",
@@ -76,6 +80,8 @@ const t = {
     conversationsStarted: "Conversations started",
     conversationsHint: "In the selected period, not every conversation",
     totalEarnings: "Earnings",
+    applications: "Campaign applications",
+    collaborations: "Collaborations",
     total: "Total",
     loading: "Loading...",
     loadError: "Analytics could not be loaded.",
@@ -344,6 +350,14 @@ export default function Analytics({ influencerId, lang = 'el' }: AnalyticsProps)
           <div className="text-2xl font-bold text-slate-900">{stats.conversationsStarted}</div>
           <div className="text-sm text-slate-600 mt-1">{txt.conversationsStarted}</div>
           <div className="text-xs text-slate-400 mt-1">{txt.conversationsHint}</div>
+        </div>
+        <div className="bg-white rounded-xl border border-slate-200 p-6">
+          <div className="text-2xl font-bold text-slate-900">{stats.applicationsSubmitted ?? 0}</div>
+          <div className="text-sm text-slate-600 mt-1">{txt.applications}</div>
+        </div>
+        <div className="bg-white rounded-xl border border-slate-200 p-6">
+          <div className="text-2xl font-bold text-slate-900">{stats.collaborations ?? 0}</div>
+          <div className="text-sm text-slate-600 mt-1">{txt.collaborations}</div>
         </div>
         <div className="bg-gradient-to-br from-green-50 to-emerald-50 rounded-xl border-2 border-green-200 p-6">
           <div className="text-2xl font-bold text-green-700">{formatEuro(stats.totalEarnings, lang, 0)}</div>
