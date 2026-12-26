@@ -3133,7 +3133,7 @@ export default function DashboardContent({ profile: initialProfile }: { profile:
                                             {missingDeliverables.length > 1 ? T(` (+${missingDeliverables.length - 1} ακόμη)`, ` (+${missingDeliverables.length - 1} more)`) : ''}
                                         </p>
                                         <p className="mt-1 text-sm text-slate-600">
-                                            {T('Μόλις το ανεβάσεις, η συνεργασία θα φαίνεται στο προφίλ και στα στατιστικά σου με τις προβολές της. Τα brands βλέπουν πρώτα creators με ολοκληρωμένες συνεργασίες.', 'Once you upload it, the collaboration will appear on your profile and stats with its views. Brands look first at creators with completed collaborations.')}
+                                            {T('Μόλις το ανεβάσεις, η συνεργασία θα φαίνεται στο προφίλ και στα στατιστικά σου με τις προβολές της, και το brand θα μπορεί να σε αξιολογήσει. Χωρίς παραδοτέο δεν φαίνεται πουθενά και δεν παίρνεις αξιολόγηση.', 'Once you upload it, the collaboration will appear on your profile and stats with its views, and the brand will be able to review you. Without a deliverable it shows nowhere and you get no review.')}
                                         </p>
                                     </div>
                                     <div className="flex shrink-0 items-center gap-2">
