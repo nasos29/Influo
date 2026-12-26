@@ -49,6 +49,7 @@ import MessageActions from '@/components/MessageActions';
 import { byMessage, groupReactions, quoteText, type ReactionRow } from '@/lib/reactions';
 import { insertAtCursor } from '@/lib/emojiData';
 import { isOffPlatformTipMessage, offPlatformTipBody } from '@/lib/offPlatformContact';
+import { isDeclareCollabTipMessage, declareCollabTipBody } from '@/lib/declareCollabTip';
 import {
   deliverableTipBody,
   deliverableTipCta,
@@ -2961,7 +2962,7 @@ export default function Messaging({
                   const lastOfGroup = !next || next.sender_type !== msg.sender_type || !sameChatDay(msg.created_at, next.created_at);
                   const showDay = !prev || !sameChatDay(prev.created_at, msg.created_at);
                   const tipLang = lang === 'en' ? 'en' : 'el';
-                  const isSafetyTip = isOffPlatformTipMessage(msg.content);
+                  const isSafetyTip = isOffPlatformTipMessage(msg.content) || isDeclareCollabTipMessage(msg.content);
                   const isDeliverableTip = isDeliverableTipMessage(msg.content);
 
                   return (
@@ -3000,7 +3001,7 @@ export default function Messaging({
                             <div className="flex gap-2 items-start">
                               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden strokeWidth={2} />
                               <p className="text-xs leading-snug text-amber-900">
-                                {offPlatformTipBody(tipLang)}
+                                {isDeclareCollabTipMessage(msg.content) ? declareCollabTipBody(tipLang) : offPlatformTipBody(tipLang)}
                               </p>
                             </div>
                           </div>
