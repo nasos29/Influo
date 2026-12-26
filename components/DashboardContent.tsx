@@ -2869,6 +2869,14 @@ export default function DashboardContent({ profile: initialProfile }: { profile:
                 onAction: () => openCreatorTab('proposals'),
             }]
             : []),
+        ...(missingDeliverables.length > 0
+            ? [{
+                id: 'deliverables',
+                title: T(`Ανέβασε τα παραδοτέα σου (${missingDeliverables.length}) — χωρίς αυτά η συνεργασία δεν φαίνεται στο προφίλ σου και δεν παίρνεις αξιολόγηση.`, `Upload your deliverables (${missingDeliverables.length}) — without them the collaboration does not show on your profile and you get no review.`),
+                cta: T('Ανέβασμα', 'Upload'),
+                onAction: () => openCreatorTab(missingDeliverables[0].tab),
+            }]
+            : []),
         ...(unreadMessagesCount > 0
             ? [{
                 id: 'messages',

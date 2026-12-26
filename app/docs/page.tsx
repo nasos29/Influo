@@ -1786,6 +1786,7 @@ export default function DocsPage() {
                 <ul className="space-y-2 text-slate-700 text-sm list-disc list-inside">
                   <li>{lang === 'el' ? 'Αξιολογείτε την επιχείρηση από το Dashboard → Προσφορές, μετά την ολοκλήρωση.' : 'You review the brand from Dashboard → Proposals, after completion.'}</li>
                   <li>{lang === 'el' ? 'Τα reviews σας φαίνονται στη σελίδα προφίλ και ο μέσος όρος στα στατιστικά.' : 'Your reviews appear on the profile page and the average is shown in statistics.'}</li>
+                  <li>{lang === 'el' ? 'Για να σας αξιολογήσει το brand πρέπει πρώτα να ανεβάσετε το παραδοτέο και να επιβεβαιωθεί η παράδοση.' : 'For the brand to review you, you must first upload the deliverable and have delivery confirmed.'}</li>
                   <li>{lang === 'el' ? 'Καλά reviews = περισσότερες προσφορές' : 'Good reviews = more proposals'}</li>
                 </ul>
               </div>
@@ -1811,6 +1812,7 @@ export default function DocsPage() {
                   <li>{lang === 'el' ? 'Καλή Απόδοση: Υψηλό engagement, consistent posting' : 'Good Performance: High engagement, consistent posting'}</li>
                   <li>{lang === 'el' ? 'Επαγγελματική Συμπεριφορά: γρήγορες απαντήσεις, παράδοση σε καμπάνιες όταν είστε shortlisted' : 'Professional Behavior: fast replies, deliver on campaigns when shortlisted'}</li>
                   <li>{lang === 'el' ? 'Αξιολόγηση: Ζητήστε reviews, καλά reviews = περισσότερες προσφορές' : 'Evaluation: Request reviews, good reviews = more proposals'}</li>
+                  <li>{lang === 'el' ? 'Ανεβάστε πάντα το παραδοτέο: χωρίς αυτό η συνεργασία δεν φαίνεται στο προφίλ και στα στατιστικά σας και το brand δεν μπορεί να σας αξιολογήσει' : 'Always upload the deliverable: without it the collaboration does not appear on your profile or stats and the brand cannot review you'}</li>
                 </ul>
               </div>
 

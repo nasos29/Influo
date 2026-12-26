@@ -2284,6 +2284,18 @@ export default function BrandDashboardContent() {
           onAction: () => openBrandTab("messages"),
         }]
       : []),
+    ...((() => {
+      const pendingDeliverables = proposals.filter((pr) => pr.deliverable_status === "submitted").length +
+        campaignDealRows.filter((r) => r.deliverable_status === "submitted").length;
+      return pendingDeliverables > 0
+        ? [{
+            id: "deliverables",
+            title: B(`Έχεις ${pendingDeliverables} παραδοτέα που περιμένουν έγκριση — χωρίς έγκριση η συνεργασία δεν ολοκληρώνεται.`, `You have ${pendingDeliverables} deliverables awaiting approval — without approval the collaboration does not complete.`),
+            cta: B("Έλεγχος", "Review"),
+            onAction: () => openBrandTab("proposals"),
+          }]
+        : [];
+    })()),
     ...(openAgreements > 0
       ? [{
           id: "agreements",
