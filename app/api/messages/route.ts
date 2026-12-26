@@ -14,6 +14,7 @@ import {
   OFF_PLATFORM_TIP_MARKER,
 } from "@/lib/offPlatformContact";
 import { isAdminConversationKind } from "@/lib/adminChat";
+import { declareCollabTipContent, DECLARE_COLLAB_TIP_MARKER } from "@/lib/declareCollabTip";
 import { notifyAdminOfUserReply } from "@/lib/adminChatNotify";
 import { deferAfterResponse, pushParty } from "@/lib/proposalNotify";
 
@@ -137,6 +138,52 @@ async function maybeInsertOffPlatformTip(args: {
     sender_id: args.senderId,
     sender_type: args.senderType,
     content: offPlatformTipContent(),
+    read: false,
+    sent_via_email: false,
+    email_sent: false,
+    admin_notified: false,
+  });
+  if (tip.error || !tip.data) return null;
+  return tip.data as Record<string, unknown>;
+}
+
+
+/** Friendly tip: declare the collaboration with a proposal. Once per conversation, after 6+ messages each side, no proposal. */
+async function maybeInsertDeclareCollabTip(args: {
+  conversationId: string;
+  senderId: string;
+  senderType: SenderType;
+}): Promise<Record<string, unknown> | null> {
+  const admin = supabaseService();
+  const { data: conv } = await admin
+    .from("conversations")
+    .select("id, proposal_id, conversation_kind")
+    .eq("id", args.conversationId)
+    .maybeSingle();
+  if (!conv || conv.proposal_id != null) return null;
+  if (isAdminConversationKind(typeof conv.conversation_kind === "string" ? conv.conversation_kind : null)) return null;
+  const { data: existing } = await admin
+    .from("messages")
+    .select("id")
+    .eq("conversation_id", args.conversationId)
+    .like("content", `${DECLARE_COLLAB_TIP_MARKER}%`)
+    .limit(1);
+  if (existing && existing.length > 0) return null;
+  const { data: msgs } = await admin
+    .from("messages")
+    .select("sender_type, content")
+    .eq("conversation_id", args.conversationId)
+    .order("created_at", { ascending: false })
+    .limit(60);
+  const real = (msgs || []).filter((m) => !String(m.content || "").startsWith("⟦influo:"));
+  const fromBrand = real.filter((m) => m.sender_type === "brand").length;
+  const fromCreator = real.filter((m) => m.sender_type === "influencer").length;
+  if (fromBrand < 3 || fromCreator < 3) return null;
+  const tip = await insertMessage({
+    conversation_id: args.conversationId,
+    sender_id: args.senderId,
+    sender_type: args.senderType,
+    content: declareCollabTipContent(),
     read: false,
     sent_via_email: false,
     email_sent: false,
@@ -419,6 +466,9 @@ export async function POST(req: Request) {
             userText: messageContent,
           });
         }
+        if (!safetyTip) {
+          safetyTip = await maybeInsertDeclareCollabTip({ conversationId: convId!, senderId, senderType });
+        }
       }
       return NextResponse.json({
         success: true,
@@ -531,6 +581,9 @@ export async function POST(req: Request) {
           senderType,
           userText: messageContent,
         });
+      }
+      if (!safetyTip) {
+        safetyTip = await maybeInsertDeclareCollabTip({ conversationId, senderId, senderType });
       }
     }
     return NextResponse.json({
