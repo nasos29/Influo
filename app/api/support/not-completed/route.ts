@@ -13,10 +13,11 @@ export async function POST(req: Request) {
     if (url && service) {
       const admin = createClient(url, service);
       await admin.from("email_log").insert({
-        recipient: "support@influo.gr",
-        subject: `Συνεργασία δεν ολοκληρώθηκε: ${brand}`,
-        status: "not_completed_report",
-        metadata: { key, brand, reason },
+        type: "not_completed_report",
+        ok: true,
+        provider: "influo",
+        deal_ref: `${key} ${brand} ${reason}`.slice(0, 200),
+        party: "creator",
       }).then(() => {}, () => {});
     }
     console.log("[not-completed]", { key, brand, reason });
