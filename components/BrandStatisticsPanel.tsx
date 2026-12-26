@@ -25,6 +25,8 @@ type Payload = {
   activeCampaigns: number;
   totalCampaigns: number;
   uniqueCreators: number;
+  pendingProposals?: number;
+  applicationsReceived?: number;
   months: BrandMonthStat[];
   collaborations: Collaboration[];
 };
@@ -41,6 +43,8 @@ const COPY = {
     average: "Μέσο κόστος ανά συνεργασία",
     campaigns: "Ενεργές καμπάνιες",
     creators: "Μοναδικοί creators",
+    applications: "Αιτήσεις που έλαβες",
+    pending: "Προτάσεις σε εκκρεμότητα",
     chart: "Τελευταίοι 6 μήνες",
     chartProposals: "Προτάσεις",
     chartAmounts: "Ποσά",
@@ -77,6 +81,8 @@ const COPY = {
     average: "Average cost per collaboration",
     campaigns: "Active campaigns",
     creators: "Unique creators",
+    applications: "Applications received",
+    pending: "Pending proposals",
     chart: "Last 6 months",
     chartProposals: "Proposals",
     chartAmounts: "Amounts",
@@ -239,6 +245,8 @@ export default function BrandStatisticsPanel({
     { label: copy.average, value: euros(data.average, lang) },
     { label: copy.campaigns, value: `${data.activeCampaigns} ${copy.of} ${data.totalCampaigns}` },
     { label: copy.creators, value: String(data.uniqueCreators) },
+    { label: copy.applications, value: String(data.applicationsReceived ?? 0) },
+    { label: copy.pending, value: String(data.pendingProposals ?? 0) },
   ];
 
   return (
