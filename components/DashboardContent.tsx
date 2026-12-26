@@ -2320,6 +2320,8 @@ export default function DashboardContent({ profile: initialProfile }: { profile:
     const [campaignsLoaded, setCampaignsLoaded] = useState(false);
     const [campaignDealRows, setCampaignDealRows] = useState<CampaignDealCountRow[]>([]);
     const [changesRequestedCount, setChangesRequestedCount] = useState(0);
+    const [missingDeliverables, setMissingDeliverables] = useState<{ brand: string; tab: 'proposals' | 'campaigns' }[]>([]);
+    const [deliverableBannerSnoozed, setDeliverableBannerSnoozed] = useState(true);
     const [unseenCampaignCount, setUnseenCampaignCount] = useState(0);
     const [showDeleteAccountModal, setShowDeleteAccountModal] = useState(false);
     const [deletingAccount, setDeletingAccount] = useState(false);
@@ -2449,8 +2451,29 @@ export default function DashboardContent({ profile: initialProfile }: { profile:
                 .eq('deliverable_status', 'changes_requested');
             const { data: dealRows, error: dealsErr } = await supabase
                 .from('campaign_applications')
-                .select('status, delivery_confirmed_at, auto_completed_at, deliverable_status')
+                .select('status, delivery_confirmed_at, auto_completed_at, deliverable_status, deliverable_url, brand_campaigns ( title, brands ( brand_name ) )')
                 .eq('influencer_id', profile.id);
+            const { data: propRows } = await supabase
+                .from('proposals')
+                .select('brand_name, status, published_post_url, deliverable_status')
+                .eq('influencer_id', profile.id);
+            const missing: { brand: string; tab: 'proposals' | 'campaigns' }[] = [];
+            for (const r of (dealRows || []) as any[]) {
+                const done = r.status === 'accepted' || r.delivery_confirmed_at || r.auto_completed_at;
+                if (done && !r.deliverable_url && r.deliverable_status !== 'approved') {
+                    missing.push({ brand: r.brand_campaigns?.brands?.brand_name || r.brand_campaigns?.title || 'Brand', tab: 'campaigns' });
+                }
+            }
+            for (const r of (propRows || []) as any[]) {
+                if (r.status === 'accepted' && !r.published_post_url && r.deliverable_status !== 'approved') {
+                    missing.push({ brand: r.brand_name || 'Brand', tab: 'proposals' });
+                }
+            }
+            setMissingDeliverables(missing);
+            try {
+                const snoozeUntil = Number(localStorage.getItem('influo-deliverable-banner-snooze') || 0);
+                setDeliverableBannerSnoozed(Date.now() < snoozeUntil);
+            } catch { setDeliverableBannerSnoozed(false); }
             if (changeErr) {
                 console.error('Error loading deliverable changes for badge', changeErr);
             }
@@ -3101,6 +3124,29 @@ export default function DashboardContent({ profile: initialProfile }: { profile:
 
                 {activeTab === 'overview' ? (
                     <div className="space-y-6">
+                        {missingDeliverables.length > 0 && !deliverableBannerSnoozed ? (
+                            <div className="rounded-2xl border border-indigo-200 bg-gradient-to-r from-indigo-50 to-violet-50 p-4 sm:p-5">
+                                <div className="flex flex-wrap items-start justify-between gap-3">
+                                    <div className="min-w-0">
+                                        <p className="font-semibold text-slate-900">
+                                            {T(`Ανέβασε το παραδοτέο σου για ${missingDeliverables[0].brand}`, `Upload your deliverable for ${missingDeliverables[0].brand}`)}
+                                            {missingDeliverables.length > 1 ? T(` (+${missingDeliverables.length - 1} ακόμη)`, ` (+${missingDeliverables.length - 1} more)`) : ''}
+                                        </p>
+                                        <p className="mt-1 text-sm text-slate-600">
+                                            {T('Μόλις το ανεβάσεις, η συνεργασία θα φαίνεται στο προφίλ και στα στατιστικά σου με τις προβολές της. Τα brands βλέπουν πρώτα creators με ολοκληρωμένες συνεργασίες.', 'Once you upload it, the collaboration will appear on your profile and stats with its views. Brands look first at creators with completed collaborations.')}
+                                        </p>
+                                    </div>
+                                    <div className="flex shrink-0 items-center gap-2">
+                                        <button type="button" onClick={() => openCreatorTab(missingDeliverables[0].tab)} className="min-h-11 rounded-xl bg-indigo-600 px-4 text-sm font-semibold text-white hover:bg-indigo-700">
+                                            {T('Ανέβασέ το τώρα', 'Upload now')}
+                                        </button>
+                                        <button type="button" onClick={() => { try { localStorage.setItem('influo-deliverable-banner-snooze', String(Date.now() + 3 * 24 * 60 * 60 * 1000)); } catch {} setDeliverableBannerSnoozed(true); }} className="min-h-11 rounded-xl px-3 text-sm font-medium text-slate-500 hover:text-slate-700">
+                                            {T('Αργότερα', 'Later')}
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        ) : null}
                         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                             <div className="min-h-[88px] rounded-xl border border-slate-200 bg-white p-4">
                                 <p className="text-2xl font-semibold text-slate-900 tabular-nums">
