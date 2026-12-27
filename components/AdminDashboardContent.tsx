@@ -5287,6 +5287,7 @@ export default function AdminDashboardContent({ adminEmail }: { adminEmail: stri
                       <th className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase">{txt.col_loc}</th>
                       <th className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase">{txt.modal_followers}</th>
                       <th className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase">{txt.col_status}</th>
+                          <th className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase">{lang === "el" ? "Ημερομηνία πρότασης" : "Proposal date"}</th>
                       <th className="px-4 py-3 text-right text-xs font-semibold text-slate-600 uppercase">{txt.col_act}</th>
                     </tr>
                   </thead>
@@ -5574,7 +5575,7 @@ export default function AdminDashboardContent({ adminEmail }: { adminEmail: stri
                       </thead>
                       <tbody className="divide-y divide-slate-200">
                         {proposals.length === 0 ? (
-                          <tr><td colSpan={5} className="px-4 py-8 text-center text-slate-500">{txt.no_data}</td></tr>
+                          <tr><td colSpan={6} className="px-4 py-8 text-center text-slate-500">{txt.no_data}</td></tr>
                         ) : proposals.map((p) => {
                           const name = p.influencer_name || (Array.isArray(p.influencers) ? p.influencers[0]?.display_name : p.influencers?.display_name) || "—";
                           const display = deriveProposalDisplayStatus(p, lang);
@@ -5599,6 +5600,7 @@ export default function AdminDashboardContent({ adminEmail }: { adminEmail: stri
                                   </div>
                                 ) : null}
                               </td>
+                              <td className="px-4 py-3 text-sm text-slate-600 whitespace-nowrap">{formatDate(p.created_at, lang)} {formatTime(p.created_at, lang)}</td>
                               <td className="px-4 py-3 text-right">
                                 <div className="flex flex-wrap justify-end gap-2">
                                   {canCancelDeal(p) ? (
