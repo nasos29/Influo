@@ -5287,7 +5287,6 @@ export default function AdminDashboardContent({ adminEmail }: { adminEmail: stri
                       <th className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase">{txt.col_loc}</th>
                       <th className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase">{txt.modal_followers}</th>
                       <th className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase">{txt.col_status}</th>
-                          <th className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase">{lang === "el" ? "Ημερομηνία πρότασης" : "Proposal date"}</th>
                       <th className="px-4 py-3 text-right text-xs font-semibold text-slate-600 uppercase">{txt.col_act}</th>
                     </tr>
                   </thead>
@@ -5570,6 +5569,7 @@ export default function AdminDashboardContent({ adminEmail }: { adminEmail: stri
                           <th className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase">{txt.col_inf}</th>
                           <th className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase">{txt.col_bud}</th>
                           <th className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase">{txt.col_status}</th>
+                          <th className="px-4 py-3 text-left text-xs font-semibold text-slate-600 uppercase">{lang === "el" ? "Ημερομηνία πρότασης" : "Proposal date"}</th>
                           <th className="px-4 py-3 text-right text-xs font-semibold text-slate-600 uppercase">{txt.col_act}</th>
                         </tr>
                       </thead>
