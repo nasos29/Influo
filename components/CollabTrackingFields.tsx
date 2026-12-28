@@ -111,7 +111,7 @@ export default function CollabTrackingFields({
 
   return (
     <div className="rounded-lg border border-slate-200 bg-white p-3 text-sm">
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_220px]">
+      <div className="grid gap-4">
       <div className="min-w-0 space-y-2">
       <p className="font-semibold text-slate-900">{txt.title}</p>
       <label className="block">
@@ -209,13 +209,13 @@ function MotionlessUtmBuilder({
           value={utmCampaign}
           onChange={(e) => setUtmCampaign(e.target.value)}
           placeholder={txt.campaign}
-          className="flex-1 rounded border border-slate-200 px-2 py-1 text-xs"
+          className="min-w-0 flex-1 rounded border border-slate-200 px-2 py-1 text-xs"
         />
         <input
           value={utmCreator}
           onChange={(e) => setUtmCreator(e.target.value)}
           placeholder={txt.creator}
-          className="flex-1 rounded border border-slate-200 px-2 py-1 text-xs"
+          className="min-w-0 flex-1 rounded border border-slate-200 px-2 py-1 text-xs"
         />
       </div>
       <button type="button" onClick={onBuild} className="text-xs font-semibold text-blue-700 underline">
