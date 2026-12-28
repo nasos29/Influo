@@ -13,6 +13,21 @@ export interface BlogPost {
 
 export const initialBlogPosts: BlogPost[] = [
   {
+    slug: "ugc-vs-influencer-marketing",
+    title: {
+      el: "UGC vs Influencer Marketing: Ποιο Χρειάζεται η Επιχείρησή Σας;",
+      en: "UGC vs Influencer Marketing: Which Does Your Brand Need?"
+    },
+    excerpt: {
+      el: "UGC ή influencer marketing; Μάθετε τη διαφορά, πότε συμφέρει το καθένα, πόσο κοστίζει και πώς να τα συνδυάσετε για καλύτερα αποτελέσματα με μικρό budget.",
+      en: "UGC or influencer marketing? Learn the difference, when each one pays off, what it costs, and how to combine both for better results on a small budget."
+    },
+    date: "2026-12-28",
+    category: { el: "Strategy", en: "Strategy" },
+    readTime: { el: "7 λεπτά", en: "7 min" },
+    image: "https://images.unsplash.com/photo-1611926653458-09294b3142bf?w=800&q=80"
+  },
+  {
     slug: "influencer-marketing-guide-2025",
     title: {
       el: "Ο Ολοκληρωμένος Οδηγός Influencer Marketing 2025",
