@@ -76,6 +76,122 @@ function BlogContent({ content }: { content: string }) {
 }
 
 const posts = {
+  "ugc-vs-influencer-marketing": {
+    title: {
+      el: "UGC vs Influencer Marketing: Ποιο Χρειάζεται η Επιχείρησή Σας;",
+      en: "UGC vs Influencer Marketing: Which Does Your Brand Need?"
+    },
+    content: {
+      el: `# UGC vs Influencer Marketing: Ποιο Χρειάζεται η Επιχείρησή Σας;
+
+Αν έχετε ψάξει πώς να προωθήσετε την επιχείρησή σας στα social media, σίγουρα έχετε δει δύο όρους να επαναλαμβάνονται: UGC και influencer marketing. Πολλοί τους μπερδεύουν, άλλοι νομίζουν ότι είναι το ίδιο πράγμα. Δεν είναι. Και η διαφορά τους μπορεί να σας γλιτώσει χρήματα ή να σας κοστίσει, αν διαλέξετε λάθος για τον στόχο σας.
+
+## Τι Είναι το UGC;
+
+UGC σημαίνει User Generated Content, δηλαδή περιεχόμενο που φτιάχνει ένας χρήστης ή δημιουργός για το προϊόν σας, συνήθως βίντεο ή φωτογραφία σε στυλ «αληθινού πελάτη». Ο UGC creator δεν χρειάζεται μεγάλο κοινό. Το περιεχόμενο δεν δημοσιεύεται απαραίτητα στο δικό του προφίλ. Το παραδίδει σε εσάς και το χρησιμοποιείτε εσείς: στη σελίδα του προϊόντος, στα δικά σας social, ή ως διαφήμιση.
+
+Με απλά λόγια, στο UGC αγοράζετε το περιεχόμενο. Στο influencer marketing αγοράζετε το κοινό και την επιρροή του δημιουργού.
+
+## Τι Είναι το Influencer Marketing;
+
+Στο influencer marketing ο δημιουργός δημοσιεύει το περιεχόμενο στο δικό του προφίλ και το βλέπουν οι ακόλουθοί του. Πληρώνετε για την εμβέλεια, την εμπιστοσύνη που έχει χτίσει με το κοινό του και την προσωπική του σύσταση. Ένα story ή reel από creator που εμπιστεύεται το κοινό του λειτουργεί σαν σύσταση φίλου, όχι σαν διαφήμιση.
+
+## Οι Βασικές Διαφορές
+
+1. **Πού δημοσιεύεται**: Το UGC δημοσιεύεται από εσάς, όπου θέλετε. Το influencer περιεχόμενο δημοσιεύεται στο προφίλ του creator.
+
+2. **Τι αγοράζετε**: Στο UGC αγοράζετε υλικό για δική σας χρήση. Στο influencer marketing αγοράζετε προβολή σε έτοιμο κοινό.
+
+3. **Κόστος**: Το UGC είναι συνήθως φθηνότερο, γιατί δεν πληρώνετε για κοινό. Ένας creator μπορεί να σας φτιάξει βίντεο με μικρό budget, ενώ μια δημοσίευση σε μεγάλο προφίλ κοστίζει περισσότερο.
+
+4. **Διάρκεια ζωής**: Το UGC μένει δικό σας και το ξαναχρησιμοποιείτε όποτε θέλετε, εφόσον έχετε συμφωνήσει τα δικαιώματα χρήσης. Η influencer δημοσίευση έχει τη μεγαλύτερη απήχηση τις πρώτες μέρες.
+
+5. **Εμπιστοσύνη**: Το influencer περιεχόμενο κερδίζει σε εμπιστοσύνη, γιατί έρχεται από πρόσωπο που ακολουθεί το κοινό. Το UGC κερδίζει σε αυθεντικότητα, γιατί μοιάζει με αληθινό πελάτη.
+
+## Πότε Συμφέρει το UGC;
+
+- Όταν χρειάζεστε υλικό για διαφημίσεις και η δική σας παραγωγή είναι ακριβή ή αργή.
+- Όταν θέλετε πολλά διαφορετικά βίντεο για να δοκιμάσετε ποιο πουλάει καλύτερα.
+- Όταν το e-shop σας χρειάζεται βίντεο προϊόντων, unboxing και παρουσιάσεις.
+- Όταν ξεκινάτε με μικρό budget και θέλετε πρώτα περιεχόμενο, μετά προβολή.
+
+## Πότε Συμφέρει το Influencer Marketing;
+
+- Όταν θέλετε να σας μάθει νέο κοινό γρήγορα.
+- Όταν λανσάρετε νέο προϊόν και χρειάζεστε buzz.
+- Όταν η εμπιστοσύνη παίζει ρόλο, όπως σε ομορφιά, υγεία και υπηρεσίες.
+- Όταν θέλετε πωλήσεις από κοινό που ήδη εμπιστεύεται τον creator.
+
+## Το Μυστικό: Συνδυάστε τα
+
+Οι επιχειρήσεις που παίρνουν τα καλύτερα αποτελέσματα δεν διαλέγουν το ένα ή το άλλο. Τα συνδυάζουν. Ξεκινούν με UGC για να έχουν φρέσκο, αυθεντικό υλικό για διαφημίσεις και σελίδες προϊόντων. Παράλληλα, συνεργάζονται με λίγους creators που ταιριάζουν στο κοινό τους για προβολή και εμπιστοσύνη.
+
+Μάλιστα, το ίδιο βίντεο μπορεί να δουλέψει δύο φορές: πρώτα ως δημοσίευση στο προφίλ του creator και μετά, με συμφωνία δικαιωμάτων, ως διαφήμιση από τον δικό σας λογαριασμό. Αυτή η δεύτερη χρήση συχνά φέρνει τις περισσότερες πωλήσεις, γιατί το κοινό βλέπει αληθινό πρόσωπο να χρησιμοποιεί το προϊόν.
+
+## Πώς να Ξεκινήσετε
+
+- Ορίστε στόχο: περιεχόμενο, προβολή ή πωλήσεις; Η απάντηση δείχνει το εργαλείο.
+- Ξεκινήστε μικρά: μία καμπάνια, λίγοι creators, μετρήσιμα αποτελέσματα.
+- Συμφωνήστε από πριν τα δικαιώματα χρήσης του περιεχομένου.
+- Μετρήστε: προβολές, κλικ, πωλήσεις με κωδικό ή σύνδεσμο παρακολούθησης.
+
+Στο Influo μπορείτε να δημοσιεύσετε καμπάνια δωρεάν και να λάβετε αιτήσεις από creators για UGC, για δημοσίευση στο προφίλ τους, ή και για τα δύο, χωρίς προμήθεια. Έτσι δοκιμάζετε με μικρό budget και βλέπετε στην πράξη τι δουλεύει για τη δική σας επιχείρηση.`,
+      en: `# UGC vs Influencer Marketing: Which Does Your Brand Need?
+
+If you have looked into promoting your business on social media, you have surely seen two terms come up again and again: UGC and influencer marketing. Many people mix them up, others think they are the same thing. They are not. And the difference can save you money, or cost you, if you pick the wrong one for your goal.
+
+## What Is UGC?
+
+UGC stands for User Generated Content: content a user or creator makes for your product, usually a video or photo in a real-customer style. A UGC creator does not need a large audience. The content is not necessarily published on their own profile. They deliver it to you, and you use it: on your product page, on your own social channels, or as an ad.
+
+Simply put, with UGC you buy the content. With influencer marketing you buy the creator's audience and influence.
+
+## What Is Influencer Marketing?
+
+In influencer marketing, the creator publishes the content on their own profile and their followers see it. You pay for reach, for the trust they have built with their audience, and for their personal recommendation. A story or reel from a creator their audience trusts works like a friend's recommendation, not an ad.
+
+## The Key Differences
+
+1. **Where it is published**: UGC is published by you, wherever you want. Influencer content is published on the creator's profile.
+
+2. **What you buy**: With UGC you buy material for your own use. With influencer marketing you buy exposure to a ready audience.
+
+3. **Cost**: UGC is usually cheaper, because you do not pay for an audience. A creator can make you a video on a small budget, while a post on a large profile costs more.
+
+4. **Lifespan**: UGC stays yours and you can reuse it whenever you want, as long as usage rights are agreed. An influencer post has its biggest impact in the first days.
+
+5. **Trust**: Influencer content wins on trust, because it comes from a person the audience follows. UGC wins on authenticity, because it looks like a real customer.
+
+## When Does UGC Pay Off?
+
+- When you need material for ads and your own production is expensive or slow.
+- When you want many different videos to test which one sells best.
+- When your e-shop needs product videos, unboxings and presentations.
+- When you start on a small budget and want content first, exposure later.
+
+## When Does Influencer Marketing Pay Off?
+
+- When you want a new audience to discover you quickly.
+- When you launch a new product and need buzz.
+- When trust matters, such as beauty, health and services.
+- When you want sales from an audience that already trusts the creator.
+
+## The Secret: Combine Both
+
+The brands that get the best results do not choose one or the other. They combine them. They start with UGC to have fresh, authentic material for ads and product pages. In parallel, they work with a few creators who fit their audience for exposure and trust.
+
+In fact, the same video can work twice: first as a post on the creator's profile and then, with usage rights agreed, as an ad from your own account. That second use often brings the most sales, because the audience sees a real person using the product.
+
+## How to Start
+
+- Set a goal: content, exposure or sales? The answer points to the tool.
+- Start small: one campaign, a few creators, measurable results.
+- Agree content usage rights upfront.
+- Measure: views, clicks, sales with a code or tracking link.
+
+On Influo you can publish a campaign for free and receive applications from creators for UGC, for posting on their profile, or both, with no commission. That way you test on a small budget and see in practice what works for your business.`
+    }
+  },
   "influencer-marketing-guide-2025": {
     title: {
       el: "Ο Ολοκληρωμένος Οδηγός Influencer Marketing 2025",
