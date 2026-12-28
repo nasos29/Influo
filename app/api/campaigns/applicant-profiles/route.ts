@@ -49,11 +49,12 @@ export async function GET(request: NextRequest) {
       .from("influencers")
       .select("id, display_name, avatar_url, profile_slug, category, accounts, engagement_rate, location, verified, analytics_verified, created_at, avg_rating, total_reviews, min_rate, videos, hidden_videos")
       .in("id", ids),
-    admin.from("proposals").select("influencer_id, status, brand_name, brand_added_to_past_brands").in("influencer_id", ids).eq("status", "completed"),
+    admin.from("proposals").select("influencer_id, status, brand_name, brand_added_to_past_brands, delivery_confirmed_at, auto_completed_at").in("influencer_id", ids).eq("status", "completed"),
   ]);
 
   const done = new Map<string, { count: number; brands: Set<string> }>();
   for (const p of props || []) {
+    if (!p.delivery_confirmed_at && !p.auto_completed_at) continue;
     const key = String(p.influencer_id);
     const entry = done.get(key) || { count: 0, brands: new Set<string>() };
     entry.count += 1;

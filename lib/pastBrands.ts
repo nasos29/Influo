@@ -22,6 +22,10 @@ export function includeRowInPastBrands(row: ProposalBrandRow): boolean {
   const status = row.status != null ? String(row.status).trim().toLowerCase() : "";
   if (status === "cancelled") return false;
   if (status && status !== "completed") return false;
+  // Agreement lock alone is not a completed collaboration:
+  // count only after confirmed/auto-completed deliverable.
+  // Rows without delivery fields (approved campaign rows) pass through.
+  if (status === "completed" && !isRealDeliveryComplete(row)) return false;
   if (row.restored_at && !hasPastBrandShowcaseDeliverable(row)) return false;
   return true;
 }
