@@ -339,7 +339,13 @@ export default function ProposalDeliverableField({
         </p>
       ) : null}
       <p className="text-xs font-semibold text-slate-700">{txt.label}</p>
-      {mode === "link" ? (
+      {readOnly || canApprove ? (
+        <p className="text-[11px] text-slate-500">
+          {lang === "el"
+            ? "Ο creator θα υποβάλει εδώ το link της δημοσίευσης. Εσείς εγκρίνετε ή ζητάτε αλλαγές."
+            : "The creator will submit the post link here. You approve or request changes."}
+        </p>
+      ) : mode === "link" ? (
         <p className="text-[11px] text-slate-500">{txt.hint}</p>
       ) : (
         <p className="text-[11px] text-slate-500">{txt.eventHint}</p>
