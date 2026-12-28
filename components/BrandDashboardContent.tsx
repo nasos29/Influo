@@ -37,6 +37,7 @@ import CollabDeliverableDraftPanel from '@/components/CollabDeliverableDraftPane
 import CollabTrackingFields from '@/components/CollabTrackingFields';
 import { proposalRequiresUgcDraft } from '@/lib/collaborationUgc';
 import MissingPostLinkNotice from '@/components/MissingPostLinkNotice';
+import CompleteNeedsDeliverableModal from '@/components/CompleteNeedsDeliverableModal';
 import CollabReviewPromptPanel, { type PendingCollabReview } from '@/components/CollabReviewPromptPanel';
 import { prepareImageForStorage } from '@/lib/prepareImageForStorage';
 import BrandCampaignsSection from '@/components/BrandCampaignsSection';
@@ -876,6 +877,7 @@ export default function BrandDashboardContent() {
   const [savingAgreement, setSavingAgreement] = useState(false);
   const [processingCounterProposal, setProcessingCounterProposal] = useState<string | null>(null);
   const [cancelDealProposal, setCancelDealProposal] = useState<Proposal | null>(null);
+  const [showCompleteNeedsDeliverable, setShowCompleteNeedsDeliverable] = useState(false);
   const [cancelDealSaving, setCancelDealSaving] = useState(false);
   const [withdrawProposal, setWithdrawProposal] = useState<Proposal | null>(null);
   const [withdrawSaving, setWithdrawSaving] = useState(false);
@@ -2083,6 +2085,17 @@ export default function BrandDashboardContent() {
         className="inline-flex min-h-11 items-center justify-center rounded-lg border border-red-200 bg-red-50 px-3 text-sm font-medium text-red-700 hover:bg-red-100"
       >
         {lang === "el" ? "Ακύρωση συμφωνίας" : "Cancel agreement"}
+      </button>
+    ) : null;
+
+  const completeDealButton = (proposal: Proposal) =>
+    proposal.status === "completed" && !proposal.delivery_confirmed_at && !proposal.auto_completed_at ? (
+      <button
+        type="button"
+        onClick={() => setShowCompleteNeedsDeliverable(true)}
+        className="inline-flex min-h-11 items-center justify-center rounded-lg border border-blue-200 bg-blue-50 px-3 text-sm font-medium text-blue-700 hover:bg-blue-100"
+      >
+        {lang === "el" ? "Ολοκλήρωση συνεργασίας" : "Complete collaboration"}
       </button>
     ) : null;
 
@@ -3506,6 +3519,7 @@ export default function BrandDashboardContent() {
                               {display.label}
                             </span>
                             {cancelDealButton(proposal)}
+                            {completeDealButton(proposal)}
                           </div>
                           <div className="grid grid-cols-2 gap-4 text-sm">
                             <div>
@@ -3562,6 +3576,7 @@ export default function BrandDashboardContent() {
                               {display.label}
                             </span>
                             {cancelDealButton(proposal)}
+                            {completeDealButton(proposal)}
                           </div>
                         </div>
                         <div className="flex flex-col gap-2 items-stretch sm:items-end">
@@ -3630,6 +3645,7 @@ export default function BrandDashboardContent() {
                               {display.label}
                             </span>
                             {cancelDealButton(proposal)}
+                            {completeDealButton(proposal)}
                           </div>
                           {(proposal.status === "completed" || !!proposal.influencer_agreement_accepted) &&
                           proposal.brand_agreement_accepted ? (
@@ -3785,6 +3801,9 @@ export default function BrandDashboardContent() {
         onDismiss={dismissToast}
         dismissLabel={lang === 'el' ? 'Κλείσιμο' : 'Close'}
       />
+      {showCompleteNeedsDeliverable ? (
+        <CompleteNeedsDeliverableModal lang={lang} onClose={() => setShowCompleteNeedsDeliverable(false)} />
+      ) : null}
       <DealCancelDialog
         open={!!cancelDealProposal}
         lang={lang}

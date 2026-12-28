@@ -81,6 +81,7 @@ import CollabDeliverableDraftPanel from '@/components/CollabDeliverableDraftPane
 import CollabTrackingFields from '@/components/CollabTrackingFields';
 import { proposalRequiresUgcDraft } from '@/lib/collaborationUgc';
 import MissingPostLinkNotice from '@/components/MissingPostLinkNotice';
+import CompleteNeedsDeliverableModal from '@/components/CompleteNeedsDeliverableModal';
 import CollabReviewPromptPanel, { type PendingCollabReview } from '@/components/CollabReviewPromptPanel';
 import { normalizeAccountUsername } from '@/lib/normalizeAccountUsername';
 import {
@@ -2028,6 +2029,7 @@ export default function DashboardContent({ profile: initialProfile }: { profile:
     const [profile, setProfile] = useState(initialProfile);
     const portfolioUpload = usePortfolioUploadContext();
     const [showEditModal, setShowEditModal] = useState(false);
+    const [showCompleteNeedsDeliverable, setShowCompleteNeedsDeliverable] = useState(false);
     const [editSection, setEditSection] = useState<EditSection>('basics');
     const [editFocus, setEditFocus] = useState<'skills' | 'photo' | 'bio' | 'audience' | null>(null);
     const [socialConnectError, setSocialConnectError] = useState<Extract<CreatorSocialReturn, { social: 'error' }> | null>(null);
@@ -2982,6 +2984,7 @@ export default function DashboardContent({ profile: initialProfile }: { profile:
 
     return (
         <div className="min-h-screen bg-slate-50">
+            {showCompleteNeedsDeliverable ? (<CompleteNeedsDeliverableModal lang={lang} onClose={() => setShowCompleteNeedsDeliverable(false)} />) : null}
             <ToastViewport toasts={toasts} onDismiss={dismissToast} dismissLabel={T('Κλείσιμο', 'Dismiss')} />
             <ConfirmDialog
                 open={rejectProposalId != null}
@@ -3388,6 +3391,11 @@ export default function DashboardContent({ profile: initialProfile }: { profile:
                                                                   isBrand={false}
                                                                   brandName={prop.brand_name || ''}
                                                                 />
+                                                                {prop.status === 'completed' && !prop.delivery_confirmed_at && !prop.auto_completed_at ? (
+                                                                  <button type="button" onClick={() => setShowCompleteNeedsDeliverable(true)} className="inline-flex min-h-11 items-center justify-center rounded-lg border border-blue-200 bg-blue-50 px-3 text-sm font-medium text-blue-700 hover:bg-blue-100">
+                                                                    {lang === 'el' ? 'Ολοκλήρωση συνεργασίας' : 'Complete collaboration'}
+                                                                  </button>
+                                                                ) : null}
                                                                 <ProposalDeliverableField
                                                                   proposalId={String(prop.id)}
                                                                   initialUrl={prop.published_post_url}
