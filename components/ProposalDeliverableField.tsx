@@ -276,6 +276,8 @@ export default function ProposalDeliverableField({
       setConfirmed(true);
       setStatus("approved");
       setOk(true);
+      // Refresh parent proposal card (status label + complete button) without manual reload.
+      setTimeout(() => window.location.reload(), 800);
     } catch {
       setError(lang === "el" ? "Δεν εγκρίθηκε." : "Could not approve.");
     } finally {
