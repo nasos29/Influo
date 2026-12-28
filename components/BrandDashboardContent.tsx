@@ -3649,7 +3649,7 @@ export default function BrandDashboardContent() {
                           </div>
                           {(proposal.status === "completed" || !!proposal.influencer_agreement_accepted) &&
                           proposal.brand_agreement_accepted ? (
-                            <div className="mt-3 max-w-md space-y-2">
+                            <div className="mt-3 space-y-2">
                               {proposal.status === "completed" &&
                               !String(proposal.published_post_url || "").trim() ? (
                                 <MissingPostLinkNotice
