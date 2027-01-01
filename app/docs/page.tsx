@@ -1041,9 +1041,9 @@ export default function DocsPage() {
                   desc={lang === 'el' ? 'Η πρόταση περιμένει απάντηση. Στο dashboard, το brand βλέπει «Αναμονή απάντησης» και ο creator «Πρόταση».' : 'The proposal is waiting for a reply. On the dashboard, the brand sees “Awaiting reply” and the creator sees “Proposal”.'}
                 />
                 <StatusPill
-                  label={lang === 'el' ? 'Αναμονή συμφωνίας / Ξεκίνησε συνεργασία' : 'Awaiting agreement / Collaboration started'}
+                  label={lang === 'el' ? 'Αναμονή συμφωνίας' : 'Awaiting agreement'}
                   tone="bg-amber-100 text-amber-800"
-                  desc={lang === 'el' ? 'Η προσφορά έγινε αποδεκτή· εκκρεμεί η αποδοχή των όρων και από τις δύο πλευρές. Στο dashboard εμφανίζεται «Ξεκίνησε συνεργασία».' : 'The offer was accepted; both sides still need to accept the terms. The dashboard shows “Collaboration started”.'}
+                  desc={lang === 'el' ? 'Η προσφορά έγινε αποδεκτή· εκκρεμεί η αποδοχή των όρων και από τις δύο πλευρές.' : 'The offer was accepted; both sides still need to accept the terms.'}
                 />
                 <StatusPill
                   label={lang === 'el' ? 'Σε εξέλιξη / Αναμονή έγκρισης' : 'In progress / Awaiting approval'}

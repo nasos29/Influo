@@ -143,7 +143,7 @@ test("brand pending: awaiting reply (el + en)", () => {
   );
 });
 
-test("creator/party labels: pending and collaboration-started keys (el + en)", () => {
+test("creator/party labels: pending and awaiting-agreement keys (el + en)", () => {
   assert.equal(proposalDisplayStatusLabel("pending", "el", "creator"), "Πρόταση");
   assert.equal(proposalDisplayStatusLabel("pending", "en", "creator"), "Proposal");
   assert.equal(proposalDisplayStatusLabel("pending", "el", "party"), "Πρόταση");
@@ -153,24 +153,19 @@ test("creator/party labels: pending and collaboration-started keys (el + en)", (
     "Πρόταση"
   );
 
-  const startedKeys = [
-    "awaiting_agreement",
-    "in_progress",
-    "awaiting_approval",
-    "needs_admin",
-  ] as const;
-  for (const key of startedKeys) {
-    assert.equal(
-      proposalDisplayStatusLabel(key, "el", "party"),
-      "Ξεκίνησε συνεργασία",
-      key
-    );
-    assert.equal(
-      proposalDisplayStatusLabel(key, "en", "party"),
-      "Collaboration started",
-      key
-    );
-  }
+  assert.equal(proposalDisplayStatusLabel("awaiting_agreement", "el", "party"), "Αναμονή συμφωνίας");
+  assert.equal(proposalDisplayStatusLabel("awaiting_agreement", "en", "party"), "Awaiting agreement");
+  assert.equal(proposalDisplayStatusLabel("awaiting_agreement", "el", "brand"), "Αναμονή συμφωνίας");
+  assert.equal(proposalDisplayStatusLabel("awaiting_agreement", "en", "brand"), "Awaiting agreement");
+  assert.equal(proposalDisplayStatusLabel("awaiting_agreement", "el", "creator"), "Αναμονή συμφωνίας");
+  assert.equal(proposalDisplayStatusLabel("awaiting_agreement", "en", "creator"), "Awaiting agreement");
+
+  assert.equal(proposalDisplayStatusLabel("in_progress", "el", "party"), "Σε εξέλιξη");
+  assert.equal(proposalDisplayStatusLabel("in_progress", "en", "party"), "In progress");
+  assert.equal(proposalDisplayStatusLabel("awaiting_approval", "el", "party"), "Αναμονή έγκρισης");
+  assert.equal(proposalDisplayStatusLabel("awaiting_approval", "en", "party"), "Awaiting approval");
+  assert.equal(proposalDisplayStatusLabel("needs_admin", "el", "party"), "Χρειάζεται admin");
+  assert.equal(proposalDisplayStatusLabel("needs_admin", "en", "party"), "Needs admin");
 
   assert.equal(
     deriveProposalDisplayStatus(
@@ -178,7 +173,15 @@ test("creator/party labels: pending and collaboration-started keys (el + en)", (
       "en",
       "party"
     ).label,
-    "Collaboration started"
+    "Awaiting agreement"
+  );
+  assert.equal(
+    deriveProposalDisplayStatus(
+      { status: "accepted" },
+      "el",
+      "brand"
+    ).label,
+    "Αναμονή συμφωνίας"
   );
   assert.equal(
     deriveProposalDisplayStatus(
@@ -186,7 +189,7 @@ test("creator/party labels: pending and collaboration-started keys (el + en)", (
       "el",
       "party"
     ).label,
-    "Ξεκίνησε συνεργασία"
+    "Σε εξέλιξη"
   );
   assert.equal(
     deriveProposalDisplayStatus(
@@ -199,7 +202,7 @@ test("creator/party labels: pending and collaboration-started keys (el + en)", (
       "en",
       "party"
     ).label,
-    "Collaboration started"
+    "Awaiting approval"
   );
 
   assert.equal(
