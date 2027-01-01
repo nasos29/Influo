@@ -1,5 +1,6 @@
 /**
  * Day 10 warning + auto-cancel 3 Athens days after warning.
+ * Countdown starts only after proposals.agreement_accepted_at (proposals and campaign collaborations).
  * Gated by DELIVERABLE_AUTOCANCEL_ENABLED / DELIVERABLE_AUTOCANCEL_SINCE.
  */
 
@@ -7,13 +8,18 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { isCollabEmailExcludedInfluencer } from "@/lib/collabEmailExclusion";
 import { stampDeliverableWarningBoth, systemAutoCancelRows } from "@/lib/deliverableAutocancelActions";
 import {
+  acceptanceInstant,
   hasSubmittedDeliverable,
+  hasValidDeliverableWarning,
+  hydrateCampaignAgreements,
   isActiveDealForAutocancel,
   isAutomaticWarningEligible,
   isAutocancelDue,
+  isPrematureDeliverableWarning,
   passesSinceCutoff,
   type AutocancelRow,
   type CollaboratorSource,
+  type LinkedProposalCandidate,
 } from "@/lib/deliverableAutocancelEligibility";
 import {
   deliverableAutocancelSinceMs,
@@ -29,10 +35,13 @@ import { allowRemindersEmail, loadNotificationPreferences } from "@/lib/notifica
 import { influencerContact } from "@/lib/proposalAccess";
 
 const PROPOSAL_SELECT =
-  "id, influencer_id, brand_name, brand_email, status, agreement_accepted_at, delivery_submitted_at, delivery_confirmed_at, auto_completed_at, published_post_url, deliverable_status, showcase_admin_hidden, deliverable_warning_sent_at, auto_cancelled_at, restored_at";
+  "id, influencer_id, brand_name, brand_email, status, agreement_accepted_at, delivery_submitted_at, delivery_confirmed_at, auto_completed_at, published_post_url, deliverable_status, showcase_admin_hidden, deliverable_warning_sent_at, auto_cancelled_at, restored_at, service_type";
+
+const PROPOSAL_MATCH_SELECT =
+  "id, influencer_id, brand_name, status, service_type, agreement_accepted_at";
 
 const CAMPAIGN_SELECT =
-  "id, influencer_id, status, reviewed_at, delivery_submitted_at, delivery_confirmed_at, auto_completed_at, deliverable_url, deliverable_status, showcase_admin_hidden, deliverable_warning_sent_at, auto_cancelled_at, restored_at, brand_campaigns ( brands ( brand_name, contact_email ) )";
+  "id, influencer_id, status, reviewed_at, delivery_submitted_at, delivery_confirmed_at, auto_completed_at, deliverable_url, deliverable_status, showcase_admin_hidden, deliverable_warning_sent_at, auto_cancelled_at, restored_at, brand_campaigns ( title, brands ( brand_name, contact_email ) )";
 
 function mapProposal(row: Record<string, unknown>): AutocancelRow {
   return {
@@ -48,6 +57,7 @@ function mapProposal(row: Record<string, unknown>): AutocancelRow {
     auto_completed_at: typeof row.auto_completed_at === "string" ? row.auto_completed_at : null,
     published_post_url: typeof row.published_post_url === "string" ? row.published_post_url : null,
     deliverable_status: typeof row.deliverable_status === "string" ? row.deliverable_status : null,
+    service_type: typeof row.service_type === "string" ? row.service_type : null,
     showcase_admin_hidden: !!row.showcase_admin_hidden,
     deliverable_warning_sent_at:
       typeof row.deliverable_warning_sent_at === "string" ? row.deliverable_warning_sent_at : null,
@@ -63,14 +73,17 @@ function mapCampaign(row: Record<string, unknown>): AutocancelRow {
   const brand = Array.isArray(brandsRaw) ? brandsRaw[0] : brandsRaw;
   const brandName = String((brand as { brand_name?: string })?.brand_name || "").trim();
   const brandEmail = String((brand as { contact_email?: string })?.contact_email || "").trim();
+  const campaignTitle = String((campaign as { title?: string })?.title || "").trim();
   return {
     source: "campaign",
     id: String(row.id),
     influencer_id: String(row.influencer_id),
     brand_name: brandName,
     brand_email: brandEmail || null,
+    campaign_title: campaignTitle || null,
     status: String(row.status || ""),
     reviewed_at: typeof row.reviewed_at === "string" ? row.reviewed_at : null,
+    agreement_accepted_at: null,
     delivery_submitted_at: typeof row.delivery_submitted_at === "string" ? row.delivery_submitted_at : null,
     delivery_confirmed_at: typeof row.delivery_confirmed_at === "string" ? row.delivery_confirmed_at : null,
     auto_completed_at: typeof row.auto_completed_at === "string" ? row.auto_completed_at : null,
@@ -100,6 +113,42 @@ function dashboardCancelUrl(row: AutocancelRow): string {
 
 function pairDedupeKey(row: AutocancelRow): string {
   return `${row.influencer_id}::${row.brand_name.toLowerCase()}`;
+}
+
+async function loadLinkedProposalsForCampaign(
+  admin: SupabaseClient,
+  influencerId: string
+): Promise<LinkedProposalCandidate[]> {
+  const { data } = await admin
+    .from("proposals")
+    .select(PROPOSAL_MATCH_SELECT)
+    .eq("influencer_id", influencerId)
+    .in("status", ["pending", "accepted", "completed"])
+    .limit(50);
+  return (data || []).map((row) => ({
+    id: String(row.id),
+    influencer_id: String(row.influencer_id),
+    brand_name: String(row.brand_name || "").trim(),
+    status: String(row.status || ""),
+    service_type: typeof row.service_type === "string" ? row.service_type : null,
+    agreement_accepted_at: typeof row.agreement_accepted_at === "string" ? row.agreement_accepted_at : null,
+  }));
+}
+
+async function claimDeliverableWarning(
+  admin: SupabaseClient,
+  row: AutocancelRow,
+  sentAt: string
+): Promise<{ claimed: { id: string } | null; error: { message: string } | null }> {
+  const table = row.source === "campaign" ? "campaign_applications" : "proposals";
+  let query = admin.from(table).update({ deliverable_warning_sent_at: sentAt }).eq("id", row.id);
+  if (isPrematureDeliverableWarning(row) && row.deliverable_warning_sent_at) {
+    query = query.eq("deliverable_warning_sent_at", row.deliverable_warning_sent_at);
+  } else {
+    query = query.is("deliverable_warning_sent_at", null);
+  }
+  const res = await query.select("id").maybeSingle();
+  return { claimed: res.data, error: res.error };
 }
 
 export async function runDeliverableAutocancel(
@@ -186,13 +235,44 @@ export async function runDeliverableAutocancel(
       for (const row of cancelCamp.data || []) rows.push(mapCampaign(row as Record<string, unknown>));
     }
 
+    const campaignInfluencerIds = [
+      ...new Set(rows.filter((r) => r.source === "campaign").map((r) => r.influencer_id).filter(Boolean)),
+    ];
+    const matchProposals: LinkedProposalCandidate[] = [];
+    if (campaignInfluencerIds.length) {
+      const matchRes = await admin
+        .from("proposals")
+        .select(PROPOSAL_MATCH_SELECT)
+        .in("influencer_id", campaignInfluencerIds)
+        .in("status", ["pending", "accepted", "completed"])
+        .limit(1000);
+      if (matchRes.error) {
+        errors.push(`proposal match: ${matchRes.error.message}`);
+      } else {
+        for (const row of matchRes.data || []) {
+          matchProposals.push({
+            id: String(row.id),
+            influencer_id: String(row.influencer_id),
+            brand_name: String(row.brand_name || "").trim(),
+            status: String(row.status || ""),
+            service_type: typeof row.service_type === "string" ? row.service_type : null,
+            agreement_accepted_at:
+              typeof row.agreement_accepted_at === "string" ? row.agreement_accepted_at : null,
+          });
+        }
+      }
+    }
+
     const seen = new Set<string>();
-    return rows.filter((r) => {
-      const k = `${r.source}:${r.id}`;
-      if (seen.has(k)) return false;
-      seen.add(k);
-      return isActiveDealForAutocancel(r);
-    });
+    return hydrateCampaignAgreements(
+      rows.filter((r) => {
+        const k = `${r.source}:${r.id}`;
+        if (seen.has(k)) return false;
+        seen.add(k);
+        return isActiveDealForAutocancel(r);
+      }),
+      matchProposals
+    );
   }
 
   const allRows = await loadRows();
@@ -205,29 +285,7 @@ export async function runDeliverableAutocancel(
     if (warnedPairs.has(dedupe)) continue;
     try {
       const sentAt = new Date(nowMs).toISOString();
-      let claimed: { id: string } | null = null;
-      let claimErr: { message: string } | null = null;
-      if (row.source === "campaign") {
-        const res = await admin
-          .from("campaign_applications")
-          .update({ deliverable_warning_sent_at: sentAt })
-          .eq("id", row.id)
-          .is("deliverable_warning_sent_at", null)
-          .select("id")
-          .maybeSingle();
-        claimed = res.data;
-        claimErr = res.error;
-      } else {
-        const res = await admin
-          .from("proposals")
-          .update({ deliverable_warning_sent_at: sentAt })
-          .eq("id", row.id)
-          .is("deliverable_warning_sent_at", null)
-          .select("id")
-          .maybeSingle();
-        claimed = res.data;
-        claimErr = res.error;
-      }
+      const { claimed, error: claimErr } = await claimDeliverableWarning(admin, row, sentAt);
       if (claimErr || !claimed?.id) {
         skipped += 1;
         continue;
@@ -322,6 +380,8 @@ export async function sendManualDeliverableWarning(
       .maybeSingle();
     if (error || !data) return { ok: false, error: "not_found" };
     row = mapCampaign(data as Record<string, unknown>);
+    const linked = await loadLinkedProposalsForCampaign(admin, row.influencer_id);
+    row = hydrateCampaignAgreements([row], linked)[0];
   } else {
     const { data, error } = await admin.from("proposals").select(PROPOSAL_SELECT).eq("id", id).maybeSingle();
     if (error || !data) return { ok: false, error: "not_found" };
@@ -332,31 +392,11 @@ export async function sendManualDeliverableWarning(
   }
   if (hasSubmittedDeliverable(row)) return { ok: false, error: "has_deliverable" };
   if (row.showcase_admin_hidden) return { ok: false, error: "hidden" };
+  if (!acceptanceInstant(row)) return { ok: false, error: "awaiting_agreement" };
+  if (hasValidDeliverableWarning(row)) return { ok: false, error: "already_warned" };
 
   const sentAt = new Date().toISOString();
-  let claimed: { id: string } | null = null;
-  let claimErr: { message: string } | null = null;
-  if (source === "campaign") {
-    const res = await admin
-      .from("campaign_applications")
-      .update({ deliverable_warning_sent_at: sentAt })
-      .eq("id", id)
-      .is("deliverable_warning_sent_at", null)
-      .select("id")
-      .maybeSingle();
-    claimed = res.data;
-    claimErr = res.error;
-  } else {
-    const res = await admin
-      .from("proposals")
-      .update({ deliverable_warning_sent_at: sentAt })
-      .eq("id", id)
-      .is("deliverable_warning_sent_at", null)
-      .select("id")
-      .maybeSingle();
-    claimed = res.data;
-    claimErr = res.error;
-  }
+  const { claimed, error: claimErr } = await claimDeliverableWarning(admin, row, sentAt);
   if (claimErr || !claimed?.id) return { ok: false, error: "already_warned" };
 
   await stampDeliverableWarningBoth(admin, { ...row, deliverable_warning_sent_at: sentAt }, sentAt);

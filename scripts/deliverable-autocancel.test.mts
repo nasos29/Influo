@@ -3,15 +3,20 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { athensCalendarDaysElapsed } from "../lib/athensCalendar.ts";
 import {
+  acceptanceInstant,
   hasSubmittedDeliverable,
+  hydrateCampaignAgreement,
   isAutomaticWarningEligible,
   isAutocancelDue,
+  matchLinkedProposalForCampaign,
   passesSinceCutoff,
   canAdminRestoreDeal,
 } from "../lib/deliverableAutocancelEligibility.ts";
 import { aggregatePastBrands, includeRowInPastBrands } from "../lib/pastBrands.ts";
 import {
+  DELIVERABLE_AUTOCANCEL_DAYS_AFTER_WARNING,
   DELIVERABLE_AUTOCANCEL_REASON,
+  DELIVERABLE_AUTOCANCEL_WARNING_DAYS,
   deliverableAutocancelSinceMs,
   isDeliverableAutocancelEmailsEnabled,
   isDeliverableAutocancelEnabled,
@@ -75,11 +80,259 @@ test("manual warning stamp makes row eligible for cancel 3 Athens days later", (
     influencer_id: "inf",
     brand_name: "B",
     status: "completed",
+    agreement_accepted_at: "2026-02-20T10:00:00Z",
     deliverable_warning_sent_at: warned,
     showcase_admin_hidden: false,
   };
   assert.equal(isAutocancelDue(row, new Date("2026-03-03T12:00:00Z").getTime()), false);
   assert.equal(isAutocancelDue(row, new Date("2026-03-04T12:00:00Z").getTime()), true);
+});
+
+test("proposal without agreement is not eligible for warning or auto-cancel", () => {
+  const nowMs = new Date("2026-06-20T00:00:00Z").getTime();
+  const row = {
+    source: "proposal" as const,
+    id: "1",
+    influencer_id: "inf",
+    brand_name: "Brand",
+    status: "accepted",
+    agreement_accepted_at: null,
+    showcase_admin_hidden: false,
+  };
+  assert.equal(acceptanceInstant(row), null);
+  assert.equal(isAutomaticWarningEligible(row, nowMs, 0), false);
+  assert.equal(
+    isAutocancelDue(
+      { ...row, deliverable_warning_sent_at: "2026-06-01T00:00:00Z" },
+      nowMs
+    ),
+    false
+  );
+});
+
+test("proposal warning starts 10 days after agreement and cancel 3 Athens days after warning", () => {
+  const agreed = "2026-06-01T00:00:00Z";
+  const row = {
+    source: "proposal" as const,
+    id: "1",
+    influencer_id: "inf",
+    brand_name: "Brand",
+    status: "completed",
+    agreement_accepted_at: agreed,
+    showcase_admin_hidden: false,
+  };
+  const day9 = new Date(agreed).getTime() + 9 * 86_400_000;
+  const day10 = new Date(agreed).getTime() + DELIVERABLE_AUTOCANCEL_WARNING_DAYS * 86_400_000;
+  assert.equal(isAutomaticWarningEligible(row, day9, 0), false);
+  assert.equal(isAutomaticWarningEligible(row, day10, 0), true);
+
+  const warned = {
+    ...row,
+    deliverable_warning_sent_at: "2026-06-11T00:00:00Z",
+  };
+  assert.equal(isAutocancelDue(warned, new Date("2026-06-13T12:00:00Z").getTime()), false);
+  assert.equal(isAutocancelDue(warned, new Date("2026-06-14T12:00:00Z").getTime()), true);
+});
+
+test("autocancel thresholds stay 10 warning days and 3 days after warning", () => {
+  assert.equal(DELIVERABLE_AUTOCANCEL_WARNING_DAYS, 10);
+  assert.equal(DELIVERABLE_AUTOCANCEL_DAYS_AFTER_WARNING, 3);
+});
+
+test("campaign with linked proposal awaiting agreement is not eligible even after reviewed_at", () => {
+  const nowMs = new Date("2026-06-20T00:00:00Z").getTime();
+  const campaign = hydrateCampaignAgreement(
+    {
+      source: "campaign" as const,
+      id: "app-1",
+      influencer_id: "inf",
+      brand_name: "Haidi",
+      campaign_title: "Summer Drop",
+      status: "accepted",
+      reviewed_at: "2026-05-01T00:00:00Z",
+      restored_at: "2027-01-12T00:00:00Z",
+      showcase_admin_hidden: false,
+    },
+    [
+      {
+        id: "142",
+        influencer_id: "inf",
+        brand_name: "Haidi",
+        status: "accepted",
+        service_type: "Καμπάνια: Summer Drop",
+        agreement_accepted_at: null,
+      },
+    ]
+  );
+  assert.equal(campaign.agreement_accepted_at, null);
+  assert.equal(acceptanceInstant(campaign), null);
+  assert.equal(isAutomaticWarningEligible(campaign, nowMs, 0), false);
+  assert.equal(
+    isAutocancelDue(
+      { ...campaign, deliverable_warning_sent_at: "2026-05-12T00:00:00Z" },
+      nowMs
+    ),
+    false
+  );
+});
+
+test("campaign countdown starts 10 days after linked proposal agreement", () => {
+  const agreed = "2026-06-01T00:00:00Z";
+  const campaign = hydrateCampaignAgreement(
+    {
+      source: "campaign" as const,
+      id: "app-1",
+      influencer_id: "inf",
+      brand_name: "Brand",
+      campaign_title: "Launch",
+      status: "accepted",
+      reviewed_at: "2026-05-01T00:00:00Z",
+      showcase_admin_hidden: false,
+    },
+    [
+      {
+        id: "9",
+        influencer_id: "inf",
+        brand_name: "Brand",
+        status: "completed",
+        service_type: "Καμπάνια: Launch",
+        agreement_accepted_at: agreed,
+      },
+    ]
+  );
+  assert.equal(acceptanceInstant(campaign), agreed);
+  const day9 = new Date(agreed).getTime() + 9 * 86_400_000;
+  const day10 = new Date(agreed).getTime() + 10 * 86_400_000;
+  assert.equal(isAutomaticWarningEligible(campaign, day9, 0), false);
+  assert.equal(isAutomaticWarningEligible(campaign, day10, 0), true);
+
+  const warned = { ...campaign, deliverable_warning_sent_at: "2026-06-11T08:00:00Z" };
+  assert.equal(isAutocancelDue(warned, new Date("2026-06-13T20:00:00Z").getTime()), false);
+  assert.equal(isAutocancelDue(warned, new Date("2026-06-14T08:00:00Z").getTime()), true);
+});
+
+test("premature existing warnings do not cause premature cancellation", () => {
+  const row = {
+    source: "proposal" as const,
+    id: "1",
+    influencer_id: "inf",
+    brand_name: "Brand",
+    status: "completed",
+    agreement_accepted_at: "2026-06-10T00:00:00Z",
+    deliverable_warning_sent_at: "2026-06-01T00:00:00Z",
+    showcase_admin_hidden: false,
+  };
+  const later = new Date("2026-06-20T00:00:00Z").getTime();
+  assert.equal(isAutocancelDue(row, later), false);
+  assert.equal(isAutomaticWarningEligible(row, later, 0), true);
+});
+
+test("restored_at does not start countdown before agreement acceptance", () => {
+  const row = {
+    source: "proposal" as const,
+    id: "142",
+    influencer_id: "inf",
+    brand_name: "Haidi",
+    status: "completed",
+    restored_at: "2027-01-12T00:00:00Z",
+    agreement_accepted_at: null,
+    showcase_admin_hidden: false,
+  };
+  assert.equal(acceptanceInstant(row), null);
+  assert.equal(isAutomaticWarningEligible(row, new Date("2027-01-22T00:00:00Z").getTime(), 0), false);
+});
+
+test("restored_at restarts countdown only after agreement", () => {
+  const row = {
+    source: "proposal" as const,
+    id: "1",
+    influencer_id: "inf",
+    brand_name: "Brand",
+    status: "completed",
+    agreement_accepted_at: "2026-06-01T00:00:00Z",
+    restored_at: "2026-06-20T00:00:00Z",
+    showcase_admin_hidden: false,
+  };
+  assert.equal(acceptanceInstant(row), "2026-06-20T00:00:00Z");
+  assert.equal(
+    isAutomaticWarningEligible(row, new Date("2026-06-29T00:00:00Z").getTime(), 0),
+    false
+  );
+  assert.equal(
+    isAutomaticWarningEligible(row, new Date("2026-06-30T00:00:00Z").getTime(), 0),
+    true
+  );
+});
+
+test("legacy campaign without linked proposal is not eligible", () => {
+  const campaign = hydrateCampaignAgreement(
+    {
+      source: "campaign" as const,
+      id: "old",
+      influencer_id: "inf",
+      brand_name: "Legacy Brand",
+      status: "accepted",
+      reviewed_at: "2026-01-01T00:00:00Z",
+      showcase_admin_hidden: false,
+    },
+    []
+  );
+  assert.equal(campaign.agreement_accepted_at, null);
+  assert.equal(
+    isAutomaticWarningEligible(campaign, new Date("2026-02-01T00:00:00Z").getTime(), 0),
+    false
+  );
+});
+
+test("ambiguous influencer/brand proposal matches fail closed", () => {
+  const match = matchLinkedProposalForCampaign(
+    { influencer_id: "inf", brand_name: "Brand", campaign_title: "Other Title" },
+    [
+      {
+        id: "1",
+        influencer_id: "inf",
+        brand_name: "Brand",
+        status: "completed",
+        service_type: "Story",
+        agreement_accepted_at: "2026-06-01T00:00:00Z",
+      },
+      {
+        id: "2",
+        influencer_id: "inf",
+        brand_name: "Brand",
+        status: "accepted",
+        service_type: "Reel",
+        agreement_accepted_at: null,
+      },
+    ]
+  );
+  assert.equal(match, null);
+});
+
+test("campaign title match disambiguates multiple proposals for the same pair", () => {
+  const match = matchLinkedProposalForCampaign(
+    { influencer_id: "inf", brand_name: "Brand", campaign_title: "Launch" },
+    [
+      {
+        id: "1",
+        influencer_id: "inf",
+        brand_name: "Brand",
+        status: "completed",
+        service_type: "Story",
+        agreement_accepted_at: "2026-01-01T00:00:00Z",
+      },
+      {
+        id: "2",
+        influencer_id: "inf",
+        brand_name: "Brand",
+        status: "accepted",
+        service_type: "Καμπάνια: Launch",
+        agreement_accepted_at: null,
+      },
+    ]
+  );
+  assert.equal(match?.id, "2");
+  assert.equal(match?.agreement_accepted_at, null);
 });
 
 test("submitted deliverable and hidden showcase skipped", () => {

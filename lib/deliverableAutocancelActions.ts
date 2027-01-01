@@ -3,11 +3,16 @@ import { isCampaignRealDeliveryComplete } from "@/lib/campaignDealCompletion";
 import type { CancelledBy } from "@/lib/dealCancelEligibility";
 import { DELIVERABLE_AUTOCANCEL_REASON } from "@/lib/deliveryFlags";
 import {
+  acceptanceInstant,
   hasSubmittedDeliverable,
+  hasValidDeliverableWarning,
+  hydrateCampaignAgreements,
+  isPrematureDeliverableWarning,
   normalizeBrandKey,
   pairKey,
   type AutocancelRow,
   type CollaboratorSource,
+  type LinkedProposalCandidate,
 } from "@/lib/deliverableAutocancelEligibility";
 import { isRealDeliveryComplete } from "@/lib/deliveryCompletion";
 import { revalidatePublicProfileById } from "@/lib/revalidatePublicProfile";
@@ -15,10 +20,10 @@ import { revalidatePublicProfileById } from "@/lib/revalidatePublicProfile";
 export type SystemCancelledBy = "system";
 
 const PROPOSAL_CANCEL_SELECT =
-  "id, influencer_id, brand_name, brand_email, status, agreement_accepted_at, delivery_submitted_at, delivery_confirmed_at, auto_completed_at, published_post_url, deliverable_status, showcase_admin_hidden, deliverable_warning_sent_at, auto_cancelled_at, restored_at";
+  "id, influencer_id, brand_name, brand_email, status, agreement_accepted_at, delivery_submitted_at, delivery_confirmed_at, auto_completed_at, published_post_url, deliverable_status, showcase_admin_hidden, deliverable_warning_sent_at, auto_cancelled_at, restored_at, service_type";
 
 const CAMPAIGN_CANCEL_SELECT =
-  "id, influencer_id, status, reviewed_at, delivery_submitted_at, delivery_confirmed_at, auto_completed_at, deliverable_url, deliverable_status, showcase_admin_hidden, deliverable_warning_sent_at, auto_cancelled_at, restored_at, brand_campaigns ( brands ( brand_name, contact_email ) )";
+  "id, influencer_id, status, reviewed_at, delivery_submitted_at, delivery_confirmed_at, auto_completed_at, deliverable_url, deliverable_status, showcase_admin_hidden, deliverable_warning_sent_at, auto_cancelled_at, restored_at, brand_campaigns ( title, brands ( brand_name, contact_email ) )";
 
 function campaignBrandName(row: Record<string, unknown>): string {
   const raw = row.brand_campaigns;
@@ -36,6 +41,12 @@ function campaignBrandEmail(row: Record<string, unknown>): string {
   return String((brand as { contact_email?: string })?.contact_email || "").trim();
 }
 
+function campaignTitle(row: Record<string, unknown>): string {
+  const raw = row.brand_campaigns;
+  const campaign = Array.isArray(raw) ? raw[0] : raw;
+  return String((campaign as { title?: string })?.title || "").trim();
+}
+
 export async function findSiblingDeals(
   admin: SupabaseClient,
   source: CollaboratorSource,
@@ -45,18 +56,29 @@ export async function findSiblingDeals(
 ): Promise<AutocancelRow[]> {
   const key = pairKey(influencerId, brandName);
   const out: AutocancelRow[] = [];
+  const matchProposals: LinkedProposalCandidate[] = [];
 
   const { data: proposals } = await admin
     .from("proposals")
     .select(PROPOSAL_CANCEL_SELECT)
     .eq("influencer_id", influencerId)
-    .in("status", ["completed", "accepted", "cancelled"])
+    .in("status", ["pending", "completed", "accepted", "cancelled"])
     .limit(30);
 
   for (const row of proposals || []) {
     const name = String(row.brand_name || "").trim();
+    matchProposals.push({
+      id: String(row.id),
+      influencer_id: influencerId,
+      brand_name: name,
+      status: row.status,
+      service_type: typeof row.service_type === "string" ? row.service_type : null,
+      agreement_accepted_at: typeof row.agreement_accepted_at === "string" ? row.agreement_accepted_at : null,
+    });
     if (pairKey(influencerId, name) !== key) continue;
     if (exclude?.source === "proposal" && String(row.id) === exclude.id) continue;
+    const proposalStatus = String(row.status || "").toLowerCase();
+    if (proposalStatus !== "completed" && proposalStatus !== "accepted" && proposalStatus !== "cancelled") continue;
     out.push({
       source: "proposal",
       id: String(row.id),
@@ -69,6 +91,7 @@ export async function findSiblingDeals(
       auto_cancelled_at: row.auto_cancelled_at,
       restored_at: row.restored_at,
       agreement_accepted_at: row.agreement_accepted_at,
+      service_type: typeof row.service_type === "string" ? row.service_type : null,
       delivery_submitted_at: row.delivery_submitted_at,
       delivery_confirmed_at: row.delivery_confirmed_at,
       auto_completed_at: row.auto_completed_at,
@@ -100,6 +123,8 @@ export async function findSiblingDeals(
       auto_cancelled_at: row.auto_cancelled_at,
       restored_at: row.restored_at,
       reviewed_at: row.reviewed_at,
+      campaign_title: campaignTitle(row as Record<string, unknown>) || null,
+      agreement_accepted_at: null,
       delivery_submitted_at: row.delivery_submitted_at,
       delivery_confirmed_at: row.delivery_confirmed_at,
       auto_completed_at: row.auto_completed_at,
@@ -108,7 +133,7 @@ export async function findSiblingDeals(
     });
   }
 
-  return out;
+  return hydrateCampaignAgreements(out, matchProposals);
 }
 
 async function applySystemCancel(
@@ -148,6 +173,7 @@ export async function systemAutoCancelRows(
   cancelledAt: string
 ): Promise<string[]> {
   const cancelledIds: string[] = [];
+  if (!acceptanceInstant(primary)) return cancelledIds;
   if (!(await applySystemCancel(admin, primary, cancelledAt))) return cancelledIds;
   cancelledIds.push(`${primary.source}:${primary.id}`);
 
@@ -156,8 +182,9 @@ export async function systemAutoCancelRows(
     if (sib.id === primary.id && sib.source === primary.source) continue;
     const st = String(sib.status || "").toLowerCase();
     if (st === "cancelled") continue;
+    if (!acceptanceInstant(sib)) continue;
     if (hasSubmittedDeliverable(sib)) continue;
-  if (sib.source === "proposal" && isRealDeliveryComplete(sib)) continue;
+    if (sib.source === "proposal" && isRealDeliveryComplete(sib)) continue;
     if (sib.source === "campaign" && isCampaignRealDeliveryComplete(sib)) continue;
     if (await applySystemCancel(admin, sib, cancelledAt)) {
       cancelledIds.push(`${sib.source}:${sib.id}`);
@@ -186,17 +213,17 @@ export async function stampDeliverableWarningBoth(
 
   const siblings = await findSiblingDeals(admin, primary.source, primary.influencer_id, primary.brand_name);
   for (const sib of siblings) {
-    if (sib.deliverable_warning_sent_at) continue;
+    if (hasValidDeliverableWarning(sib)) continue;
+    if (!acceptanceInstant(sib)) continue;
     if (hasSubmittedDeliverable(sib)) continue;
-    if (sib.source === "campaign") {
-      await admin
-        .from("campaign_applications")
-        .update(stamp)
-        .eq("id", sib.id)
-        .is("deliverable_warning_sent_at", null);
+    const table = sib.source === "campaign" ? "campaign_applications" : "proposals";
+    let query = admin.from(table).update(stamp).eq("id", sib.id);
+    if (isPrematureDeliverableWarning(sib) && sib.deliverable_warning_sent_at) {
+      query = query.eq("deliverable_warning_sent_at", sib.deliverable_warning_sent_at);
     } else {
-      await admin.from("proposals").update(stamp).eq("id", sib.id).is("deliverable_warning_sent_at", null);
+      query = query.is("deliverable_warning_sent_at", null);
     }
+    await query;
   }
 }
 
