@@ -53,13 +53,6 @@ export function isActiveCampaignDealRow(row: {
 
 export type ProposalDisplayStatusAudience = "admin" | "brand" | "creator" | "party";
 
-const PARTY_COLLABORATION_STARTED_KEYS = new Set<ProposalDisplayStatusKey>([
-  "awaiting_agreement",
-  "in_progress",
-  "awaiting_approval",
-  "needs_admin",
-]);
-
 export type ProposalDisplayStatusRow = {
   status?: string | null;
   influencer_agreement_accepted?: boolean | null;
@@ -179,9 +172,6 @@ function partyDisplayStatusLabel(
   if (key === "pending") {
     if (side === "brand") return lang === "el" ? "Αναμονή απάντησης" : "Awaiting reply";
     return lang === "el" ? "Πρόταση" : "Proposal";
-  }
-  if (PARTY_COLLABORATION_STARTED_KEYS.has(key)) {
-    return lang === "el" ? "Ξεκίνησε συνεργασία" : "Collaboration started";
   }
   return LABELS[key][lang];
 }

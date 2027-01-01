@@ -94,7 +94,7 @@ export const BRAND_APPROVE_REMINDER_DAYS = 2;
 /** Days after submission before link auto-complete / event admin notify. */
 export const DELIVERY_AUTO_COMPLETE_DAYS = 7;
 
-/** Cron: deliverable warning (day 10) + auto-cancel 3 Athens days after warning. Default OFF. */
+/** Cron: deliverable warning (day 10 after agreement_accepted_at) + auto-cancel 3 Athens days after warning. Default OFF. */
 export function isDeliverableAutocancelEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
   return envOn(env.DELIVERABLE_AUTOCANCEL_ENABLED);
 }
@@ -111,7 +111,7 @@ export function isDeliverableAutocancelEmailsEnabled(env: NodeJS.ProcessEnv = pr
   return envOn(raw);
 }
 
-/** ISO instant — only acceptances on/after this are eligible for automatic warning (cron). */
+/** ISO instant — only agreement acceptances on/after this are eligible for automatic warning (cron). */
 export function deliverableAutocancelSinceMs(env: NodeJS.ProcessEnv = process.env): number | null {
   const raw = String(env.DELIVERABLE_AUTOCANCEL_SINCE ?? "").trim();
   if (!raw) return null;
