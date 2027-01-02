@@ -750,6 +750,8 @@ const EditModal = ({
         () => accountEditableSig(accounts) !== accountEditableSig(user.accounts),
         [accounts, user.accounts]
     );
+    const bioWillChange = bio !== (user.bio || "");
+    const reapprovalWillChange = socialAccountsWillChange || bioWillChange;
 
     useEffect(() => {
         portfolioUpload.setOnReady((url) => {
@@ -1097,14 +1099,14 @@ const EditModal = ({
                 }
             }
 
-            const needsReapproval = changedFields.includes("accounts");
+            const accountsChanged = changedFields.includes("accounts");
+            const needsReapproval = accountsChanged || changedFields.includes("bio");
 
             // Update the profile
             const updateData = {
                 ...newValues,
-                ...(needsReapproval
-                    ? { approved: false, analytics_verified: false }
-                    : {}),
+                ...(needsReapproval ? { approved: false } : {}),
+                ...(accountsChanged ? { analytics_verified: false } : {}),
             };
 
             let data: InfluencerData | null = null;
@@ -1238,7 +1240,12 @@ const EditModal = ({
                 ...(data as InfluencerData),
                 ...newValues,
                 ...(needsReapproval
-                    ? { approved: false, analytics_verified: false }
+                    ? {
+                        approved: false,
+                        analytics_verified: accountsChanged
+                            ? false
+                            : (user as InfluencerData & { analytics_verified?: boolean }).analytics_verified,
+                    }
                     : {
                         approved: user.approved,
                         analytics_verified: (user as InfluencerData & { analytics_verified?: boolean }).analytics_verified,
@@ -1278,7 +1285,7 @@ const EditModal = ({
             notify(L("Δεν υπάρχουν αλλαγές για αποθήκευση.", "There are no changes to save."), 'info');
             return;
         }
-        if (socialAccountsWillChange) {
+        if (reapprovalWillChange) {
             setConfirmSave(true);
         } else {
             void performSave();
@@ -1943,7 +1950,7 @@ const EditModal = ({
                     </div>
 
                     <div className="sticky bottom-0 z-10 border-t border-slate-200 bg-white px-4 py-3 sm:px-6">
-                        {socialAccountsWillChange ? (
+                        {reapprovalWillChange ? (
                             <p className="mb-2 text-xs text-amber-800">
                                 {L('Μετά την αποθήκευση το προφίλ μπαίνει σε εκκρεμότητα μέχρι τον νέο έλεγχο.', 'After saving, the profile stays pending until it is reviewed again.')}
                             </p>
